@@ -1,0 +1,211 @@
+package com.terminalwidget.app
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.terminalwidget.app.data.Repository
+import com.terminalwidget.app.data.Store
+import com.terminalwidget.app.data.YahooClient
+import com.terminalwidget.app.widget.TickerWidget
+import com.terminalwidget.core.ChartSeries
+import com.terminalwidget.core.FxRates
+import com.terminalwidget.core.Portfolio
+import com.terminalwidget.core.PortfolioSummary
+import com.terminalwidget.core.Position
+import com.terminalwidget.core.Quote
+import com.terminalwidget.core.SearchHit
+import com.terminalwidget.core.StateCodec
+import com.terminalwidget.core.Timeframe
+import com.terminalwidget.core.Yahoo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AppState(
+    val watchlist: List<String> = emptyList(),
+    val positions: List<Position> = emptyList(),
+    val quotes: Map<String, Quote> = emptyMap(),
+    val fx: FxRates = FxRates(),
+    val base: String = "EUR",
+    val refreshing: Boolean = false,
+    val lastUpdate: Long = 0,
+    val message: String? = null,
+) {
+    val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
+}
+
+data class ChartState(
+    val symbol: String = "",
+    val timeframe: Timeframe = Timeframe.D1,
+    val series: ChartSeries? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = Store(app)
+    private val _state = MutableStateFlow(loadState())
+    val state: StateFlow<AppState> = _state.asStateFlow()
+
+    private val _chart = MutableStateFlow(ChartState())
+    val chart: StateFlow<ChartState> = _chart.asStateFlow()
+
+    private val _search = MutableStateFlow<List<SearchHit>>(emptyList())
+    val search: StateFlow<List<SearchHit>> = _search.asStateFlow()
+
+    private var autoJob: Job? = null
+    private var chartJob: Job? = null
+    private var searchJob: Job? = null
+
+    private fun loadState() = AppState(
+        watchlist = store.watchlist,
+        positions = store.positions,
+        quotes = store.quotes,
+        fx = store.fx,
+        base = store.baseCurrency,
+        lastUpdate = store.lastUpdate,
+    )
+
+    /** Refreshes every minute while the app is in the foreground. */
+    fun startAutoRefresh() {
+        if (autoJob?.isActive == true) return
+        autoJob = viewModelScope.launch {
+            while (isActive) {
+                refresh()
+                delay(60_000)
+            }
+        }
+    }
+
+    fun stopAutoRefresh() {
+        autoJob?.cancel()
+        autoJob = null
+    }
+
+    fun refresh() {
+        if (_state.value.refreshing) return
+        _state.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val r = runCatching { Repository.refresh(getApplication()) }.getOrNull()
+            val msg = when {
+                r == null -> "Aktualisierung fehlgeschlagen"
+                r.loaded == 0 && r.failed.isNotEmpty() -> "Keine Kurse geladen (offline?)"
+                r.failed.isNotEmpty() -> "Keine Kurse für: " + r.failed.joinToString(", ")
+                else -> null
+            }
+            _state.value = loadState().copy(message = msg)
+            TickerWidget.updateAll(getApplication())
+        }
+    }
+
+    fun clearMessage() = _state.update { it.copy(message = null) }
+
+    // ---- Watchlist ----
+    fun addSymbol(raw: String) {
+        val s = Yahoo.cleanSymbol(raw)
+        if (s.isEmpty() || s in store.watchlist) return
+        store.watchlist = store.watchlist + s
+        _state.update { it.copy(watchlist = store.watchlist) }
+        refresh()
+    }
+
+    fun removeSymbol(symbol: String) {
+        store.watchlist = store.watchlist - symbol
+        _state.update { it.copy(watchlist = store.watchlist) }
+        viewModelScope.launch { TickerWidget.updateAll(getApplication()) }
+    }
+
+    fun moveSymbol(symbol: String, delta: Int) {
+        val l = store.watchlist.toMutableList()
+        val i = l.indexOf(symbol)
+        val j = i + delta
+        if (i < 0 || j !in l.indices) return
+        l.removeAt(i); l.add(j, symbol)
+        store.watchlist = l
+        _state.update { it.copy(watchlist = l) }
+        viewModelScope.launch { TickerWidget.updateAll(getApplication()) }
+    }
+
+    fun search(query: String) {
+        searchJob?.cancel()
+        if (query.trim().length < 1) { _search.value = emptyList(); return }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            _search.value = runCatching { YahooClient.search(query) }.getOrDefault(emptyList())
+        }
+    }
+
+    // ---- Depot ----
+    fun savePosition(pos: Position, oldTicker: String?) {
+        var list = store.positions
+        if (oldTicker != null && oldTicker != pos.ticker) list = list.filterNot { it.ticker == oldTicker }
+        store.positions = Portfolio.upsert(list, pos)
+        _state.update { it.copy(positions = store.positions) }
+        refresh()
+    }
+
+    fun deletePosition(ticker: String) {
+        store.positions = store.positions.filterNot { it.ticker == ticker }
+        _state.update { it.copy(positions = store.positions) }
+    }
+
+    fun setBase(currency: String) {
+        store.baseCurrency = currency
+        _state.update { it.copy(base = currency) }
+        refresh()
+    }
+
+    /** Imports a desktop portfolio.json or config.json (watchlist). */
+    fun importDesktopFile(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+                }.getOrNull()
+            }
+            if (text == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
+            val wl = StateCodec.watchlistFromDesktopConfig(text)
+            val pos = if (wl == null) StateCodec.decodePositions(text) else null
+            val msg = when {
+                wl != null && wl.isNotEmpty() -> {
+                    store.watchlist = (store.watchlist + wl).distinct()
+                    "Watchlist übernommen: ${wl.size} Werte"
+                }
+                pos != null && pos.isNotEmpty() -> {
+                    var list = store.positions
+                    pos.forEach { list = Portfolio.upsert(list, it) }
+                    store.positions = list
+                    "Depot übernommen: ${pos.size} Positionen"
+                }
+                else -> "Weder portfolio.json noch config.json mit Watchlist erkannt"
+            }
+            _state.value = loadState().copy(message = msg)
+            refresh()
+        }
+    }
+
+    // ---- Chart ----
+    fun openChart(symbol: String, tf: Timeframe = _chart.value.timeframe) {
+        chartJob?.cancel()
+        val keep = if (_chart.value.symbol == symbol && _chart.value.timeframe == tf) _chart.value.series else null
+        _chart.value = ChartState(symbol, tf, keep, loading = true)
+        chartJob = viewModelScope.launch {
+            val r = runCatching { YahooClient.chart(symbol, tf) }
+            _chart.update {
+                it.copy(
+                    series = r.getOrNull() ?: it.series,
+                    loading = false,
+                    error = if (r.getOrNull() == null) "Chart konnte nicht geladen werden" else null,
+                )
+            }
+        }
+    }
+}

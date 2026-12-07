@@ -1,0 +1,169 @@
+package com.terminalwidget.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.terminalwidget.app.ui.AddSymbolDialog
+import com.terminalwidget.app.ui.ChartScreen
+import com.terminalwidget.app.ui.DepotScreen
+import com.terminalwidget.app.ui.PositionDialog
+import com.terminalwidget.app.ui.SettingsScreen
+import com.terminalwidget.app.ui.TerminalTheme
+import com.terminalwidget.app.ui.TwColors
+import com.terminalwidget.app.ui.WatchlistScreen
+import com.terminalwidget.app.widget.RefreshWorker
+import com.terminalwidget.core.Position
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        RefreshWorker.schedule(this)
+        setContent { TerminalTheme { App(vm) } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.startAutoRefresh()
+    }
+
+    override fun onStop() {
+        vm.stopAutoRefresh()
+        super.onStop()
+    }
+}
+
+private enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Settings("Einstellungen") }
+
+/** Position editor target: null = closed. */
+private data class EditTarget(val position: Position?, val presetTicker: String?)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun App(vm: AppViewModel) {
+    val state by vm.state.collectAsState()
+    val chart by vm.chart.collectAsState()
+    var tab by rememberSaveable { mutableStateOf(Tab.Watchlist) }
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<EditTarget?>(null) }
+    val snack = remember { SnackbarHostState() }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importDesktopFile(uri)
+    }
+
+    LaunchedEffect(state.message) {
+        state.message?.let { snack.showSnackbar(it); vm.clearMessage() }
+    }
+    LaunchedEffect(detail) { detail?.let { vm.openChart(it) } }
+    BackHandler(enabled = detail != null) { detail = null }
+
+    Scaffold(
+        containerColor = TwColors.Bg,
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = {
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = TwColors.Panel),
+                    navigationIcon = {
+                        if (detail != null) IconButton(onClick = { detail = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück")
+                        }
+                    },
+                    title = {
+                        Text(
+                            detail ?: if (tab == Tab.Watchlist) "TERMINAL" else tab.title,
+                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                            color = if (detail == null && tab == Tab.Watchlist) TwColors.Accent else TwColors.Text,
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { vm.refresh(); detail?.let { vm.openChart(it) } }) { Icon(Icons.Filled.Refresh, "Aktualisieren") }
+                    },
+                )
+                if (state.refreshing) LinearProgressIndicator(Modifier.padding(0.dp)) 
+            }
+        },
+        bottomBar = {
+            if (detail == null) NavigationBar(containerColor = TwColors.Panel) {
+                NavigationBarItem(tab == Tab.Watchlist, { tab = Tab.Watchlist }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Watchlist") })
+                NavigationBarItem(tab == Tab.Depot, { tab = Tab.Depot }, { Icon(Icons.Filled.AccountBox, null) }, label = { Text("Depot") })
+                NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings }, { Icon(Icons.Filled.Settings, null) }, label = { Text("Einstellungen") })
+            }
+        },
+        floatingActionButton = {
+            if (detail == null && tab != Tab.Settings) FloatingActionButton(onClick = {
+                if (tab == Tab.Watchlist) adding = true else editing = EditTarget(null, null)
+            }) { Icon(Icons.Filled.Add, "Hinzufügen") }
+        },
+    ) { pad ->
+        val m = Modifier.padding(pad)
+        val d = detail
+        when {
+            d != null -> ChartScreen(
+                chart = chart, app = state,
+                onTimeframe = { vm.openChart(d, it) },
+                onAddToWatchlist = { vm.addSymbol(d) },
+                onEditPosition = { editing = EditTarget(state.positions.firstOrNull { it.ticker == d }, d) },
+                modifier = m,
+            )
+            tab == Tab.Watchlist -> WatchlistScreen(state, vm, onOpen = { detail = it }, modifier = m)
+            tab == Tab.Depot -> DepotScreen(state, onOpen = { detail = it }, onEdit = { editing = EditTarget(it, null) }, modifier = m)
+            else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m)
+        }
+    }
+
+    if (adding) {
+        AddSymbolDialog(vm, onDismiss = { adding = false }, onPick = { vm.addSymbol(it); adding = false })
+    }
+    editing?.let { e ->
+        PositionDialog(
+            initial = e.position,
+            presetTicker = e.presetTicker,
+            defaultCurrency = state.quotes[e.presetTicker]?.currency?.takeIf { it in listOf("EUR", "USD", "CHF", "GBP") } ?: state.base,
+            onDismiss = { editing = null },
+            onSave = { vm.savePosition(it, e.position?.ticker); editing = null },
+            onDelete = e.position?.let { p -> { vm.deletePosition(p.ticker); editing = null } },
+        )
+    }
+}

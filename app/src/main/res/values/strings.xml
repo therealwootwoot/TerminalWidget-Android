@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TerminalWidget</string>
+    <string name="widget_name">Terminal Ticker</string>
+    <string name="widget_description">Kurse deiner Watchlist mit Tagesänderung</string>
+</resources>
