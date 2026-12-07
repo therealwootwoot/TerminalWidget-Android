@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,20 +68,58 @@ private object Col {
 @Composable
 fun WatchlistScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val now = System.currentTimeMillis() / 1000
+    // header click sorts like the desktop: ascending, descending, back to the own order
+    var sortCol by rememberSaveable { mutableStateOf("") }
+    var desc by rememberSaveable { mutableStateOf(false) }
+    val list = remember(state.watchlist, state.quotes, sortCol, desc) {
+        if (sortCol.isEmpty()) state.watchlist else {
+            val key: (String) -> Comparable<*>? = { s ->
+                val q = state.quotes[s]
+                when (sortCol) {
+                    "Ticker" -> s
+                    "Kurs" -> q?.price
+                    "Tag %" -> q?.changePct
+                    "Ext %" -> q?.extPct
+                    "RSI" -> q?.rsi
+                    "52W-H" -> q?.high52DistPct()
+                    "Markt" -> q?.tp?.state(now)?.ordinal
+                    else -> null
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            val cmp = Comparator<String> { a, b ->
+                val ka = key(a) as Comparable<Any>?; val kb = key(b) as Comparable<Any>?
+                when {
+                    ka == null && kb == null -> 0
+                    ka == null -> 1   // empty values always last
+                    kb == null -> -1
+                    else -> if (desc) kb.compareTo(ka) else ka.compareTo(kb)
+                }
+            }
+            state.watchlist.sortedWith(cmp)
+        }
+    }
+    val onSort: (String) -> Unit = { c ->
+        when {
+            sortCol != c -> { sortCol = c; desc = c != "Ticker" }
+            desc == (c != "Ticker") -> desc = !desc
+            else -> sortCol = ""
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = if (maxWidth > Col.total) maxWidth else Col.total
         Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             Column(Modifier.width(width)) {
-                HeaderRow()
+                HeaderRow(sortCol, desc, onSort)
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.watchlist, key = { it }) { s ->
+                    items(list, key = { it }) { s ->
                         WatchRow(
                             symbol = s,
                             quote = state.quotes[s],
                             held = state.positions.any { it.ticker == s },
                             nowSec = now,
                             onClick = { onOpen(s) },
-                            onMove = { vm.moveSymbol(s, it) },
+                            onMove = if (sortCol.isEmpty()) ({ vm.moveSymbol(s, it) }) else null,
                             onRemove = { vm.removeSymbol(s) },
                         )
                         HorizontalDivider(color = TwColors.Grid, thickness = 0.5.dp)
@@ -95,22 +134,27 @@ fun WatchlistScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit,
 }
 
 @Composable
-private fun HeaderRow() {
+private fun HeaderRow(sortCol: String, desc: Boolean, onSort: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().background(TwColors.Header).padding(horizontal = 6.dp, vertical = 6.dp)) {
-        HCell("Ticker", Col.Sym, TextAlign.Start)
-        HCell("5D", Col.Spark, TextAlign.Center)
-        HCell("Kurs", Col.Price)
-        HCell("Tag %", Col.Day)
-        HCell("Ext %", Col.Ext)
-        HCell("RSI", Col.Rsi)
-        HCell("52W-H", Col.Dist)
-        HCell("Markt", Col.Market)
+        HCell("Ticker", Col.Sym, sortCol, desc, onSort, TextAlign.Start)
+        HCell("5D", Col.Spark, sortCol, desc, null, TextAlign.Center)
+        HCell("Kurs", Col.Price, sortCol, desc, onSort)
+        HCell("Tag %", Col.Day, sortCol, desc, onSort)
+        HCell("Ext %", Col.Ext, sortCol, desc, onSort)
+        HCell("RSI", Col.Rsi, sortCol, desc, onSort)
+        HCell("52W-H", Col.Dist, sortCol, desc, onSort)
+        HCell("Markt", Col.Market, sortCol, desc, onSort)
     }
 }
 
 @Composable
-private fun HCell(t: String, w: androidx.compose.ui.unit.Dp, align: TextAlign = TextAlign.End) {
-    Text(t, color = TwColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = align, modifier = Modifier.width(w))
+private fun HCell(t: String, w: androidx.compose.ui.unit.Dp, sortCol: String, desc: Boolean, onSort: ((String) -> Unit)?, align: TextAlign = TextAlign.End) {
+    val active = sortCol == t
+    Text(
+        t + if (active) (if (desc) "▼" else "▲") else "",
+        color = if (active) TwColors.Accent else TwColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = align, maxLines = 1,
+        modifier = Modifier.width(w).then(if (onSort != null) Modifier.clickable { onSort(t) } else Modifier),
+    )
 }
 
 @Composable
@@ -122,7 +166,7 @@ private fun Cell(t: String, w: androidx.compose.ui.unit.Dp, color: androidx.comp
 @Composable
 private fun WatchRow(
     symbol: String, quote: Quote?, held: Boolean, nowSec: Long,
-    onClick: () -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit,
+    onClick: () -> Unit, onMove: ((Int) -> Unit)?, onRemove: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = quote?.changePct
@@ -157,8 +201,10 @@ private fun WatchRow(
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             quote?.name?.let { DropdownMenuItem(text = { Text(it, color = TwColors.Muted) }, onClick = { menu = false; onClick() }) }
-            DropdownMenuItem(text = { Text("Nach oben") }, onClick = { menu = false; onMove(-1) })
-            DropdownMenuItem(text = { Text("Nach unten") }, onClick = { menu = false; onMove(1) })
+            if (onMove != null) {
+                DropdownMenuItem(text = { Text("Nach oben") }, onClick = { menu = false; onMove(-1) })
+                DropdownMenuItem(text = { Text("Nach unten") }, onClick = { menu = false; onMove(1) })
+            }
             DropdownMenuItem(text = { Text("Entfernen", color = TwColors.Down) }, onClick = { menu = false; onRemove() })
         }
     }

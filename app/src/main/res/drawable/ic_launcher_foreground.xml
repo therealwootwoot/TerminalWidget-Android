@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: grid and rising chart line inside the 66dp safe zone -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:strokeColor="#FF263040" android:strokeWidth="1.5" android:pathData="M30,72H78M30,56H78M30,40H78" />
+    <path android:strokeColor="#FF38BDF8" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M30,70L43,58L54,63L66,44L78,36" />
+    <path android:fillColor="#FF10B981" android:pathData="M78,36m-3.5,0a3.5,3.5 0 1 1 7,0a3.5,3.5 0 1 1 -7,0" />
+</vector>

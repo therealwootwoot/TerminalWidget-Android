@@ -12,16 +12,42 @@ android {
         applicationId = "com.terminalwidget.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes the run number, so every build installs over the previous one
+        versionCode = (findProperty("twVersionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = "1.0." + ((findProperty("twVersionCode") as String?) ?: "0")
+    }
+
+    signingConfigs {
+        // A fixed debug key in the repo, so that every CI build (and a local build) carries the same
+        // signature and installs over the previous version. Debug keys are not secret by design
+        // (password "android"); this app is for personal use only and is not published in a store.
+        // A private key can be used instead through TW_KEYSTORE / TW_KEYSTORE_PASSWORD / TW_KEY_ALIAS / TW_KEY_PASSWORD.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        create("personal") {
+            val ks = System.getenv("TW_KEYSTORE")
+            if (!ks.isNullOrBlank() && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("TW_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TW_KEY_ALIAS")
+                keyPassword = System.getenv("TW_KEY_PASSWORD")
+            } else {
+                storeFile = file("debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the CI artifact installs directly.
-            // Replace with your own keystore before publishing anywhere.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("personal")
         }
     }
 
