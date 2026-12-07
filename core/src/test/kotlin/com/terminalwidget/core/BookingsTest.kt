@@ -88,13 +88,14 @@ class BookingsTest {
         assertEquals(2, map["Ident"])
         assertEquals(5, map["Price"])
         val rows = CsvImport.rows(t, map)
-        assertEquals(3, rows.size) // cash row skipped
+        assertEquals(4, rows.size)
+        assertTrue(rows[2].cash); assertEquals(CashAccount.DEPOSIT, rows[2].type); assertFalse(rows[2].ok) // no amount
         assertEquals(Transaction.BUY, rows[0].type)
         assertEquals(1234.5, rows[0].price)
         assertEquals(4.9, rows[0].fee)
         assertEquals(5.0, rows[1].shares)
         assertTrue(rows[0].ok)
-        assertFalse(rows[2].ok) // dividend without amount
+        assertFalse(rows[3].ok) // dividend without amount
         assertTrue(CsvImport.isIsin(rows[0].ident))
     }
 

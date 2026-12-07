@@ -119,15 +119,18 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
 
         // allocation
         val sum = state.summary
-        val byPos = Analysis.allocation(sum.positions.map { it.position.ticker to (it.marketValue ?: 0.0) })
-        val byCur = Analysis.allocation(sum.positions.map { (it.quote?.currency ?: it.position.currency) to (it.marketValue ?: 0.0) })
+        // the cash account is its own slice (desktop v5.0)
+        val cashBase = state.cashInBase?.takeIf { it > 0 }
+        val cashCur = state.cashInfo?.currency ?: base
+        val byPos = Analysis.allocation(sum.positions.map { it.position.ticker to (it.marketValue ?: 0.0) } + listOfNotNull(cashBase?.let { "Cash" to it }))
+        val byCur = Analysis.allocation(sum.positions.map { (it.quote?.currency ?: it.position.currency) to (it.marketValue ?: 0.0) } + listOfNotNull(cashBase?.let { cashCur to it }))
         if (byPos.isNotEmpty()) {
             Section("Aufteilung nach Position")
             Bars(byPos.take(12).map { it.key to it.pct })
             Section("Aufteilung nach Währung")
             Bars(byCur.map { it.key to it.pct })
             val top = byPos.first()
-            if (top.pct >= 25) Text("Klumpenrisiko: ${top.key} macht ${Fmt.number(top.pct, 1)} % des Depots aus.", color = TwColors.Warn, fontSize = 12.sp)
+            if (top.pct >= 25 && top.key != "Cash") Text("Klumpenrisiko: ${top.key} macht ${Fmt.number(top.pct, 1)} % des Depots aus.", color = TwColors.Warn, fontSize = 12.sp)
         }
 
         // months

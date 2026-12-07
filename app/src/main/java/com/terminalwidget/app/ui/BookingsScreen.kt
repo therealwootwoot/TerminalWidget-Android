@@ -180,9 +180,11 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
 
 /** Review of a broker CSV before booking (like the desktop import dialog). */
 @Composable
-fun CsvReviewDialog(review: AppViewModel.CsvReview, onDismiss: () -> Unit, onImport: (Boolean) -> Unit) {
+fun CsvReviewDialog(review: AppViewModel.CsvReview, cashOn: Boolean, onDismiss: () -> Unit, onImport: (Boolean, Boolean) -> Unit) {
     var updatePos by remember { mutableStateOf(true) }
-    val ok = review.rows.count { it.ok }
+    val hasCash = review.rows.any { it.cash && it.ok }
+    var withCash by remember { mutableStateOf(cashOn) }
+    val ok = review.rows.count { it.ok && (!it.cash || withCash) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("CSV-Import: $ok von ${review.rows.size} Zeilen") },
@@ -198,7 +200,8 @@ fun CsvReviewDialog(review: AppViewModel.CsvReview, onDismiss: () -> Unit, onImp
                                 Text("${shortDate(r.date)}  ${r.type.ifEmpty { "?" }}  ${review.symbols[r.ident] ?: r.ident}",
                                     fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1)
                                 Text(
-                                    if (r.ok) (if (r.type == Transaction.DIVIDEND) Fmt.money(r.price, r.currency) else "${Fmt.number(r.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(r.price)} ${r.currency}") +
+                                    if (r.ok && r.cash) Fmt.signedMoney(r.amount, r.currency) + (if (withCash) "  · Cash-Konto" else "  · nicht übernommen")
+                                    else if (r.ok) (if (r.type == Transaction.DIVIDEND) Fmt.money(r.price, r.currency) else "${Fmt.number(r.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(r.price)} ${r.currency}") +
                                         (if (r.fee > 0) " + ${Fmt.number(r.fee, 2)}" else "")
                                     else r.note,
                                     color = if (r.ok) TwColors.Muted else TwColors.Down, fontSize = 11.sp,
@@ -211,9 +214,13 @@ fun CsvReviewDialog(review: AppViewModel.CsvReview, onDismiss: () -> Unit, onImp
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(updatePos, { updatePos = it }); Text("Positionen aus den Buchungen neu berechnen", fontSize = 13.sp)
                 }
+                if (hasCash) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(withCash, { withCash = it })
+                    Text("Ein-/Auszahlungen und Zinsen ins Cash-Konto" + if (!cashOn) " (schaltet es ein)" else "", fontSize = 13.sp)
+                }
             }
         },
-        confirmButton = { TextButton(enabled = ok > 0, onClick = { onImport(updatePos) }) { Text("$ok buchen") } },
+        confirmButton = { TextButton(enabled = ok > 0, onClick = { onImport(updatePos, withCash) }) { Text("$ok buchen") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }

@@ -54,6 +54,9 @@ data class FlexStep(val action: FlexAction, val reference: String = "", val wait
 enum class PlanState(val label: String) { NEW("neu"), KNOWN("schon importiert"), DUP("ähnliche Buchung vorhanden"), NOSYM("Symbol fehlt") }
 data class PlanRow(val item: FlexTrade, val symbol: String, val state: PlanState) { val use get() = state == PlanState.NEW }
 
+enum class CashPlanState(val label: String) { NEW("neu"), KNOWN("schon importiert"), DUP("ähnlicher Eintrag vorhanden"), OFF("Cash-Konto nicht gewählt") }
+data class CashPlanRow(val item: FlexCash, val state: CashPlanState) { val use get() = state == CashPlanState.NEW }
+
 data class TargetPositions(val map: Map<String, Position>, val skipped: List<String>)
 data class PositionCheck(val ticker: String, val ibkr: Double, val app: Double, val ok: Boolean) { val diff get() = app - ibkr }
 
@@ -153,12 +156,30 @@ object Ibkr {
     fun key(p: FlexPosition) = key(p.ident, p.exchange)
 
     /** Ids of rows imported earlier, read from the notes ("IBKR #T123,C456"). */
-    fun knownIds(transactions: List<Transaction>): Set<String> {
+    fun knownIds(transactions: List<Transaction>, cash: List<CashEntry> = emptyList()): Set<String> {
         val out = HashSet<String>()
         val re = Regex("IBKR #([A-Za-z0-9,._:|-]+)")
-        transactions.forEach { t -> re.find(t.note)?.groupValues?.get(1)?.split(',')?.filter { it.isNotEmpty() }?.let(out::addAll) }
+        (transactions.map { it.note } + cash.map { it.note }).forEach { n -> re.find(n)?.groupValues?.get(1)?.split(',')?.filter { it.isNotEmpty() }?.let(out::addAll) }
         return out
     }
+
+    fun note(c: FlexCash): String = "IBKR #" + c.ids.joinToString(",") + if (c.text.isNotBlank()) " - ${c.text.trim()}" else ""
+
+    /** Cash rows of the preview (Get-IbkrImportPlan). Look-alike check only against entries without an IBKR id. */
+    fun cashPlan(report: FlexReport, existing: List<CashEntry>, withCash: Boolean): List<CashPlanRow> {
+        val manual = existing.filterNot { it.note.contains("IBKR #") }
+        return report.cash.map { c ->
+            val state = when {
+                c.known -> CashPlanState.KNOWN
+                !withCash -> CashPlanState.OFF
+                manual.any { it.date == c.date && it.kind == c.kind && abs(it.amount - c.amount) < 0.005 } -> CashPlanState.DUP
+                else -> CashPlanState.NEW
+            }
+            CashPlanRow(c, state)
+        }
+    }
+
+    fun toCashEntry(c: FlexCash, id: String) = CashEntry(id, c.date, c.kind, c.amount, c.currency, note(c))
 
     fun note(t: FlexTrade): String = "IBKR #" + t.ids.joinToString(",") + if (t.note.isNotBlank()) " - ${t.note}" else ""
 

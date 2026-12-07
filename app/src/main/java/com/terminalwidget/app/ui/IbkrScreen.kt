@@ -38,6 +38,7 @@ import com.terminalwidget.app.AppViewModel
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Ibkr
 import com.terminalwidget.core.PlanState
+import com.terminalwidget.core.CashPlanState
 import com.terminalwidget.core.Transaction
 
 /** Settings block for the IBKR Flex import (desktop: Depot > IBKR). */
@@ -85,7 +86,10 @@ fun IbkrSection(ui: AppViewModel.IbkrUi, savedQuery: String, hasToken: Boolean, 
 
 /** Preview of the report and, after the import, the comparison with IBKR's positions. */
 @Composable
-fun IbkrDialog(ui: AppViewModel.IbkrUi, onToggle: (Int) -> Unit, onSymbol: (String, String) -> Unit, onImport: (Boolean) -> Unit, onClose: () -> Unit) {
+fun IbkrDialog(
+    ui: AppViewModel.IbkrUi, onToggle: (Int) -> Unit, onSymbol: (String, String) -> Unit, onImport: (Boolean) -> Unit, onClose: () -> Unit,
+    onToggleCash: (Int) -> Unit = {}, onWithCash: (Boolean) -> Unit = {}, cashOn: Boolean = false,
+) {
     val r = ui.report
     val checks = ui.checks
     if (r == null && checks == null) return
@@ -122,6 +126,29 @@ fun IbkrDialog(ui: AppViewModel.IbkrUi, onToggle: (Int) -> Unit, onSymbol: (Stri
                             }
                             Spacer(Modifier.padding(1.dp))
                         }
+                        if (ui.cashPlan.isNotEmpty()) {
+                            item {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                                    Checkbox(ui.withCash, { onWithCash(it) })
+                                    Text("Cash-Bewegungen ins Cash-Konto" + if (!cashOn) " (schaltet es ein)" else "", fontSize = 13.sp)
+                                }
+                            }
+                            itemsIndexed(ui.cashPlan) { i, row ->
+                                val c = row.item
+                                val enabled = row.state == CashPlanState.NEW
+                                Row(
+                                    Modifier.fillMaxWidth().background(TwColors.Card).clickable(enabled = enabled) { onToggleCash(i) }.padding(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(i in ui.cashUse && enabled, { if (enabled) onToggleCash(i) }, enabled = enabled)
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${shortDate(c.date)}  ${c.kind}  ${Fmt.signedMoney(c.amount, c.currency)}", fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1)
+                                        Text((c.text.ifBlank { "" } + "  · " + row.state.label).trim(' ', '·'), color = if (row.state == CashPlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp, maxLines = 2)
+                                    }
+                                }
+                                Spacer(Modifier.padding(1.dp))
+                            }
+                        }
                     }
                     if (r.hasPositions) Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(applyPos, { applyPos = it }); Text("Stückzahl und Einstand wie bei IBKR setzen", fontSize = 13.sp)
@@ -149,7 +176,8 @@ fun IbkrDialog(ui: AppViewModel.IbkrUi, onToggle: (Int) -> Unit, onSymbol: (Stri
         confirmButton = {
             if (r != null) {
                 val n = ui.use.count { ui.plan.getOrNull(it)?.let { p -> p.state != PlanState.KNOWN && p.symbol.isNotEmpty() } == true }
-                TextButton(enabled = n > 0 || (r.hasPositions && applyPos), onClick = { onImport(applyPos) }) { Text("$n übernehmen") }
+                val nc = if (ui.withCash) ui.cashUse.count { ui.cashPlan.getOrNull(it)?.state == CashPlanState.NEW } else 0
+                TextButton(enabled = n + nc > 0 || (r.hasPositions && applyPos), onClick = { onImport(applyPos) }) { Text("${n + nc} übernehmen") }
             } else TextButton(onClick = onClose) { Text("Schließen") }
         },
         dismissButton = { if (r != null) TextButton(onClick = onClose) { Text("Abbrechen") } },

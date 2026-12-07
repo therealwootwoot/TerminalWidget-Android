@@ -180,6 +180,38 @@ object StateCodec {
         }
     }
 
+    /** Desktop cash.json: { Enabled, Currency, BaselineIds, Entries, FromTrades }. */
+    fun encodeCash(c: CashAccount): String = buildJsonObject {
+        put("Enabled", c.enabled); put("Currency", c.currency)
+        putJsonArray("BaselineIds") { c.baselineIds.forEach { add(it) } }
+        putJsonArray("Entries") {
+            c.entries.forEach { e ->
+                add(buildJsonObject { put("Id", e.id); put("Date", e.date); put("Kind", e.kind); put("Amount", e.amount); put("Currency", e.currency); put("Note", e.note) })
+            }
+        }
+        put("FromTrades", c.fromTrades)
+    }.toString()
+
+    /** null when the text is not a cash.json (needs "Entries" or "BaselineIds"). */
+    fun decodeCash(text: String?, defaultCurrency: String = "EUR"): CashAccount? {
+        val o = text?.let { parse(it) } as? JsonObject ?: return null
+        if ("Entries" !in o && "BaselineIds" !in o) return null
+        fun b(k: String) = (o[k] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false
+        val entries = (o["Entries"] as? JsonArray).orEmpty().mapNotNull { el ->
+            val e = el as? JsonObject ?: return@mapNotNull null
+            val amount = e.d("Amount") ?: return@mapNotNull null
+            CashEntry(e.s("Id")?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString().replace("-", ""),
+                e.s("Date")?.take(10) ?: "", e.s("Kind") ?: "", amount, (e.s("Currency") ?: defaultCurrency).uppercase(), e.s("Note") ?: "")
+        }
+        return CashAccount(
+            enabled = b("Enabled"),
+            currency = o.s("Currency")?.uppercase()?.takeIf { it.length == 3 } ?: defaultCurrency,
+            baselineIds = (o["BaselineIds"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) },
+            entries = entries,
+            fromTrades = b("FromTrades"),
+        )
+    }
+
     data class LogEntry(val at: Long, val ticker: String, val text: String)
 
     fun encodeLog(list: List<LogEntry>): String = buildJsonArray {

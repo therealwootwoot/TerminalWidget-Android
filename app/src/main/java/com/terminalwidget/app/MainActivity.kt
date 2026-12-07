@@ -65,6 +65,7 @@ import com.terminalwidget.app.ui.DepotScreen
 import com.terminalwidget.app.ui.PositionDialog
 import com.terminalwidget.app.ui.SettingsScreen
 import com.terminalwidget.app.ui.IbkrDialog
+import com.terminalwidget.app.ui.CashView
 import com.terminalwidget.app.ui.IbkrSection
 import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TwColors
@@ -116,7 +117,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Alerts("Alarme"), Settings("Einstellungen") }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Bookings("Buchungen"), Years("Jahre") }
+private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Bookings("Buchungen"), Cash("Cash"), Years("Jahre") }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -149,6 +150,9 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val snack = remember { SnackbarHostState() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importDesktopFile(uri)
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportBackup(uri)
     }
 
     LaunchedEffect(state.message) {
@@ -192,7 +196,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             }
         },
         floatingActionButton = {
-            if (detail == null && tab != Tab.Settings) FloatingActionButton(onClick = {
+            if (detail == null && tab != Tab.Settings && !(tab == Tab.Depot && (depotSection == DepotSection.Cash || depotSection == DepotSection.Analysis))) FloatingActionButton(onClick = {
                 when (tab) {
                     Tab.Watchlist -> adding = true
                     Tab.Alerts -> alertEdit = AlertTarget(null, null)
@@ -224,6 +228,10 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
                         onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
                     DepotSection.Years -> YearsView(state)
+                    DepotSection.Cash -> CashView(
+                        state, onSwitch = vm::cashSwitch, onCurrency = vm::cashSetCurrency, onFromTrades = vm::cashSetFromTrades,
+                        onAdd = vm::cashAdd, onSetBalance = vm::cashSetBalance, onDelete = vm::cashDelete,
+                    )
                     DepotSection.Analysis -> {
                         val an by vm.analysis.collectAsState()
                         AnalysisView(state, an, onLoad = { b, f -> vm.loadAnalysis(b, f) })
@@ -231,6 +239,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 }
             }
             else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m,
+                onExport = { exporter.launch("terminalwidget-sicherung-${java.time.LocalDate.now()}.json") },
                 ibkr = {
                     IbkrSection(ibkr, vm.ibkrQuery, vm.ibkrHasToken, onFetch = vm::ibkrFetch,
                         onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) })
@@ -246,8 +255,19 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             onSave = { tx, apply -> vm.saveTransaction(tx, apply); txEdit = null },
             onDelete = t.tx?.let { x -> { vm.deleteTransaction(x.id); txEdit = null } })
     }
-    csvReview?.let { r -> CsvReviewDialog(r, onDismiss = vm::cancelCsv, onImport = { vm.importCsv(r, it) }) }
-    IbkrDialog(ibkr, onToggle = vm::ibkrToggle, onSymbol = vm::ibkrSetSymbol, onImport = vm::ibkrImport, onClose = vm::ibkrClose)
+    csvReview?.let { r -> CsvReviewDialog(r, state.cash.enabled, onDismiss = vm::cancelCsv, onImport = { pos, cash -> vm.importCsv(r, pos, cash) }) }
+    IbkrDialog(ibkr, onToggle = vm::ibkrToggle, onSymbol = vm::ibkrSetSymbol, onImport = vm::ibkrImport, onClose = vm::ibkrClose,
+        onToggleCash = vm::ibkrToggleCash, onWithCash = vm::ibkrSetWithCash, cashOn = state.cash.enabled)
+    val pendingBackup by vm.pendingBackup.collectAsState()
+    if (pendingBackup != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.confirmBackup(false) },
+            title = { Text("Sicherung laden?") },
+            text = { Text("Watchlist, Depot, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(true) }) { Text("Ersetzen") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(false) }) { Text("Abbrechen") } },
+        )
+    }
     alertEdit?.let { t ->
         AlertEditDialog(t.alert, t.presetTicker, state, onDismiss = { alertEdit = null }, onSave = { vm.saveAlert(it); alertEdit = null })
     }

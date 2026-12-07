@@ -24,6 +24,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     state: AppState, onBase: (String) -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier,
+    onExport: () -> Unit = {},
     ibkr: @Composable () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -34,11 +35,19 @@ fun SettingsScreen(
 
         Section("Vom Desktop übernehmen")
         Text(
-            "Wähle portfolio.json (Depot), transactions.json (Buchungen), alerts.json (Alarme) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
+            "Wähle portfolio.json (Depot), transactions.json (Buchungen), alerts.json (Alarme), cash.json (Cash-Konto) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
                 "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Eine CSV-Datei vom Broker wird als Buchungen eingelesen, ein IBKR-Flex-Bericht (XML) wie unten beim Abruf. Bestehende Einträge bleiben.",
             color = TwColors.Muted, fontSize = 13.sp,
         )
         Button(onClick = onImport) { Text("Datei wählen") }
+
+        Section("Datensicherung")
+        Text(
+            "Speichert Watchlist, Depot, Buchungen, Alarme, Cash-Konto und Einstellungen in einer Datei, z. B. für ein neues Handy. " +
+                "Laden über \"Datei wählen\" oben, die Sicherung ersetzt dann alle Daten. Der IBKR-Token ist nicht enthalten.",
+            color = TwColors.Muted, fontSize = 13.sp,
+        )
+        Button(onClick = onExport) { Text("Sicherung speichern") }
 
         Section("IBKR (Interactive Brokers)")
         ibkr()

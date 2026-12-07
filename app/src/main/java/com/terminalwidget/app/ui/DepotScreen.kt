@@ -62,6 +62,20 @@ fun DepotScreen(state: AppState, onOpen: (String) -> Unit, onEdit: (Position) ->
                                 color = TwColors.forChange(sum.pnl), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                         }
                     }
+                    state.cashInfo?.let { ci ->
+                        val inBase = state.cashInBase
+                        Spacer(Modifier.height(6.dp))
+                        Row {
+                            Column(Modifier.weight(1f)) {
+                                Text("Cash", color = TwColors.Muted, fontSize = 12.sp)
+                                Text(Fmt.money(ci.balance, ci.currency), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                            }
+                            if (inBase != null) Column(Modifier.weight(1f)) {
+                                Text("Depot + Cash", color = TwColors.Muted, fontSize = 12.sp)
+                                Text(Fmt.money(sum.marketValue + inBase, sum.base), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                            }
+                        }
+                    }
                     if (sum.incomplete > 0) {
                         Text("${sum.incomplete} Position(en) ohne Kurs oder Wechselkurs, nicht in der Summe.",
                             color = TwColors.Warn, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))

@@ -9,7 +9,20 @@ object CsvImport {
         val date: String, val type: String, val ident: String, val name: String,
         val shares: Double, val price: Double, val fee: Double, val currency: String,
         val ok: Boolean, val note: String, val broker: String = "",
+        /** deposit / withdrawal / interest row for the cash account; [amount] is signed */
+        val cash: Boolean = false, val amount: Double = 0.0,
     )
+
+    /** Cash wording -> Einzahlung / Auszahlung / Zinsen, else "" (v5.5 part of ConvertFrom-CsvType). */
+    fun cashKind(raw: String): String {
+        val t = raw.trim().lowercase()
+        return when {
+            Regex("^(deposit|einzahlung|einlage)").containsMatchIn(t) -> CashAccount.DEPOSIT
+            Regex("^(withdrawal|auszahlung|entnahme)").containsMatchIn(t) -> CashAccount.WITHDRAWAL
+            Regex("interest on cash|lending interest|cash interest|zinsgutschrift|habenzins").containsMatchIn(t) -> CashAccount.INTEREST
+            else -> ""
+        }
+    }
 
     fun splitLine(line: String, d: Char): List<String> {
         val out = ArrayList<String>()
@@ -124,7 +137,18 @@ object CsvImport {
         val typeCol = map["Type"] ?: -1
         val sh = number(get("Shares"))
         var typ = if (typeCol >= 0) type(get("Type")) else ""
-        if (typeCol >= 0 && typ.isEmpty() && Regex("deposit|einzahlung|withdrawal|auszahlung|zins|interest").containsMatchIn(get("Type").lowercase())) return@mapNotNull null
+        val ck = if (typeCol >= 0) cashKind(get("Type")) else ""
+        if (ck.isNotEmpty()) {
+            val d = Bookings.isoDate(get("Date").trim().replace(Regex("[T ,;].*$"), ""))
+            val amCur = get("AmountCurrency").trim().uppercase().takeIf { it.length == 3 && it.all(Char::isLetter) }
+            val c = amCur ?: get("Currency").trim().uppercase().takeIf { it.length == 3 && it.all(Char::isLetter) } ?: defaultCurrency
+            val a = number(get("Amount")); val p = number(get("Price"))
+            val v = if (!a.isNaN()) kotlin.math.abs(a) else if (!p.isNaN()) kotlin.math.abs(p) else 0.0
+            val why = listOfNotNull("Datum fehlt".takeIf { d.isEmpty() }, "Betrag fehlt".takeIf { v <= 0 })
+            return@mapNotNull Row(d, ck, "", get("Name").trim(), 0.0, 0.0, 0.0, c, why.isEmpty(), why.joinToString(", "), get("Broker").trim(),
+                cash = true, amount = if (ck == CashAccount.WITHDRAWAL) -v else v)
+        }
+        if (typeCol >= 0 && typ.isEmpty() && Regex("deposit|einzahlung|withdrawal|auszahlung|interest").containsMatchIn(get("Type").lowercase())) return@mapNotNull null
         if (typ.isEmpty() && typeCol < 0 && !sh.isNaN() && sh != 0.0) typ = if (sh < 0) Transaction.SELL else Transaction.BUY
         val date = Bookings.isoDate(get("Date").trim().replace(Regex("[T ,;].*$"), ""))
         val ident = get("Ident").trim().uppercase()

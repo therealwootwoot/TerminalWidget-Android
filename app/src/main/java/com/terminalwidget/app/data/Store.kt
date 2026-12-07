@@ -71,6 +71,10 @@ class Store(context: Context) {
         get() = prefs.getLong(K_UPDATED, 0L)
         set(v) = prefs.edit().putLong(K_UPDATED, v).apply()
 
+    var cash: com.terminalwidget.core.CashAccount
+        get() = StateCodec.decodeCash(prefs.getString("cash", null), baseCurrency) ?: com.terminalwidget.core.CashAccount(currency = baseCurrency)
+        set(v) = prefs.edit().putString("cash", StateCodec.encodeCash(v)).apply()
+
     var ibkrQuery: String
         get() = prefs.getString("ibkr_query", "") ?: ""
         set(v) = prefs.edit().putString("ibkr_query", v).apply()

@@ -8,6 +8,7 @@ import com.terminalwidget.app.data.Repository
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.app.data.YahooClient
 import com.terminalwidget.app.data.IbkrClient
+import com.terminalwidget.app.data.Backup
 import com.terminalwidget.core.FlexPosition
 import com.terminalwidget.core.FlexReport
 import com.terminalwidget.core.Ibkr
@@ -30,6 +31,11 @@ import com.terminalwidget.core.Quote
 import com.terminalwidget.core.SearchHit
 import com.terminalwidget.core.StateCodec
 import com.terminalwidget.core.Bookings
+import com.terminalwidget.core.CashAccount
+import com.terminalwidget.core.CashBalance
+import com.terminalwidget.core.CashEntry
+import com.terminalwidget.core.CashPlanRow
+import com.terminalwidget.core.CashPlanState
 import com.terminalwidget.core.DailyHistory
 import com.terminalwidget.core.FxHistory
 import com.terminalwidget.core.History
@@ -63,8 +69,15 @@ data class AppState(
     val alerts: List<Alert> = emptyList(),
     val alertLog: List<StateCodec.LogEntry> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
+    val cash: CashAccount = CashAccount(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
+
+    /** Cash balance (account currency) or null while the cash account is off. */
+    val cashInfo: CashBalance? get() = cash.info(transactions, fx)
+
+    /** Cash balance in the base currency, or null when off or not convertible. */
+    val cashInBase: Double? get() = cashInfo?.let { fx.convert(it.balance, it.currency, base) }
 
     /** Current state of an alert for display, from the cached quotes. */
     fun evaluate(a: Alert): AlertEval {
@@ -112,6 +125,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         alerts = store.alerts,
         alertLog = store.alertLog,
         transactions = store.transactions,
+        cash = store.cash,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -213,6 +227,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             }
             if (text == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
+            if (Backup.isBackup(text)) {
+                _pendingBackup.value = text
+                return@launch
+            }
+            StateCodec.decodeCash(text, store.baseCurrency)?.let { imp ->
+                val c = store.cash
+                val ids = c.entries.map { it.id }.toSet()
+                val add = imp.entries.filter { it.id !in ids }
+                setCash(c.copy(enabled = true, currency = if (c.entries.isEmpty()) imp.currency else c.currency, fromTrades = c.fromTrades || imp.fromTrades,
+                    baselineIds = (c.baselineIds + imp.baselineIds).distinct(), entries = c.entries + add))
+                _state.update { it.copy(message = "Cash-Konto übernommen: ${add.size} Einträge") }
+                return@launch
+            }
             if (text.contains("<FlexQueryResponse")) {
                 _ibkr.update { IbkrUi(status = "Bericht wird gelesen …", busy = true) }
                 ibkrLoad(text)
@@ -390,14 +417,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelCsv() { _csv.value = null }
 
     /** Books the reviewed rows; duplicates are skipped. Positions are rebuilt for the tickers touched. */
-    fun importCsv(review: CsvReview, updatePositions: Boolean) {
+    fun importCsv(review: CsvReview, updatePositions: Boolean, withCash: Boolean = false) {
         val old = store.transactions
         val add = ArrayList<Transaction>()
-        review.rows.filter { it.ok }.forEach { r ->
+        review.rows.filter { it.ok && !it.cash }.forEach { r ->
             val sym = review.symbols[r.ident] ?: r.ident
             val t = Transaction(java.util.UUID.randomUUID().toString(), r.date, Yahoo.cleanSymbol(sym), r.type, r.shares, r.price, r.fee, r.currency,
                 note = r.name.take(60), broker = r.broker)
             if (!Bookings.isDuplicate(old + add, t)) add.add(t)
+        }
+        // cash rows go to the cash account (switched on when chosen); bookings that exist now stay out of its balance
+        val cashRows = review.rows.filter { it.ok && it.cash }
+        var nCash = 0
+        if (withCash && cashRows.isNotEmpty()) {
+            var c = store.cash
+            if (!c.enabled) c = c.switchOn(old, 0.0, today(), ::newId)
+            val entries = c.entries.toMutableList()
+            cashRows.forEach { r ->
+                if (entries.none { it.date == r.date && it.kind == r.type && kotlin.math.abs(it.amount - r.amount) < 0.005 }) {
+                    entries.add(CashEntry(newId(), r.date, r.type, r.amount, r.currency, r.name.take(60))); nCash++
+                }
+            }
+            setCash(c.copy(entries = entries))
         }
         var all = old
         add.sortedBy { it.date }.forEach { all = all + Bookings.withRealized(all, it) }
@@ -409,7 +450,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Bookings.positions(all).filter { it.ticker in touched }.forEach { list = Portfolio.upsert(list, it) }
             store.positions = list
         }
-        _state.value = loadState().copy(message = "${add.size} Buchungen übernommen" + if (add.size < review.rows.count { it.ok }) ", Doppelte übersprungen" else "")
+        val okTrades = review.rows.count { it.ok && !it.cash }
+        _state.value = loadState().copy(message = "${add.size} Buchungen übernommen" + (if (add.size < okTrades) ", Doppelte übersprungen" else "") +
+            (if (nCash > 0) ", $nCash Cash-Einträge" else ""))
         refresh()
     }
 
@@ -469,6 +512,76 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+
+    // ---- Cash account (desktop v5.0) ----
+    private fun setCash(c: CashAccount) { store.cash = c; _state.update { it.copy(cash = c) } }
+    private fun newId() = java.util.UUID.randomUUID().toString().replace("-", "")
+    private fun today() = java.time.LocalDate.now().toString()
+
+    fun cashSwitch(on: Boolean, startBalance: Double = 0.0) {
+        val c = store.cash
+        setCash(if (on) c.switchOn(store.transactions, startBalance, today(), ::newId) else c.copy(enabled = false))
+    }
+
+    fun cashSetCurrency(cur: String) = setCash(store.cash.copy(currency = cur))
+    fun cashSetFromTrades(on: Boolean) = setCash(store.cash.copy(fromTrades = on))
+
+    /** [amount] is positive; the kind decides the sign. */
+    fun cashAdd(kind: String, amount: Double, note: String, date: String) {
+        val sign = CashAccount.MANUAL.firstOrNull { it.first == kind }?.second ?: 1
+        val c = store.cash
+        setCash(c.copy(entries = c.entries + CashEntry(newId(), date.ifBlank { today() }, kind, sign * kotlin.math.abs(amount), c.currency, note.trim())))
+    }
+
+    /** Balance as the bank shows it; the difference is booked as a correction. */
+    fun cashSetBalance(target: Double) {
+        val info = _state.value.cashInfo ?: return
+        val diff = target - info.balance
+        if (kotlin.math.abs(diff) < 0.005) return
+        val c = store.cash
+        setCash(c.copy(entries = c.entries + CashEntry(newId(), today(), CashAccount.CORRECTION, diff, c.currency, "gesetzt auf " + com.terminalwidget.core.Fmt.number(target, 2))))
+    }
+
+    fun cashDelete(id: String) {
+        val c = store.cash
+        setCash(c.copy(entries = c.entries.filterNot { it.id == id }))
+    }
+
+    // ---- Backup of all app data ----
+    /** Writes one JSON file with everything the app stores (no Flex token). */
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val text = Backup.encode(store)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            }
+            _state.update { it.copy(message = if (ok) "Sicherung gespeichert" else "Sicherung konnte nicht geschrieben werden") }
+        }
+    }
+
+    private val _pendingBackup = MutableStateFlow<String?>(null)
+    /** A backup file waiting for the person's confirmation (it replaces all data). */
+    val pendingBackup: StateFlow<String?> = _pendingBackup.asStateFlow()
+
+    fun confirmBackup(ok: Boolean) {
+        val text = _pendingBackup.value ?: return
+        _pendingBackup.value = null
+        if (!ok) return
+        viewModelScope.launch {
+            // safety copy of the current data inside the app, overwritten each time
+            withContext(Dispatchers.IO) { runCatching { java.io.File(getApplication<Application>().filesDir, "vor-wiederherstellung.json").writeText(Backup.encode(store)) } }
+            _state.update { it.copy(message = restoreBackup(text)) }
+        }
+    }
+
+    private fun restoreBackup(text: String): String {
+        val n = Backup.restore(store, text) ?: return "Sicherung konnte nicht gelesen werden"
+        _state.value = loadState()
+        _chart.update { it.copy(options = store.chartOptions) }
+        refresh()
+        return n
+    }
+
     // ---- IBKR Flex import (read-only) ----
     data class IbkrUi(
         val status: String = "",
@@ -481,6 +594,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val use: Set<Int> = emptySet(),
         val checks: List<PositionCheck>? = null,
         val result: String = "",
+        val withCash: Boolean = false,
+        val cashPlan: List<CashPlanRow> = emptyList(),
+        val cashUse: Set<Int> = emptySet(),
     )
 
     private val _ibkr = MutableStateFlow(IbkrUi())
@@ -510,7 +626,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** XML text (fetched or from a file) -> preview. */
     private suspend fun ibkrLoad(xml: String) {
-        val r = Ibkr.parseReport(xml, Ibkr.knownIds(store.transactions))
+        val r = Ibkr.parseReport(xml, Ibkr.knownIds(store.transactions, store.cash.entries))
         if (!r.ok) { _ibkr.update { it.copy(busy = false, problem = true, status = r.error) }; return }
         val symbols = HashMap(store.ibkrSymbols)
         // unknown exchanges: look the ISIN up once
@@ -519,9 +635,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         r.positions.forEach { p -> val k = Ibkr.key(p); if (k !in symbols && Ibkr.symbol(p.ident, p.exchange).isEmpty() && CsvImport.isIsin(p.isin)) need[k] = p.isin }
         for ((k, isin) in need) runCatching { YahooClient.search(isin) }.getOrNull()?.firstOrNull()?.let { symbols[k] = it.symbol }
         val plan = Ibkr.plan(r, store.transactions, symbols)
+        val withCash = store.cash.enabled
+        val cashPlan = Ibkr.cashPlan(r, store.cash.entries, withCash)
         _ibkr.value = IbkrUi(
             status = ibkrSummary(r, plan), problem = r.warnings.isNotEmpty(), report = r, symbols = symbols,
             plan = plan, use = plan.indices.filter { plan[it].use }.toSet(),
+            withCash = withCash, cashPlan = cashPlan, cashUse = cashPlan.indices.filter { cashPlan[it].use }.toSet(),
         )
     }
 
@@ -530,13 +649,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lines += "Konto ${r.accounts.joinToString(", ")}, ${r.from} bis ${r.to}: ${plan.count { it.state == PlanState.NEW }} neue Buchungen" +
             (if (r.known > 0) ", ${r.known} schon importiert" else "") + (if (plan.any { it.state == PlanState.NOSYM }) ", ${plan.count { it.state == PlanState.NOSYM }} ohne Symbol" else "")
         val cash = r.cash.count { !it.known }
-        if (cash > 0) lines += "$cash Cash-Bewegungen (Einzahlungen, Zinsen, Gebühren) werden nicht übernommen: die App führt kein Verrechnungskonto."
+        if (cash > 0) lines += "$cash Cash-Bewegungen (Einzahlungen, Zinsen, Gebühren)" + if (store.cash.enabled) " für das Cash-Konto." else ": mit dem Haken unten ins Cash-Konto übernehmen."
         if (r.skipped.isNotEmpty()) lines += "Übersprungen: " + r.skipped.entries.joinToString(", ") { "${it.key} ${it.value}×" }
         lines += r.warnings.take(3)
         return lines.joinToString("\n")
     }
 
     fun ibkrToggle(i: Int) = _ibkr.update { u -> u.copy(use = if (i in u.use) u.use - i else u.use + i) }
+    fun ibkrToggleCash(i: Int) = _ibkr.update { u -> u.copy(cashUse = if (i in u.cashUse) u.cashUse - i else u.cashUse + i) }
+
+    fun ibkrSetWithCash(on: Boolean) = _ibkr.update { u ->
+        val r = u.report ?: return@update u
+        val plan = Ibkr.cashPlan(r, store.cash.entries, on)
+        u.copy(withCash = on, cashPlan = plan, cashUse = plan.indices.filter { plan[it].use }.toSet())
+    }
 
     fun ibkrSetSymbol(key: String, symbol: String) {
         val u = _ibkr.value
@@ -555,7 +681,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = u.report ?: return
         val rows = u.use.sorted().map { u.plan[it] }.filter { it.state != PlanState.KNOWN && it.symbol.isNotEmpty() }
         val withPos = r.hasPositions && applyPositions
-        if (rows.isEmpty() && !withPos) { _ibkr.update { it.copy(status = "Nichts ausgewählt.", problem = true) }; return }
+        val cashRows = if (u.withCash) u.cashUse.sorted().mapNotNull { u.cashPlan.getOrNull(it) }.filter { it.state == CashPlanState.NEW } else emptyList()
+        if (rows.isEmpty() && !withPos && cashRows.isEmpty()) { _ibkr.update { it.copy(status = "Nichts ausgewählt.", problem = true) }; return }
+        if (cashRows.isNotEmpty()) {
+            // kept in its own currency; the account converts when it shows the balance
+            var c = store.cash
+            if (!c.enabled) c = c.switchOn(store.transactions, 0.0, today(), ::newId)
+            setCash(c.copy(entries = c.entries + cashRows.map { Ibkr.toCashEntry(it.item, newId()) }))
+        }
         var all = store.transactions
         val syms = HashSet<String>()
         rows.forEach { row ->
@@ -591,15 +724,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.positions = list
         val lines = ArrayList<String>()
-        lines += "Importiert: ${rows.size} Buchungen." + if (applied) " Positionen wie bei IBKR gesetzt." else ""
+        lines += "Importiert: ${rows.size} Buchungen, ${cashRows.size} Cash-Bewegungen." + if (applied) " Positionen wie bei IBKR gesetzt." else ""
         if (checks != null) {
             val bad = checks.count { !it.ok }
             lines += "Abgleich der Buchungen mit IBKR: ${checks.size - bad} von ${checks.size} Werten stimmen."
             if (bad > 0) lines += "Abweichungen kommen meist von Käufen vor dem Berichtszeitraum, Überträgen oder Kapitalmaßnahmen."
         }
         lines += notes.take(3)
-        _ibkr.value = u.copy(report = null, plan = emptyList(), use = emptySet(), checks = checks, result = lines.joinToString("\n"), status = "", problem = notes.isNotEmpty())
-        _state.value = loadState().copy(message = "IBKR: ${rows.size} Buchungen übernommen")
+        _ibkr.value = u.copy(report = null, plan = emptyList(), use = emptySet(), cashPlan = emptyList(), cashUse = emptySet(), checks = checks, result = lines.joinToString("\n"), status = "", problem = notes.isNotEmpty())
+        _state.value = loadState().copy(message = "IBKR: ${rows.size} Buchungen und ${cashRows.size} Cash-Bewegungen übernommen")
         refresh()
     }
 }
