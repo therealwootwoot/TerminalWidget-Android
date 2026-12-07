@@ -50,6 +50,7 @@ import com.terminalwidget.app.data.Notifier
 import com.terminalwidget.app.ui.AddSymbolDialog
 import com.terminalwidget.app.ui.AlertEditDialog
 import com.terminalwidget.app.ui.AlertsScreen
+import com.terminalwidget.app.ui.AnalysisView
 import com.terminalwidget.app.ui.BookingsList
 import com.terminalwidget.app.ui.CsvReviewDialog
 import com.terminalwidget.app.ui.ToolButton
@@ -113,7 +114,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Alerts("Alarme"), Settings("Einstellungen") }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions("Positionen"), Bookings("Buchungen"), Years("Jahre") }
+private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Bookings("Buchungen"), Years("Jahre") }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -192,7 +193,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 when (tab) {
                     Tab.Watchlist -> adding = true
                     Tab.Alerts -> alertEdit = AlertTarget(null, null)
-                    else -> if (depotSection == DepotSection.Positions) editing = EditTarget(null, null) else txEdit = TxTarget(null, null)
+                    else -> if (depotSection == DepotSection.Bookings || depotSection == DepotSection.Years) txEdit = TxTarget(null, null) else editing = EditTarget(null, null)
                 }
             }) { Icon(Icons.Filled.Add, "Hinzufügen") }
         },
@@ -220,6 +221,10 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
                         onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
                     DepotSection.Years -> YearsView(state)
+                    DepotSection.Analysis -> {
+                        val an by vm.analysis.collectAsState()
+                        AnalysisView(state, an, onLoad = { b, f -> vm.loadAnalysis(b, f) })
+                    }
                 }
             }
             else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m)

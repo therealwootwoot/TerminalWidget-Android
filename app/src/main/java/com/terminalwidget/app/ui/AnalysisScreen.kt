@@ -1,0 +1,263 @@
+package com.terminalwidget.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.terminalwidget.app.AppState
+import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.core.Analysis
+import com.terminalwidget.core.Fmt
+import kotlin.math.abs
+
+private val RANGES = listOf("1M", "3M", "YTD", "1J", "3J", "MAX")
+private val BENCHMARKS = listOf("" to "Kein Vergleich", "URTH" to "MSCI World", "^GSPC" to "S&P 500", "^GDAXI" to "DAX")
+
+/** Portfolio analysis (desktop: P): performance, return, drawdown, allocation, months, dividends. */
+@Composable
+fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+    var range by rememberSaveable { mutableStateOf("1J") }
+    LaunchedEffect(Unit) { onLoad(data.benchSymbol, false) }
+    val base = state.base
+    val fx = data.fx
+    val vs = remember(data, base) {
+        if (fx == null) null else Analysis.valueSeries(data.transactions, data.prices, base, fx, data.bench)
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            RANGES.forEach { r -> ToolButton(r, r == range) { range = r } }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            BENCHMARKS.forEach { (sym, label) -> ToolButton(label, sym == data.benchSymbol, Color(236, 72, 153)) { onLoad(sym, false) } }
+            ToolButton("Neu laden", false) { onLoad(data.benchSymbol, true) }
+        }
+        if (data.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (data.synthetic) {
+            Text("Ohne Kaufbuchungen: Wertentwicklung der heutigen Stückzahlen über das letzte Jahr. Buchungen ergeben echte Renditen.",
+                color = TwColors.Warn, fontSize = 12.sp)
+        }
+        if (vs == null || vs.dates.size < 2) {
+            if (!data.loading) Text("Keine Kursdaten für eine Auswertung. Positionen anlegen oder Buchungen importieren.", color = TwColors.Muted)
+            return@Column
+        }
+        val start = Analysis.rangeStart(vs.dates, range)
+        val end = vs.dates.size - 1
+        val twr = remember(vs, start) { Analysis.twrIndex(vs.value, vs.invested, vs.dividends, start) }
+        val bench = remember(vs, start) { vs.bench?.let { Analysis.twrIndex(it, null, null, start) } }
+        val dd = remember(vs, start) { Analysis.drawdown(vs.dates, vs.value, vs.invested, vs.dividends, start) }
+        val xirr = remember(vs, start, fx) { Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
+        val gain = (vs.value[end] - vs.value[start]) - (vs.invested[end] - vs.invested[start]) + (vs.dividends[end] - vs.dividends[start])
+        val twrPct = twr[end] - 100
+        val benchPct = bench?.get(end)?.minus(100)
+
+        // tiles
+        Tiles(
+            listOf(
+                Triple("Depotwert", Fmt.money(vs.value[end], base), null),
+                Triple("Investiert (netto)", Fmt.money(vs.invested[end], base), null),
+                Triple("Gewinn im Zeitraum", Fmt.signedMoney(gain, base), gain),
+                Triple("Rendite (zeitgewichtet)", Fmt.pct(twrPct), twrPct),
+                Triple("Rendite p.a. (XIRR)", if (xirr.isNaN()) "–" else Fmt.pct(xirr * 100), if (xirr.isNaN()) null else xirr),
+                Triple("Max. Rückgang", dd?.let { Fmt.pct(it.max) } ?: "–", dd?.max),
+                Triple("Abstand zum Hoch", dd?.let { Fmt.pct(it.current) } ?: "–", dd?.current),
+                Triple(if (benchPct != null) "Vergleich" else "Dividenden", if (benchPct != null) Fmt.pct(benchPct) else Fmt.money(vs.dividends[end] - vs.dividends[start], base), benchPct),
+            ),
+        )
+
+        Section("Wertentwicklung (Index 100)")
+        LineChart(
+            dates = vs.dates.subList(start, end + 1),
+            series = listOfNotNull(
+                twr.copyOfRange(start, end + 1) to (if (twrPct >= 0) TwColors.Up else TwColors.Down),
+                bench?.copyOfRange(start, end + 1)?.let { it to Color(236, 72, 153) },
+            ),
+        )
+        Section("Depotwert und Einsatz")
+        LineChart(
+            dates = vs.dates.subList(start, end + 1),
+            series = listOf(
+                vs.value.copyOfRange(start, end + 1) to TwColors.Accent,
+                vs.invested.copyOfRange(start, end + 1) to TwColors.Muted,
+            ),
+            money = true,
+        )
+
+        // allocation
+        val sum = state.summary
+        val byPos = Analysis.allocation(sum.positions.map { it.position.ticker to (it.marketValue ?: 0.0) })
+        val byCur = Analysis.allocation(sum.positions.map { (it.quote?.currency ?: it.position.currency) to (it.marketValue ?: 0.0) })
+        if (byPos.isNotEmpty()) {
+            Section("Aufteilung nach Position")
+            Bars(byPos.take(12).map { it.key to it.pct })
+            Section("Aufteilung nach Währung")
+            Bars(byCur.map { it.key to it.pct })
+            val top = byPos.first()
+            if (top.pct >= 25) Text("Klumpenrisiko: ${top.key} macht ${Fmt.number(top.pct, 1)} % des Depots aus.", color = TwColors.Warn, fontSize = 12.sp)
+        }
+
+        // months
+        val months = remember(vs) { Analysis.monthlyReturns(vs.dates, vs.value, vs.invested, vs.dividends) }
+        if (months.isNotEmpty()) {
+            Section("Monatsrenditen")
+            MonthGrid(months)
+        }
+
+        // dividends
+        val divYears = remember(data, base) { if (fx == null) emptyList() else Analysis.dividendsByYear(data.transactions, fx, base) }
+        val proj = remember(state.positions, data.prices, state.fx, base) { Analysis.dividendProjection(state.positions, data.prices, state.fx, base) }
+        if (divYears.isNotEmpty() || proj.isNotEmpty()) {
+            Section("Dividenden")
+            divYears.forEach { y ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(y.year.toString(), color = TwColors.Muted, fontSize = 12.sp, modifier = Modifier.width(48.dp))
+                    Text("netto " + Fmt.money(y.net, base), fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("brutto " + Fmt.money(y.gross, base), color = TwColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                }
+            }
+            if (proj.isNotEmpty()) {
+                Text("Erwartet in 12 Monaten (brutto, aus den Zahlungen des letzten Jahres): " + Fmt.money(proj.sumOf { it.second }, base),
+                    fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                proj.take(8).forEach { (t, v) ->
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(t, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(Fmt.money(v, base), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = TwColors.Muted)
+                    }
+                }
+            }
+        }
+        if (vs.missing.isNotEmpty()) Text("Ohne Kurshistorie: " + vs.missing.joinToString(", "), color = TwColors.Warn, fontSize = 11.sp)
+        if (vs.approx) Text("Teilweise mit heutigen Wechselkursen gerechnet.", color = TwColors.Muted, fontSize = 11.sp)
+        Text("Nur zur Information, keine Anlageberatung.", color = TwColors.Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun Section(t: String) = Text(t, color = TwColors.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+
+@Composable
+private fun Tiles(items: List<Triple<String, String, Double?>>) {
+    items.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { (k, v, sign) ->
+                Column(Modifier.weight(1f).background(TwColors.Card, RoundedCornerShape(6.dp)).padding(10.dp)) {
+                    Text(k, color = TwColors.Muted, fontSize = 11.sp)
+                    Text(v, color = sign?.let { TwColors.forChange(it) } ?: TwColors.Text, fontFamily = FontFamily.Monospace, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Bars(items: List<Pair<String, Double>>) {
+    val max = items.maxOfOrNull { it.second } ?: 1.0
+    items.forEach { (k, pct) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(k, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.width(80.dp), maxLines = 1)
+            Box(Modifier.weight(1f).height(10.dp)) {
+                Box(Modifier.fillMaxWidth((pct / max).toFloat().coerceIn(0.01f, 1f)).height(10.dp).background(TwColors.Accent.copy(alpha = 0.7f), RoundedCornerShape(2.dp)))
+            }
+            Text(Fmt.number(pct, 1) + " %", fontFamily = FontFamily.Monospace, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
+        }
+    }
+}
+
+/** Years x months, coloured like the desktop heatmap. */
+@Composable
+private fun MonthGrid(months: List<com.terminalwidget.core.MonthReturn>) {
+    val byYear = months.groupBy { it.year }.toSortedMap(compareByDescending { it })
+    val names = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+    Row {
+        Spacer(Modifier.width(40.dp))
+        names.forEach { Text(it, color = TwColors.Muted, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+    }
+    byYear.forEach { (y, list) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(y.toString(), color = TwColors.Muted, fontSize = 11.sp, modifier = Modifier.width(40.dp))
+            for (m in 1..12) {
+                val r = list.firstOrNull { it.month == m }
+                val c = r?.let { TwColors.forChange(it.pct).copy(alpha = (0.15 + minOf(abs(it.pct), 10.0) / 10 * 0.6).toFloat()) } ?: Color.Transparent
+                Box(Modifier.weight(1f).height(22.dp).padding(1.dp).background(c, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
+                    Text(r?.let { Fmt.number(it.pct, if (abs(it.pct) >= 10) 0 else 1) } ?: "", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
+
+/** Simple multi-line chart with a value axis and start/end dates. */
+@Composable
+private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>>, money: Boolean = false) {
+    val tm = rememberTextMeasurer()
+    val axis = androidx.compose.ui.text.TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    Canvas(Modifier.fillMaxWidth().height(180.dp).background(TwColors.Panel, RoundedCornerShape(6.dp))) {
+        val vals = series.flatMap { s -> s.first.filter { !it.isNaN() } }
+        if (vals.isEmpty() || dates.size < 2) return@Canvas
+        val lo = vals.min()
+        val hi = vals.max()
+        val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+        val padR = 58.dp.toPx()
+        val padT = 8.dp.toPx()
+        val padB = 18.dp.toPx()
+        val w = size.width - padR - 6
+        val h = size.height - padT - padB
+        fun x(i: Int) = 6 + w * i / (dates.size - 1)
+        fun y(v: Double) = (padT + h * (1 - (v - lo) / span)).toFloat()
+        for (k in 0..3) {
+            val v = lo + span * k / 3
+            drawLine(TwColors.GridSoft, Offset(6f, y(v)), Offset(6 + w, y(v)), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 4f)))
+            val t = tm.measure(if (money) Fmt.compact(v) else Fmt.number(v, 0), axis)
+            drawText(t, topLeft = Offset(6 + w + 6, y(v) - t.size.height / 2))
+        }
+        series.forEach { (arr, col) ->
+            val p = Path()
+            var open = false
+            arr.forEachIndexed { i, v ->
+                if (v.isNaN()) { open = false; return@forEachIndexed }
+                if (!open) { p.moveTo(x(i), y(v)); open = true } else p.lineTo(x(i), y(v))
+            }
+            drawPath(p, col, style = Stroke(width = 1.6.dp.toPx()))
+        }
+        val d0 = tm.measure(dates.first().let { "${it.substring(8)}.${it.substring(5, 7)}.${it.substring(2, 4)}" }, axis)
+        val d1 = tm.measure(dates.last().let { "${it.substring(8)}.${it.substring(5, 7)}.${it.substring(2, 4)}" }, axis)
+        drawText(d0, topLeft = Offset(6f, size.height - padB + 3))
+        drawText(d1, topLeft = Offset(6 + w - d1.size.width, size.height - padB + 3))
+    }
+}

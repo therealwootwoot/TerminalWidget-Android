@@ -23,6 +23,9 @@ import com.terminalwidget.core.Quote
 import com.terminalwidget.core.SearchHit
 import com.terminalwidget.core.StateCodec
 import com.terminalwidget.core.Bookings
+import com.terminalwidget.core.DailyHistory
+import com.terminalwidget.core.FxHistory
+import com.terminalwidget.core.History
 import com.terminalwidget.core.CsvImport
 import com.terminalwidget.core.Timeframe
 import com.terminalwidget.core.Transaction
@@ -37,6 +40,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 
 data class AppState(
     val watchlist: List<String> = emptyList(),
@@ -290,6 +296,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fromTx.forEach { list = Portfolio.upsert(list, it) }
         store.positions = list
         _state.update { it.copy(positions = list, message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet") }
+    }
+
+    // ---- Analysis ----
+    data class AnalysisData(
+        val loading: Boolean = false,
+        val prices: Map<String, DailyHistory> = emptyMap(),
+        val fx: FxHistory? = null,
+        val bench: DailyHistory? = null,
+        val benchSymbol: String = "",
+        /** true when there are no buy bookings: today's shares are shown over the last year */
+        val synthetic: Boolean = false,
+        val transactions: List<Transaction> = emptyList(),
+        val loadedAt: Long = 0,
+        val txCount: Int = -1,
+        val posCount: Int = -1,
+    )
+
+    private val _analysis = MutableStateFlow(AnalysisData())
+    val analysis: StateFlow<AnalysisData> = _analysis.asStateFlow()
+    private var analysisJob: Job? = null
+
+    /** Loads daily histories for all booked and held tickers, FX histories and the benchmark. */
+    fun loadAnalysis(benchSymbol: String = _analysis.value.benchSymbol, force: Boolean = false) {
+        val cur = _analysis.value
+        if (!force && cur.loading) return
+        val fresh = cur.loadedAt > 0 && cur.benchSymbol == benchSymbol && System.currentTimeMillis() - cur.loadedAt < 30 * 60_000 &&
+            cur.txCount == store.transactions.size && cur.posCount == store.positions.size
+        if (!force && fresh) return
+        analysisJob?.cancel()
+        _analysis.update { it.copy(loading = true, benchSymbol = benchSymbol) }
+        analysisJob = viewModelScope.launch {
+            val tx = store.transactions
+            val positions = store.positions
+            val synthetic = tx.none { it.type == Transaction.BUY }
+            val today = java.time.LocalDate.now()
+            val startDate = if (synthetic) today.minusYears(1) else java.time.LocalDate.parse(tx.minOf { it.date })
+            val p1 = startDate.minusDays(10).atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
+            val p2 = System.currentTimeMillis() / 1000 + 86_400
+            val syms = (tx.filter { it.type != Transaction.DIVIDEND }.map { it.ticker } + positions.map { it.ticker }).distinct()
+            val sem = kotlinx.coroutines.sync.Semaphore(6)
+            suspend fun hist(sym: String): DailyHistory? = sem.withPermit {
+                runCatching { History.parseDaily(YahooClient.get(History.dailyUrl(sym, p1, p2))) }.getOrNull()
+            }
+            val prices = kotlinx.coroutines.coroutineScope {
+                syms.map { s -> async { s to hist(s) } }.awaitAll()
+            }.mapNotNull { (s, h) -> h?.let { s to it } }.toMap()
+            val bench = if (benchSymbol.isNotEmpty()) hist(benchSymbol) else null
+            val curs = (prices.values.map { it.currency } + tx.map { it.currency } + listOfNotNull(bench?.currency) + store.baseCurrency)
+                .map { it.uppercase() }.filter { it != "EUR" && it.length == 3 }.distinct()
+            val fxh = kotlinx.coroutines.coroutineScope {
+                curs.map { c -> async { c to hist(FxRates.yahooSymbol(c)) } }.awaitAll()
+            }.mapNotNull { (c, h) -> h?.let { c to it } }.toMap()
+            val bookings = if (synthetic) {
+                val d = prices.values.flatMap { it.dates }.filter { it >= startDate.toString() }.minOrNull() ?: startDate.toString()
+                com.terminalwidget.core.Analysis.openingBookings(positions, prices, d) + tx
+            } else tx
+            _analysis.value = AnalysisData(false, prices, FxHistory(fxh, store.fx), bench, benchSymbol, synthetic, bookings,
+                System.currentTimeMillis(), tx.size, positions.size)
+        }
     }
 
     // ---- CSV import ----
