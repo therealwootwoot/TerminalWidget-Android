@@ -2,15 +2,20 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets. Kurse kommen wie am Desktop von Yahoo Finance.
 
-## Stand (erste Version)
+## Funktionen
 
-- **Watchlist** mit Kurs, Tagesänderung und Intraday-Sparkline; Werte über die Yahoo-Suche hinzufügen, lange tippen zum Sortieren oder Entfernen
-- **Chart** mit Zeiträumen 1T bis 5J, Vortageslinie, Hoch/Tief und Fadenkreuz (Finger auf den Chart legen)
-- **Depot** mit Depotwert, Tages- und Gesamt-G/V, Anteil je Position, Umrechnung in EUR, USD, CHF oder GBP
-- **Import vom Desktop**: `portfolio.json` (Depot) und `config.json` (Watchlist) aus `%LOCALAPPDATA%\TerminalWidget`
+- **Watchlist** im Desktop-Raster: Ticker, 5-Tage-Sparkline, Kurs, Tag %, Ext % (vor-/nachbörslich), RSI, Abstand zum 52-Wochen-Hoch, Marktstatus. Werte über die Yahoo-Suche hinzufügen, lange tippen zum Sortieren oder Entfernen
+- **Chart** wie am Desktop: 1T bis 5J, Linie, Kerzen oder Heikin-Ashi, SMA 20/50, VWAP, Bollinger, RSI, Volumen, vor-/nachbörsliche Phasen, Vortageslinie, Fadenkreuz mit O/H/L/C
+- **Depot** mit Depotwert, Tages- und Gesamt-G/V, Umrechnung in EUR, USD, CHF oder GBP
+- **Alarme** (alle Desktop-Bedingungen, auch Depot-Alarme, Kombinationen, Ablauf, Schlummern, erneut scharf) mit Android-Benachrichtigung, geprüft bei jeder Aktualisierung
+- **Buchungen**: Kauf, Verkauf, Dividende mit realisiertem Gewinn, Jahresübersicht, Positionen aus Buchungen berechnen
+- **CSV-Import** von Broker-Exporten (Spalten werden erkannt, ISIN wird zum Symbol aufgelöst, Doppelte übersprungen)
+- **Analyse**: Wertentwicklung (zeitgewichtet) mit Vergleichsindex, XIRR p.a., maximaler Rückgang, Aufteilung nach Position und Währung, Monatsrenditen, Dividenden je Jahr und Vorschau
+- **IBKR**: Flex-Bericht per Token und Query-ID abrufen oder als XML-Datei laden, Vorschau, Import als Buchungen, Abgleich mit den IBKR-Positionen. Nur lesend; der Token wird mit einem Schlüssel im Android-Keystore verschlüsselt gespeichert
+- **Import vom Desktop**: `portfolio.json`, `transactions.json`, `alerts.json` und `config.json` (Watchlist) aus `%LOCALAPPDATA%\TerminalWidget`
 - **Homescreen-Widget** "Terminal Ticker" mit den ersten 8 Werten der Watchlist, Aktualisierung etwa alle 15 Minuten, ⟳ lädt sofort
 
-Geplant in weiteren Schritten: Alarme, News, Analyse, Buchungen und CSV-Import, IBKR.
+Bewusst nicht dabei: News. Cash-Bewegungen aus IBKR (Einzahlungen, Zinsen) werden nur gezählt, da die App kein Verrechnungskonto führt.
 
 ## Installieren
 

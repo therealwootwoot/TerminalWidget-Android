@@ -7,6 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.terminalwidget.app.data.Repository
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.app.data.YahooClient
+import com.terminalwidget.app.data.IbkrClient
+import com.terminalwidget.core.FlexPosition
+import com.terminalwidget.core.FlexReport
+import com.terminalwidget.core.Ibkr
+import com.terminalwidget.core.PlanRow
+import com.terminalwidget.core.PlanState
+import com.terminalwidget.core.PositionCheck
 import com.terminalwidget.app.widget.TickerWidget
 import com.terminalwidget.core.Alert
 import com.terminalwidget.core.AlertEval
@@ -206,6 +213,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             }
             if (text == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
+            if (text.contains("<FlexQueryResponse")) {
+                _ibkr.update { IbkrUi(status = "Bericht wird gelesen …", busy = true) }
+                ibkrLoad(text)
+                return@launch
+            }
             val wl = StateCodec.watchlistFromDesktopConfig(text)
             val pos = if (wl == null) StateCodec.decodePositions(text) else null
             val al = if (wl == null && pos == null) StateCodec.decodeAlerts(text)?.takeIf { it.isNotEmpty() } else null
@@ -455,5 +467,139 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    // ---- IBKR Flex import (read-only) ----
+    data class IbkrUi(
+        val status: String = "",
+        val problem: Boolean = false,
+        val busy: Boolean = false,
+        val report: FlexReport? = null,
+        val symbols: Map<String, String> = emptyMap(),
+        val plan: List<PlanRow> = emptyList(),
+        /** plan index -> chosen; rows that are not new start unchecked */
+        val use: Set<Int> = emptySet(),
+        val checks: List<PositionCheck>? = null,
+        val result: String = "",
+    )
+
+    private val _ibkr = MutableStateFlow(IbkrUi())
+    val ibkr: StateFlow<IbkrUi> = _ibkr.asStateFlow()
+    private var ibkrJob: Job? = null
+
+    val ibkrQuery: String get() = store.ibkrQuery
+    val ibkrHasToken: Boolean get() = store.ibkrToken.isNotEmpty()
+
+    fun ibkrFetch(tokenInput: String, query: String, remember: Boolean) {
+        if (ibkrJob?.isActive == true) { ibkrJob?.cancel(); _ibkr.update { it.copy(busy = false, status = "Abruf abgebrochen.") }; return }
+        val token = tokenInput.trim().ifEmpty { store.ibkrToken }
+        if (!Ibkr.validToken(token)) { _ibkr.update { it.copy(status = "Bitte den Flex-Token eintragen (nur Ziffern und Buchstaben).", problem = true) }; return }
+        if (!Ibkr.validQuery(query)) { _ibkr.update { it.copy(status = "Bitte die Query-ID eintragen (eine Zahl).", problem = true) }; return }
+        store.ibkrQuery = query.trim()
+        store.ibkrToken = if (remember) token else ""
+        _ibkr.update { IbkrUi(status = "Bericht wird bei IBKR angefordert …", busy = true) }
+        ibkrJob = viewModelScope.launch {
+            try {
+                val xml = IbkrClient.fetch(token, query.trim()) { msg -> _ibkr.update { it.copy(status = msg) } }
+                ibkrLoad(xml)
+            } catch (e: IbkrClient.FlexException) {
+                _ibkr.update { it.copy(busy = false, problem = true, status = "Abruf fehlgeschlagen: ${e.message}") }
+            }
+        }
+    }
+
+    /** XML text (fetched or from a file) -> preview. */
+    private suspend fun ibkrLoad(xml: String) {
+        val r = Ibkr.parseReport(xml, Ibkr.knownIds(store.transactions))
+        if (!r.ok) { _ibkr.update { it.copy(busy = false, problem = true, status = r.error) }; return }
+        val symbols = HashMap(store.ibkrSymbols)
+        // unknown exchanges: look the ISIN up once
+        val need = HashMap<String, String>()
+        r.trades.forEach { t -> val k = Ibkr.key(t); if (k !in symbols && Ibkr.symbol(t.ident, t.exchange).isEmpty() && CsvImport.isIsin(t.isin)) need[k] = t.isin }
+        r.positions.forEach { p -> val k = Ibkr.key(p); if (k !in symbols && Ibkr.symbol(p.ident, p.exchange).isEmpty() && CsvImport.isIsin(p.isin)) need[k] = p.isin }
+        for ((k, isin) in need) runCatching { YahooClient.search(isin) }.getOrNull()?.firstOrNull()?.let { symbols[k] = it.symbol }
+        val plan = Ibkr.plan(r, store.transactions, symbols)
+        _ibkr.value = IbkrUi(
+            status = ibkrSummary(r, plan), problem = r.warnings.isNotEmpty(), report = r, symbols = symbols,
+            plan = plan, use = plan.indices.filter { plan[it].use }.toSet(),
+        )
+    }
+
+    private fun ibkrSummary(r: FlexReport, plan: List<PlanRow>): String {
+        val lines = ArrayList<String>()
+        lines += "Konto ${r.accounts.joinToString(", ")}, ${r.from} bis ${r.to}: ${plan.count { it.state == PlanState.NEW }} neue Buchungen" +
+            (if (r.known > 0) ", ${r.known} schon importiert" else "") + (if (plan.any { it.state == PlanState.NOSYM }) ", ${plan.count { it.state == PlanState.NOSYM }} ohne Symbol" else "")
+        val cash = r.cash.count { !it.known }
+        if (cash > 0) lines += "$cash Cash-Bewegungen (Einzahlungen, Zinsen, Gebühren) werden nicht übernommen: die App führt kein Verrechnungskonto."
+        if (r.skipped.isNotEmpty()) lines += "Übersprungen: " + r.skipped.entries.joinToString(", ") { "${it.key} ${it.value}×" }
+        lines += r.warnings.take(3)
+        return lines.joinToString("\n")
+    }
+
+    fun ibkrToggle(i: Int) = _ibkr.update { u -> u.copy(use = if (i in u.use) u.use - i else u.use + i) }
+
+    fun ibkrSetSymbol(key: String, symbol: String) {
+        val u = _ibkr.value
+        val r = u.report ?: return
+        val symbols = u.symbols + (key to Yahoo.cleanSymbol(symbol))
+        val plan = Ibkr.plan(r, store.transactions, symbols)
+        val use = u.use.filter { plan[it].state != PlanState.NOSYM }.toSet() + plan.indices.filter { u.plan[it].state == PlanState.NOSYM && plan[it].use }
+        _ibkr.value = u.copy(symbols = symbols, plan = plan, use = use)
+    }
+
+    fun ibkrClose() { ibkrJob?.cancel(); _ibkr.value = IbkrUi() }
+
+    /** Books the chosen rows, rebuilds their positions, compares with IBKR and optionally takes over IBKR's positions. */
+    fun ibkrImport(applyPositions: Boolean) {
+        val u = _ibkr.value
+        val r = u.report ?: return
+        val rows = u.use.sorted().map { u.plan[it] }.filter { it.state != PlanState.KNOWN && it.symbol.isNotEmpty() }
+        val withPos = r.hasPositions && applyPositions
+        if (rows.isEmpty() && !withPos) { _ibkr.update { it.copy(status = "Nichts ausgewählt.", problem = true) }; return }
+        var all = store.transactions
+        val syms = HashSet<String>()
+        rows.forEach { row ->
+            val t = Ibkr.toTransaction(row.item, row.symbol, java.util.UUID.randomUUID().toString())
+            all = all + Bookings.withRealized(all, t)
+            if (t.isTrade) syms.add(t.ticker)
+        }
+        setTransactions(all)
+        // remember the symbols for the next import
+        val map = HashMap(store.ibkrSymbols)
+        u.plan.forEach { if (it.symbol.isNotEmpty()) map[Ibkr.key(it.item)] = it.symbol }
+        u.symbols.forEach { (k, v) -> if (v.isNotEmpty()) map[k] = v }
+        store.ibkrSymbols = map
+        // positions of the touched tickers from the bookings
+        var list = store.positions.filterNot { it.ticker in syms }
+        Bookings.positions(all).filter { it.ticker in syms }.forEach { list = Portfolio.upsert(list, it) }
+        val symbolOf: (FlexPosition) -> String = { p -> map[Ibkr.key(p)] ?: Ibkr.symbol(p.ident, p.exchange) }
+        val checks = if (r.hasPositions) Ibkr.compare(r.positions, all, symbolOf) else null
+        val notes = ArrayList<String>()
+        var applied = false
+        if (withPos) {
+            val newest = all.maxOfOrNull { it.date } ?: ""
+            if (r.to.isNotEmpty() && r.to >= newest) {
+                val target = Ibkr.targetPositions(r.positions, map)
+                target.map.values.forEach { list = Portfolio.upsert(list, it) }
+                if (target.skipped.isEmpty()) {
+                    val fromIbkr = all.filter { it.note.contains("IBKR #") }.map { it.ticker.uppercase() }.toSet()
+                    list = list.filterNot { it.ticker.uppercase() in fromIbkr && it.ticker.uppercase() !in target.map.keys }
+                }
+                target.skipped.forEach { notes += "Position nicht übernommen - $it" }
+                applied = true
+            } else notes += "Positionen nicht übernommen: der Bericht ist älter als die neueste Buchung."
+        }
+        store.positions = list
+        val lines = ArrayList<String>()
+        lines += "Importiert: ${rows.size} Buchungen." + if (applied) " Positionen wie bei IBKR gesetzt." else ""
+        if (checks != null) {
+            val bad = checks.count { !it.ok }
+            lines += "Abgleich der Buchungen mit IBKR: ${checks.size - bad} von ${checks.size} Werten stimmen."
+            if (bad > 0) lines += "Abweichungen kommen meist von Käufen vor dem Berichtszeitraum, Überträgen oder Kapitalmaßnahmen."
+        }
+        lines += notes.take(3)
+        _ibkr.value = u.copy(report = null, plan = emptyList(), use = emptySet(), checks = checks, result = lines.joinToString("\n"), status = "", problem = notes.isNotEmpty())
+        _state.value = loadState().copy(message = "IBKR: ${rows.size} Buchungen übernommen")
+        refresh()
     }
 }

@@ -71,6 +71,23 @@ class Store(context: Context) {
         get() = prefs.getLong(K_UPDATED, 0L)
         set(v) = prefs.edit().putLong(K_UPDATED, v).apply()
 
+    var ibkrQuery: String
+        get() = prefs.getString("ibkr_query", "") ?: ""
+        set(v) = prefs.edit().putString("ibkr_query", v).apply()
+
+    /** Flex token, encrypted with a Keystore key; "" when not remembered. */
+    var ibkrToken: String
+        get() = Secret.unprotect(prefs.getString("ibkr_token", null))
+        set(v) = prefs.edit().putString("ibkr_token", if (v.isBlank()) "" else Secret.protect(v.trim())).apply()
+
+    /** Chosen Yahoo symbols per IBKR instrument ("MSFT@NASDAQ" -> "MSFT"). */
+    var ibkrSymbols: Map<String, String>
+        get() = runCatching {
+            (kotlinx.serialization.json.Json.parseToJsonElement(prefs.getString("ibkr_symbols", "{}")!!) as kotlinx.serialization.json.JsonObject)
+                .mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content }
+        }.getOrDefault(emptyMap())
+        set(v) = prefs.edit().putString("ibkr_symbols", kotlinx.serialization.json.JsonObject(v.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString()).apply()
+
     companion object {
         // same start list as the desktop widget
         val DEFAULT_WATCHLIST = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN")

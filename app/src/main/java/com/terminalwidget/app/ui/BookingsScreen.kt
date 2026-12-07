@@ -46,7 +46,7 @@ import com.terminalwidget.core.Yahoo
 import java.time.LocalDate
 import java.util.UUID
 
-private fun shortDate(iso: String): String = if (iso.length == 10) "${iso.substring(8, 10)}.${iso.substring(5, 7)}.${iso.substring(2, 4)}" else iso
+internal fun shortDate(iso: String): String = if (iso.length == 10) "${iso.substring(8, 10)}.${iso.substring(5, 7)}.${iso.substring(2, 4)}" else iso
 
 /** All bookings, newest first; tap to edit. */
 @Composable

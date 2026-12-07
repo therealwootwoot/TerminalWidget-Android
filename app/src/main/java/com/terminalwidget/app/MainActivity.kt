@@ -64,6 +64,8 @@ import com.terminalwidget.app.ui.ChartScreen
 import com.terminalwidget.app.ui.DepotScreen
 import com.terminalwidget.app.ui.PositionDialog
 import com.terminalwidget.app.ui.SettingsScreen
+import com.terminalwidget.app.ui.IbkrDialog
+import com.terminalwidget.app.ui.IbkrSection
 import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TwColors
 import com.terminalwidget.app.ui.WatchlistScreen
@@ -138,6 +140,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     var depotSection by rememberSaveable { mutableStateOf(DepotSection.Positions) }
     var txEdit by remember { mutableStateOf<TxTarget?>(null) }
     val csvReview by vm.csv.collectAsState()
+    val ibkr by vm.ibkr.collectAsState()
     val requestedTab by openTab.collectAsState()
     LaunchedEffect(requestedTab) {
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
@@ -227,7 +230,11 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     }
                 }
             }
-            else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m)
+            else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m,
+                ibkr = {
+                    IbkrSection(ibkr, vm.ibkrQuery, vm.ibkrHasToken, onFetch = vm::ibkrFetch,
+                        onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) })
+                })
         }
     }
 
@@ -240,6 +247,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             onDelete = t.tx?.let { x -> { vm.deleteTransaction(x.id); txEdit = null } })
     }
     csvReview?.let { r -> CsvReviewDialog(r, onDismiss = vm::cancelCsv, onImport = { vm.importCsv(r, it) }) }
+    IbkrDialog(ibkr, onToggle = vm::ibkrToggle, onSymbol = vm::ibkrSetSymbol, onImport = vm::ibkrImport, onClose = vm::ibkrClose)
     alertEdit?.let { t ->
         AlertEditDialog(t.alert, t.presetTicker, state, onDismiss = { alertEdit = null }, onSave = { vm.saveAlert(it); alertEdit = null })
     }

@@ -22,7 +22,10 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun SettingsScreen(state: AppState, onBase: (String) -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    state: AppState, onBase: (String) -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier,
+    ibkr: @Composable () -> Unit = {},
+) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Section("Depotwährung")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -32,10 +35,13 @@ fun SettingsScreen(state: AppState, onBase: (String) -> Unit, onImport: () -> Un
         Section("Vom Desktop übernehmen")
         Text(
             "Wähle portfolio.json (Depot), transactions.json (Buchungen), alerts.json (Alarme) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
-                "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Eine CSV-Datei vom Broker wird als Buchungen eingelesen. Bestehende Einträge bleiben.",
+                "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Eine CSV-Datei vom Broker wird als Buchungen eingelesen, ein IBKR-Flex-Bericht (XML) wie unten beim Abruf. Bestehende Einträge bleiben.",
             color = TwColors.Muted, fontSize = 13.sp,
         )
         Button(onClick = onImport) { Text("Datei wählen") }
+
+        Section("IBKR (Interactive Brokers)")
+        ibkr()
 
         Section("Homescreen-Widget")
         Text(
