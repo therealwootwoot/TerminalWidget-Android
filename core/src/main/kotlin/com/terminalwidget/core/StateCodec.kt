@@ -130,7 +130,7 @@ object StateCodec {
         return arr.mapIndexedNotNull { i, el ->
             val o = el as? JsonObject ?: return@mapIndexedNotNull null
             val ticker = o.s("Ticker")?.let(Yahoo::cleanSymbol)?.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
-            val cond = o.s("Condition")?.takeIf { it.isNotBlank() } ?: ">="
+            val cond = o.s("Condition")?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
             Alert(
                 id = o.s("Id")?.takeIf { it.isNotBlank() } ?: "imp-$i-$ticker",
                 ticker = ticker,
@@ -146,6 +146,36 @@ object StateCodec {
                 peak = o.d("Peak") ?: 0.0,
                 condition2 = o.s("Condition2")?.takeIf { it.isNotBlank() },
                 target2 = o.d("Target2") ?: 0.0,
+            )
+        }
+    }
+
+    // ---- bookings: same shape as the desktop transactions.json ----
+    fun encodeTransactions(list: List<Transaction>): String = buildJsonArray {
+        list.forEach { t ->
+            add(buildJsonObject {
+                put("Id", t.id); put("Date", t.date); put("Ticker", t.ticker); put("Type", t.type)
+                put("Shares", t.shares); put("Price", t.price); put("Fee", t.fee); put("Currency", t.currency)
+                put("Realized", t.realized); put("Note", t.note); put("Broker", t.broker)
+            })
+        }
+    }.toString()
+
+    fun decodeTransactions(text: String?): List<Transaction>? {
+        val arr = text?.let { parse(it) } as? JsonArray ?: return null
+        return arr.mapIndexedNotNull { i, el ->
+            val o = el as? JsonObject ?: return@mapIndexedNotNull null
+            val type = o.s("Type") ?: return@mapIndexedNotNull null
+            if (type !in Transaction.TYPES) return@mapIndexedNotNull null
+            val ticker = o.s("Ticker")?.let(Yahoo::cleanSymbol)?.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+            val date = o.s("Date")?.let { d -> if (Regex("^\\d{4}-\\d{2}-\\d{2}").containsMatchIn(d)) d.take(10) else Bookings.isoDate(d) } ?: ""
+            if (date.isEmpty()) return@mapIndexedNotNull null
+            Transaction(
+                id = o.s("Id")?.takeIf { it.isNotBlank() } ?: "imp-$i-$ticker-$date",
+                date = date, ticker = ticker, type = type,
+                shares = o.d("Shares") ?: 0.0, price = o.d("Price") ?: 0.0, fee = o.d("Fee") ?: 0.0,
+                currency = o.s("Currency")?.uppercase()?.takeIf { it.length == 3 } ?: "EUR",
+                realized = o.d("Realized") ?: 0.0, note = o.s("Note") ?: "", broker = o.s("Broker") ?: "",
             )
         }
     }

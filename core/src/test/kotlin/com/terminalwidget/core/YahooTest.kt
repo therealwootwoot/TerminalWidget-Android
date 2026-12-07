@@ -62,7 +62,8 @@ class YahooTest {
     @Test fun urlsKeepEqualsAndEncodeCaret() {
         assertTrue(Yahoo.chartUrl("EURUSD=X", Timeframe.M1).contains("/chart/EURUSD=X?interval=1h&range=3mo"))
         assertTrue(Yahoo.chartUrl("NVDA", Timeframe.D1).endsWith("interval=2m&range=5d&includePrePost=true"))
-        assertTrue(Yahoo.quoteUrl("^GDAXI").contains("/chart/%5EGDAXI?"))
+        assertTrue(Yahoo.quoteUrl("^GDAXI").contains("/chart/%5EGDAXI?interval=1h&range=5d&includePrePost=true"))
+        assertTrue(Yahoo.searchUrl("ABB Ltd").endsWith("search?q=ABB+Ltd&quotesCount=10&newsCount=0"))
     }
 
     @Test fun sparklineDownsample() {

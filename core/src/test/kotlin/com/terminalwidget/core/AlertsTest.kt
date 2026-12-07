@@ -98,7 +98,8 @@ class AlertsTest {
            "Note":"Gewinne mitnehmen","RearmMin":60,"TriggeredAt":"2026-12-01T15:30:00.1234567+01:00","ExpiresAt":"",
            "Peak":0,"Push":true},
           {"Id":"a2","Ticker":"SAP.DE","Condition":">=","TargetPrice":200,"Currency":"EUR","Condition2":"RSI <=","Target2":30,"SnoozeUntil":"2026-12-08T08:00:00"},
-          {"Condition":">="}
+          {"Condition":">="},
+          {"Ticker":"NVDA","Type":"Kauf"}
         ]"""
         val l = StateCodec.decodeAlerts(text)!!
         assertEquals(2, l.size)

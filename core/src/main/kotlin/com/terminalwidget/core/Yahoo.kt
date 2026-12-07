@@ -35,6 +35,9 @@ object Yahoo {
      */
     fun quoteUrl(symbol: String): String = chartUrl(symbol, "5d", "1h", prePost = true)
 
+    fun searchUrl(query: String): String =
+        "$BASE/v1/finance/search?q=${URLEncoder.encode(query.trim(), "UTF-8")}&quotesCount=10&newsCount=0"
+
     fun parseTradingPeriod(meta: JsonObject): TradingPeriod? {
         val ctp = meta["currentTradingPeriod"] as? JsonObject ?: return null
         val reg = ctp["regular"] as? JsonObject ?: return null

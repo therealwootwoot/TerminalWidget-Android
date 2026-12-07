@@ -43,6 +43,10 @@ class Store(context: Context) {
         get() = StateCodec.decodeLog(prefs.getString(K_LOG, null))
         set(v) = prefs.edit().putString(K_LOG, StateCodec.encodeLog(v.takeLast(LOG_MAX))).apply()
 
+    var transactions: List<com.terminalwidget.core.Transaction>
+        get() = StateCodec.decodeTransactions(prefs.getString("transactions", null)) ?: emptyList()
+        set(v) = prefs.edit().putString("transactions", StateCodec.encodeTransactions(v)).apply()
+
     var timeframe: Timeframe
         get() = runCatching { Timeframe.valueOf(prefs.getString("tf", "D1")!!) }.getOrDefault(Timeframe.D1)
         set(v) = prefs.edit().putString("tf", v.name).apply()

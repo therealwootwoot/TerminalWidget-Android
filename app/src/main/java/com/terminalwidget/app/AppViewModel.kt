@@ -22,7 +22,10 @@ import com.terminalwidget.core.Position
 import com.terminalwidget.core.Quote
 import com.terminalwidget.core.SearchHit
 import com.terminalwidget.core.StateCodec
+import com.terminalwidget.core.Bookings
+import com.terminalwidget.core.CsvImport
 import com.terminalwidget.core.Timeframe
+import com.terminalwidget.core.Transaction
 import com.terminalwidget.core.Yahoo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +49,7 @@ data class AppState(
     val message: String? = null,
     val alerts: List<Alert> = emptyList(),
     val alertLog: List<StateCodec.LogEntry> = emptyList(),
+    val transactions: List<Transaction> = emptyList(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -94,6 +98,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         lastUpdate = store.lastUpdate,
         alerts = store.alerts,
         alertLog = store.alertLog,
+        transactions = store.transactions,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -197,8 +202,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (text == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
             val wl = StateCodec.watchlistFromDesktopConfig(text)
             val pos = if (wl == null) StateCodec.decodePositions(text) else null
-            val al = if (wl == null && pos == null) StateCodec.decodeAlerts(text) else null
+            val al = if (wl == null && pos == null) StateCodec.decodeAlerts(text)?.takeIf { it.isNotEmpty() } else null
+            val tx = if (wl == null && pos == null && al == null) StateCodec.decodeTransactions(text)?.takeIf { it.isNotEmpty() } else null
+            val csv = if (wl == null && pos == null && al == null && tx == null) CsvImport.parse(text).takeIf { it.headers.size >= 3 } else null
+            if (csv != null) {
+                prepareCsv(csv)
+                return@launch
+            }
             val msg = when {
+                tx != null -> {
+                    val old = store.transactions
+                    val ids = old.map { it.id }.toSet()
+                    val add = tx.filter { it.id !in ids && !Bookings.isDuplicate(old, it) }
+                    store.transactions = old + add
+                    "Buchungen übernommen: ${add.size}. Positionen bei Bedarf unter Depot > Buchungen neu berechnen."
+                }
                 al != null && al.isNotEmpty() -> {
                     val ids = store.alerts.map { it.id }.toSet()
                     store.alerts = store.alerts + al.filter { it.id !in ids }
@@ -219,6 +237,103 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = loadState().copy(message = msg)
             refresh()
         }
+    }
+
+    // ---- Bookings ----
+    private fun setTransactions(list: List<Transaction>) {
+        store.transactions = list.sortedWith(compareBy({ it.date }, { it.id }))
+        _state.update { it.copy(transactions = store.transactions) }
+    }
+
+    /**
+     * Saves a booking. Like the desktop, a new buy or sell also updates the position
+     * (average price incl. fees, realized result on a sell).
+     */
+    fun saveTransaction(t: Transaction, applyToPosition: Boolean) {
+        val all = store.transactions.filterNot { it.id == t.id }
+        val booked = Bookings.withRealized(all, t)
+        setTransactions(all + booked)
+        if (applyToPosition && t.isTrade) {
+            val list = store.positions
+            val old = list.firstOrNull { it.ticker == t.ticker }
+            val pos = if (t.type == Transaction.BUY) {
+                if (old == null || old.shares <= 0) {
+                    val (n, a) = Bookings.buy(0.0, 0.0, t.shares, t.price, t.fee)
+                    Position(t.ticker, n, a, t.currency)
+                } else {
+                    val price = if (old.currency == t.currency) t.price else _state.value.fx.convert(t.price, t.currency, old.currency) ?: t.price
+                    val fee = if (old.currency == t.currency) t.fee else _state.value.fx.convert(t.fee, t.currency, old.currency) ?: t.fee
+                    val (n, a) = Bookings.buy(old.shares, old.avgPrice, t.shares, price, fee)
+                    old.copy(shares = n, avgPrice = a)
+                }
+            } else old?.let {
+                val (n, a, _) = Bookings.sell(it.shares, it.avgPrice, minOf(t.shares, it.shares), t.price, t.fee)
+                if (n <= 0) null else it.copy(shares = n, avgPrice = a)
+            }
+            store.positions = when {
+                pos != null -> Portfolio.upsert(list, pos)
+                else -> list.filterNot { it.ticker == t.ticker }
+            }
+            _state.update { it.copy(positions = store.positions) }
+            refresh()
+        }
+    }
+
+    fun deleteTransaction(id: String) = setTransactions(store.transactions.filterNot { it.id == id })
+
+    /** Rebuilds all positions that have bookings from the bookings (Get-PositionFromTransactions). */
+    fun rebuildPositionsFromBookings() {
+        val tx = store.transactions
+        val booked = tx.filter { it.isTrade }.map { it.ticker }.toSet()
+        val fromTx = Bookings.positions(tx)
+        var list = store.positions.filterNot { it.ticker in booked }
+        fromTx.forEach { list = Portfolio.upsert(list, it) }
+        store.positions = list
+        _state.update { it.copy(positions = list, message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet") }
+    }
+
+    // ---- CSV import ----
+    data class CsvReview(val table: CsvImport.Table, val columns: Map<String, Int>, val rows: List<CsvImport.Row>, val symbols: Map<String, String>)
+
+    private val _csv = MutableStateFlow<CsvReview?>(null)
+    val csv: StateFlow<CsvReview?> = _csv.asStateFlow()
+
+    private suspend fun prepareCsv(t: CsvImport.Table) {
+        val cols = CsvImport.guessColumns(t.headers)
+        val rows = CsvImport.rows(t, cols, _state.value.base)
+        // ISIN -> Yahoo symbol through the search (Get-YahooSymbolFromSearch)
+        val isins = rows.map { it.ident }.filter(CsvImport::isIsin).distinct()
+        val map = HashMap<String, String>()
+        for (i in isins) {
+            runCatching { YahooClient.search(i) }.getOrNull()?.firstOrNull()?.let { map[i] = it.symbol }
+        }
+        _csv.value = CsvReview(t, cols, rows, map)
+    }
+
+    fun cancelCsv() { _csv.value = null }
+
+    /** Books the reviewed rows; duplicates are skipped. Positions are rebuilt for the tickers touched. */
+    fun importCsv(review: CsvReview, updatePositions: Boolean) {
+        val old = store.transactions
+        val add = ArrayList<Transaction>()
+        review.rows.filter { it.ok }.forEach { r ->
+            val sym = review.symbols[r.ident] ?: r.ident
+            val t = Transaction(java.util.UUID.randomUUID().toString(), r.date, Yahoo.cleanSymbol(sym), r.type, r.shares, r.price, r.fee, r.currency,
+                note = r.name.take(60), broker = r.broker)
+            if (!Bookings.isDuplicate(old + add, t)) add.add(t)
+        }
+        var all = old
+        add.sortedBy { it.date }.forEach { all = all + Bookings.withRealized(all, it) }
+        setTransactions(all)
+        _csv.value = null
+        if (updatePositions) {
+            val touched = add.filter { it.isTrade }.map { it.ticker }.toSet()
+            var list = store.positions.filterNot { it.ticker in touched }
+            Bookings.positions(all).filter { it.ticker in touched }.forEach { list = Portfolio.upsert(list, it) }
+            store.positions = list
+        }
+        _state.value = loadState().copy(message = "${add.size} Buchungen übernommen" + if (add.size < review.rows.count { it.ok }) ", Doppelte übersprungen" else "")
+        refresh()
     }
 
     // ---- Alerts ----

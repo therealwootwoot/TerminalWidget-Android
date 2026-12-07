@@ -1,0 +1,158 @@
+package com.terminalwidget.core
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+
+/**
+ * One booking, same fields as the desktop transactions.json. For a dividend,
+ * [price] is the gross total and [fee] the withheld tax (as on the desktop).
+ */
+data class Transaction(
+    val id: String,
+    val date: String,
+    val ticker: String,
+    val type: String,
+    val shares: Double,
+    val price: Double,
+    val fee: Double = 0.0,
+    val currency: String = "EUR",
+    val realized: Double = 0.0,
+    val note: String = "",
+    val broker: String = "",
+) {
+    val isTrade: Boolean get() = type == BUY || type == SELL
+
+    /** cash amount of the booking in its currency (buy negative, sell/dividend positive) */
+    val cashAmount: Double get() = when (type) {
+        BUY -> -(shares * price + fee)
+        SELL -> shares * price - fee
+        DIVIDEND -> price - fee
+        else -> 0.0
+    }
+
+    companion object {
+        const val BUY = "Kauf"
+        const val SELL = "Verkauf"
+        const val DIVIDEND = "Dividende"
+        val TYPES = listOf(BUY, SELL, DIVIDEND)
+    }
+}
+
+/** Result of replaying the bookings of one ticker (Get-PositionFromTransactions). */
+data class BookedPosition(
+    val ticker: String,
+    val shares: Double,
+    val avgPrice: Double,
+    val currency: String,
+    val realized: Double,
+    val used: Int,
+    val skipped: Int,
+    val clamped: Boolean,
+)
+
+object Bookings {
+    /** Average price after a buy; the fee goes into the cost (Get-BuyResult). */
+    fun buy(oldShares: Double, oldAvg: Double, shares: Double, price: Double, fee: Double): Pair<Double, Double> {
+        val n = oldShares + shares
+        if (n <= 0) return 0.0 to 0.0
+        return n to (oldShares * oldAvg + shares * price + fee) / n
+    }
+
+    /** (shares left, avg, realized) after a sell (Get-SellResult). */
+    fun sell(oldShares: Double, oldAvg: Double, shares: Double, price: Double, fee: Double): Triple<Double, Double, Double> {
+        val realized = (price - oldAvg) * shares - fee
+        var left = oldShares - shares
+        if (left <= 0.000001) left = 0.0
+        return Triple(left, if (left > 0) oldAvg else 0.0, realized)
+    }
+
+    /**
+     * Replays buys and sells in date order. Bookings in another currency than the first
+     * are skipped; a sell larger than the holding is clamped.
+     */
+    fun position(all: List<Transaction>, ticker: String): BookedPosition? {
+        val sym = ticker.trim().uppercase()
+        val rows = all.withIndex().filter { it.value.ticker.uppercase() == sym && it.value.isTrade }
+            .sortedWith(compareBy({ it.value.date }, { it.index })).map { it.value }
+        if (rows.isEmpty()) return null
+        var cur = ""
+        var sh = 0.0
+        var avg = 0.0
+        var real = 0.0
+        var used = 0
+        var skipped = 0
+        var clamped = false
+        for (t in rows) {
+            val c = t.currency.uppercase().ifBlank { "EUR" }
+            if (cur.isEmpty()) cur = c
+            if (c != cur || t.shares <= 0 || t.price <= 0) { skipped++; continue }
+            if (t.type == Transaction.BUY) {
+                val (n, a) = buy(sh, avg, t.shares, t.price, t.fee)
+                sh = n; avg = a
+            } else {
+                var q = t.shares
+                if (q > sh + 0.000001) { q = sh; clamped = true }
+                if (q <= 0) { skipped++; continue }
+                val (n, a, r) = sell(sh, avg, q, t.price, t.fee)
+                sh = n; avg = a; real += r
+            }
+            used++
+        }
+        return BookedPosition(sym, sh, avg, cur, real, used, skipped, clamped)
+    }
+
+    /** Positions from all bookings (only tickers still held). */
+    fun positions(all: List<Transaction>): List<Position> =
+        all.filter { it.isTrade }.map { it.ticker.uppercase() }.distinct().mapNotNull { s ->
+            position(all, s)?.takeIf { it.shares > 0.000001 }?.let { Position(it.ticker, it.shares, it.avgPrice, it.currency) }
+        }
+
+    /** The realized result of a new sell, stored with the booking like the desktop does. */
+    fun withRealized(all: List<Transaction>, t: Transaction): Transaction {
+        if (t.type != Transaction.SELL) return t
+        val before = position(all.filter { it.date <= t.date && it.id != t.id }, t.ticker) ?: return t
+        if (before.shares <= 0) return t
+        val q = minOf(t.shares, before.shares)
+        return t.copy(realized = sell(before.shares, before.avgPrice, q, t.price, t.fee).third)
+    }
+
+    /** Same date, ticker, type, shares and price within 0.5 % (Test-DuplicateTransaction). */
+    fun isDuplicate(existing: List<Transaction>, n: Transaction): Boolean = existing.any { t ->
+        t.date == n.date && t.ticker.equals(n.ticker, true) && t.type == n.type &&
+            kotlin.math.abs(t.shares - n.shares) <= 1e-6 * maxOf(1.0, n.shares) &&
+            kotlin.math.abs(t.price - n.price) / maxOf(1e-9, kotlin.math.abs(n.price)) <= 0.005
+    }
+
+    data class YearSummary(val year: Int, val realized: Double, val dividendsGross: Double, val dividendTax: Double, val fees: Double)
+
+    /** Realized results, dividends and fees per year, in [base] at today's rates. */
+    fun yearSummaries(all: List<Transaction>, fx: FxRates, base: String): List<YearSummary> =
+        all.groupBy { it.date.take(4).toIntOrNull() ?: 0 }.filterKeys { it > 0 }.map { (y, list) ->
+            fun conv(v: Double, c: String) = fx.convert(v, c, base) ?: 0.0
+            YearSummary(
+                y,
+                realized = list.filter { it.type == Transaction.SELL }.sumOf { conv(it.realized, it.currency) },
+                dividendsGross = list.filter { it.type == Transaction.DIVIDEND }.sumOf { conv(it.price, it.currency) },
+                dividendTax = list.filter { it.type == Transaction.DIVIDEND }.sumOf { conv(it.fee, it.currency) },
+                fees = list.filter { it.isTrade }.sumOf { conv(it.fee, it.currency) },
+            )
+        }.sortedByDescending { it.year }
+
+    private val DATE_FORMATS = listOf("dd.MM.yyyy", "d.M.yyyy", "dd.MM.yy", "d.M.yy", "yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy", "yyyyMMdd", "yyyy/MM/dd", "dd-MM-yyyy")
+        .map { DateTimeFormatter.ofPattern(it) }
+
+    /** "24.11.2025", "24.11.25", "2025-11-24", ... -> "2025-11-24"; "" when invalid (ConvertTo-IsoDate). */
+    fun isoDate(text: String): String {
+        val t = text.trim()
+        if (t.isEmpty()) return ""
+        for (f in DATE_FORMATS) {
+            try {
+                val d = LocalDate.parse(t, f)
+                return d.toString()
+            } catch (_: DateTimeParseException) {
+            }
+        }
+        return ""
+    }
+}

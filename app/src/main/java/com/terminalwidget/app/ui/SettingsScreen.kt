@@ -31,8 +31,8 @@ fun SettingsScreen(state: AppState, onBase: (String) -> Unit, onImport: () -> Un
 
         Section("Vom Desktop übernehmen")
         Text(
-            "Wähle portfolio.json (Depot), alerts.json (Alarme) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
-                "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Bestehende Einträge bleiben, gleiche Symbole werden ersetzt.",
+            "Wähle portfolio.json (Depot), transactions.json (Buchungen), alerts.json (Alarme) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
+                "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Eine CSV-Datei vom Broker wird als Buchungen eingelesen. Bestehende Einträge bleiben.",
             color = TwColors.Muted, fontSize = 13.sp,
         )
         Button(onClick = onImport) { Text("Datei wählen") }

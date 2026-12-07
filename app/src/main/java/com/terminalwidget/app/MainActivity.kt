@@ -50,6 +50,15 @@ import com.terminalwidget.app.data.Notifier
 import com.terminalwidget.app.ui.AddSymbolDialog
 import com.terminalwidget.app.ui.AlertEditDialog
 import com.terminalwidget.app.ui.AlertsScreen
+import com.terminalwidget.app.ui.BookingsList
+import com.terminalwidget.app.ui.CsvReviewDialog
+import com.terminalwidget.app.ui.ToolButton
+import com.terminalwidget.app.ui.TransactionDialog
+import com.terminalwidget.app.ui.YearsView
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import com.terminalwidget.app.ui.ChartScreen
 import com.terminalwidget.app.ui.DepotScreen
 import com.terminalwidget.app.ui.PositionDialog
@@ -59,6 +68,7 @@ import com.terminalwidget.app.ui.TwColors
 import com.terminalwidget.app.ui.WatchlistScreen
 import com.terminalwidget.app.widget.RefreshWorker
 import com.terminalwidget.core.Alert
+import com.terminalwidget.core.Transaction
 import com.terminalwidget.core.Position
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -102,6 +112,12 @@ class MainActivity : ComponentActivity() {
 
 private enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Alerts("Alarme"), Settings("Einstellungen") }
 
+/** Sections of the depot tab. */
+private enum class DepotSection(val title: String) { Positions("Positionen"), Bookings("Buchungen"), Years("Jahre") }
+
+/** Booking editor target. */
+private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
+
 /** Alert editor target. */
 private data class AlertTarget(val alert: Alert?, val presetTicker: String?)
 
@@ -118,6 +134,9 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EditTarget?>(null) }
     var alertEdit by remember { mutableStateOf<AlertTarget?>(null) }
+    var depotSection by rememberSaveable { mutableStateOf(DepotSection.Positions) }
+    var txEdit by remember { mutableStateOf<TxTarget?>(null) }
+    val csvReview by vm.csv.collectAsState()
     val requestedTab by openTab.collectAsState()
     LaunchedEffect(requestedTab) {
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
@@ -173,7 +192,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 when (tab) {
                     Tab.Watchlist -> adding = true
                     Tab.Alerts -> alertEdit = AlertTarget(null, null)
-                    else -> editing = EditTarget(null, null)
+                    else -> if (depotSection == DepotSection.Positions) editing = EditTarget(null, null) else txEdit = TxTarget(null, null)
                 }
             }) { Icon(Icons.Filled.Add, "Hinzufügen") }
         },
@@ -192,7 +211,17 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             )
             tab == Tab.Watchlist -> WatchlistScreen(state, vm, onOpen = { detail = it }, modifier = m)
             tab == Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, modifier = m)
-            tab == Tab.Depot -> DepotScreen(state, onOpen = { detail = it }, onEdit = { editing = EditTarget(it, null) }, modifier = m)
+            tab == Tab.Depot -> Column(m) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DepotSection.entries.forEach { s -> ToolButton(s.title, s == depotSection) { depotSection = s } }
+                }
+                when (depotSection) {
+                    DepotSection.Positions -> DepotScreen(state, onOpen = { detail = it }, onEdit = { editing = EditTarget(it, null) })
+                    DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
+                        onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
+                    DepotSection.Years -> YearsView(state)
+                }
+            }
             else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m)
         }
     }
@@ -200,6 +229,12 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     if (adding) {
         AddSymbolDialog(vm, onDismiss = { adding = false }, onPick = { vm.addSymbol(it); adding = false })
     }
+    txEdit?.let { t ->
+        TransactionDialog(t.tx, t.presetTicker, state, onDismiss = { txEdit = null },
+            onSave = { tx, apply -> vm.saveTransaction(tx, apply); txEdit = null },
+            onDelete = t.tx?.let { x -> { vm.deleteTransaction(x.id); txEdit = null } })
+    }
+    csvReview?.let { r -> CsvReviewDialog(r, onDismiss = vm::cancelCsv, onImport = { vm.importCsv(r, it) }) }
     alertEdit?.let { t ->
         AlertEditDialog(t.alert, t.presetTicker, state, onDismiss = { alertEdit = null }, onSave = { vm.saveAlert(it); alertEdit = null })
     }
