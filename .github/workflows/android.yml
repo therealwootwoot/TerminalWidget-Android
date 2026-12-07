@@ -1,0 +1,48 @@
+# Core tests on any JVM, then a debug and a release APK; every push refreshes the android-preview pre-release.
+name: Android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Core tests
+        run: ./gradlew :core:test --no-daemon
+
+      - name: Build APKs
+        run: ./gradlew :app:assembleDebug :app:assembleRelease -PtwVersionCode=$((100 + ${{ github.run_number }})) --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerminalWidget-apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # Every push refreshes one pre-release with the APK, so the phone always finds
+      # the newest build under the same link.
+      - name: Publish pre-release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
+          gh release delete android-preview --cleanup-tag --yes || true
+          gh release create android-preview TerminalWidget.apk --prerelease --target "$GITHUB_SHA" \
+            --title "TerminalWidget für Android (Vorabversion 1.0.$((100 + ${{ github.run_number }})))" \
+            --notes "Neueste Android-Version (Zweig ${{ github.ref_name }} Commit ${GITHUB_SHA::7}). TerminalWidget.apk auf dem Handy öffnen und installieren. Updates lassen sich über die vorige Version installieren, die Daten bleiben."

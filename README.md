@@ -1,6 +1,6 @@
 # TerminalWidget für Android
 
-Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets. Kurse kommen wie am Desktop von Yahoo Finance.
+Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Kurse kommen wie am Desktop von Yahoo Finance.
 
 ## Funktionen
 
@@ -21,7 +21,7 @@ Bewusst nicht dabei: News.
 
 ## Installieren
 
-Die neueste APK liegt immer unter der Vorabversion **[android-preview](https://github.com/therealwootwoot/TerminalWidget/releases/tag/android-preview)**: auf dem Handy `TerminalWidget.apk` herunterladen, öffnen und installieren (einmalig "Unbekannte Apps installieren" für den Browser erlauben). Jeder Push auf einen Seitenzweig baut sie neu.
+Die neueste APK liegt immer unter der Vorabversion **[android-preview](https://github.com/therealwootwoot/TerminalWidget-Android/releases/tag/android-preview)**: auf dem Handy `TerminalWidget.apk` herunterladen, öffnen und installieren (einmalig "Unbekannte Apps installieren" für den Browser erlauben). Jeder Push baut sie neu.
 
 Alle Builds tragen dieselbe Signatur, darum lässt sich eine neue Version einfach über die alte installieren; die Daten bleiben. Signiert wird mit einem festen Debug-Schlüssel aus dem Repo (`app/debug.keystore`, Passwort `android`), das reicht für den eigenen Gebrauch. Für einen privaten Schlüssel die Umgebungsvariablen `TW_KEYSTORE`, `TW_KEYSTORE_PASSWORD`, `TW_KEY_ALIAS` und `TW_KEY_PASSWORD` setzen; dann lässt sich die neue Version aber nicht über eine mit dem Debug-Schlüssel signierte installieren.
 
@@ -35,7 +35,6 @@ Alle Builds tragen dieselbe Signatur, darum lässt sich eine neue Version einfac
 ## Bauen
 
 ```bash
-cd android
 ./gradlew :core:test                 # Tests der Logik
 ./gradlew :app:assembleDebug         # APK (braucht Android SDK, z. B. über Android Studio)
 TW_CORE_ONLY=1 ./gradlew :core:test  # nur core, ohne Android SDK
