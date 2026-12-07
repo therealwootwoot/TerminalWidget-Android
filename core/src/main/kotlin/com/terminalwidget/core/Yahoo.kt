@@ -64,6 +64,8 @@ object Yahoo {
             marketTime = meta.num("regularMarketTime")?.toLong() ?: bars.lastOrNull()?.time ?: 0L,
             gmtOffset = (meta["gmtoffset"] as? JsonPrimitive)?.intOrNull ?: 0,
             bars = bars,
+            high52 = meta.num("fiftyTwoWeekHigh")?.takeIf { it > 0 }?.times(unit),
+            low52 = meta.num("fiftyTwoWeekLow")?.takeIf { it > 0 }?.times(unit),
         )
     }
 
@@ -79,6 +81,8 @@ object Yahoo {
         exchange = exchange,
         time = marketTime,
         spark = Sparkline.downsample(bars.map { it.close }, 40),
+        high52 = high52,
+        low52 = low52,
     )
 
     fun parseSearch(body: String): List<SearchHit> {

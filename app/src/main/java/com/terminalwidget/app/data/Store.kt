@@ -1,6 +1,7 @@
 package com.terminalwidget.app.data
 
 import android.content.Context
+import com.terminalwidget.core.Alert
 import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Position
 import com.terminalwidget.core.Quote
@@ -30,6 +31,15 @@ class Store(context: Context) {
         get() = prefs.getString(K_BASE, null) ?: "EUR"
         set(v) = prefs.edit().putString(K_BASE, v).apply()
 
+    var alerts: List<Alert>
+        get() = StateCodec.decodeAlerts(prefs.getString(K_ALERTS, null)) ?: emptyList()
+        set(v) = prefs.edit().putString(K_ALERTS, StateCodec.encodeAlerts(v)).apply()
+
+    /** Alert history, newest last, at most [LOG_MAX] entries. */
+    var alertLog: List<StateCodec.LogEntry>
+        get() = StateCodec.decodeLog(prefs.getString(K_LOG, null))
+        set(v) = prefs.edit().putString(K_LOG, StateCodec.encodeLog(v.takeLast(LOG_MAX))).apply()
+
     var lastUpdate: Long
         get() = prefs.getLong(K_UPDATED, 0L)
         set(v) = prefs.edit().putLong(K_UPDATED, v).apply()
@@ -43,5 +53,8 @@ class Store(context: Context) {
         private const val K_FX = "fx"
         private const val K_BASE = "base"
         private const val K_UPDATED = "updated"
+        private const val K_ALERTS = "alerts"
+        private const val K_LOG = "alert_log"
+        const val LOG_MAX = 300
     }
 }

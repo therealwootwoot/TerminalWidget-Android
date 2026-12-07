@@ -38,6 +38,7 @@ fun ChartScreen(
     onTimeframe: (Timeframe) -> Unit,
     onAddToWatchlist: () -> Unit,
     onEditPosition: () -> Unit,
+    onAlert: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val s = chart.series
@@ -103,7 +104,8 @@ fun ChartScreen(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (chart.symbol !in app.watchlist) OutlinedButton(onClick = onAddToWatchlist) { Text("Zur Watchlist") }
-            OutlinedButton(onClick = onEditPosition) { Text(if (pos != null) "Position bearbeiten" else "Position anlegen") }
+            OutlinedButton(onClick = onEditPosition) { Text(if (pos != null) "Position" else "Position anlegen") }
+            OutlinedButton(onClick = onAlert) { Text("Alarm") }
         }
     }
 }

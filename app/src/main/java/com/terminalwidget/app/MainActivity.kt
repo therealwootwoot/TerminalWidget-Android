@@ -1,5 +1,8 @@
 package com.terminalwidget.app
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -15,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -42,7 +46,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.terminalwidget.app.data.Notifier
 import com.terminalwidget.app.ui.AddSymbolDialog
+import com.terminalwidget.app.ui.AlertEditDialog
+import com.terminalwidget.app.ui.AlertsScreen
 import com.terminalwidget.app.ui.ChartScreen
 import com.terminalwidget.app.ui.DepotScreen
 import com.terminalwidget.app.ui.PositionDialog
@@ -51,15 +58,35 @@ import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TwColors
 import com.terminalwidget.app.ui.WatchlistScreen
 import com.terminalwidget.app.widget.RefreshWorker
+import com.terminalwidget.core.Alert
 import com.terminalwidget.core.Position
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
+    /** Tab requested by a notification tap. */
+    private val openTab = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         RefreshWorker.schedule(this)
-        setContent { TerminalTheme { App(vm) } }
+        Notifier.ensureChannel(this)
+        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        openTab.value = intent?.getStringExtra(EXTRA_TAB)
+        setContent { TerminalTheme { App(vm, openTab) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openTab.value = intent.getStringExtra(EXTRA_TAB)
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
     }
 
     override fun onStart() {
@@ -73,20 +100,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Settings("Einstellungen") }
+private enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Alerts("Alarme"), Settings("Einstellungen") }
+
+/** Alert editor target. */
+private data class AlertTarget(val alert: Alert?, val presetTicker: String?)
 
 /** Position editor target: null = closed. */
 private data class EditTarget(val position: Position?, val presetTicker: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(vm: AppViewModel) {
+private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val state by vm.state.collectAsState()
     val chart by vm.chart.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Watchlist) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EditTarget?>(null) }
+    var alertEdit by remember { mutableStateOf<AlertTarget?>(null) }
+    val requestedTab by openTab.collectAsState()
+    LaunchedEffect(requestedTab) {
+        if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
+        openTab.value = null
+    }
     val snack = remember { SnackbarHostState() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importDesktopFile(uri)
@@ -128,12 +164,17 @@ private fun App(vm: AppViewModel) {
             if (detail == null) NavigationBar(containerColor = TwColors.Panel) {
                 NavigationBarItem(tab == Tab.Watchlist, { tab = Tab.Watchlist }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Watchlist") })
                 NavigationBarItem(tab == Tab.Depot, { tab = Tab.Depot }, { Icon(Icons.Filled.AccountBox, null) }, label = { Text("Depot") })
+                NavigationBarItem(tab == Tab.Alerts, { tab = Tab.Alerts }, { Icon(Icons.Filled.Notifications, null) }, label = { Text("Alarme") })
                 NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings }, { Icon(Icons.Filled.Settings, null) }, label = { Text("Einstellungen") })
             }
         },
         floatingActionButton = {
             if (detail == null && tab != Tab.Settings) FloatingActionButton(onClick = {
-                if (tab == Tab.Watchlist) adding = true else editing = EditTarget(null, null)
+                when (tab) {
+                    Tab.Watchlist -> adding = true
+                    Tab.Alerts -> alertEdit = AlertTarget(null, null)
+                    else -> editing = EditTarget(null, null)
+                }
             }) { Icon(Icons.Filled.Add, "Hinzufügen") }
         },
     ) { pad ->
@@ -145,9 +186,11 @@ private fun App(vm: AppViewModel) {
                 onTimeframe = { vm.openChart(d, it) },
                 onAddToWatchlist = { vm.addSymbol(d) },
                 onEditPosition = { editing = EditTarget(state.positions.firstOrNull { it.ticker == d }, d) },
+                onAlert = { alertEdit = AlertTarget(null, d) },
                 modifier = m,
             )
             tab == Tab.Watchlist -> WatchlistScreen(state, vm, onOpen = { detail = it }, modifier = m)
+            tab == Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, modifier = m)
             tab == Tab.Depot -> DepotScreen(state, onOpen = { detail = it }, onEdit = { editing = EditTarget(it, null) }, modifier = m)
             else -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) }, modifier = m)
         }
@@ -155,6 +198,9 @@ private fun App(vm: AppViewModel) {
 
     if (adding) {
         AddSymbolDialog(vm, onDismiss = { adding = false }, onPick = { vm.addSymbol(it); adding = false })
+    }
+    alertEdit?.let { t ->
+        AlertEditDialog(t.alert, t.presetTicker, state, onDismiss = { alertEdit = null }, onSave = { vm.saveAlert(it); alertEdit = null })
     }
     editing?.let { e ->
         PositionDialog(

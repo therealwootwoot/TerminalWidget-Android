@@ -8,6 +8,9 @@ import com.terminalwidget.app.data.Repository
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.app.data.YahooClient
 import com.terminalwidget.app.widget.TickerWidget
+import com.terminalwidget.core.Alert
+import com.terminalwidget.core.AlertEval
+import com.terminalwidget.core.Alerts
 import com.terminalwidget.core.ChartSeries
 import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Portfolio
@@ -38,8 +41,18 @@ data class AppState(
     val refreshing: Boolean = false,
     val lastUpdate: Long = 0,
     val message: String? = null,
+    val alerts: List<Alert> = emptyList(),
+    val alertLog: List<StateCodec.LogEntry> = emptyList(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
+
+    /** Current state of an alert for display (uses the cached quotes, RSI/SMA only in the background check). */
+    fun evaluate(a: Alert): AlertEval {
+        val s = summary
+        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, emptyMap(), positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() })
+            ?: return AlertEval(false)
+        return Alerts.evaluate(a, ctx)
+    }
 }
 
 data class ChartState(
@@ -72,6 +85,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fx = store.fx,
         base = store.baseCurrency,
         lastUpdate = store.lastUpdate,
+        alerts = store.alerts,
+        alertLog = store.alertLog,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -99,6 +114,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 r == null -> "Aktualisierung fehlgeschlagen"
                 r.loaded == 0 && r.failed.isNotEmpty() -> "Keine Kurse geladen (offline?)"
                 r.failed.isNotEmpty() -> "Keine Kurse für: " + r.failed.joinToString(", ")
+                r.hits.isNotEmpty() -> r.hits.joinToString("\n") { it.title }
                 else -> null
             }
             _state.value = loadState().copy(message = msg)
@@ -174,7 +190,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (text == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
             val wl = StateCodec.watchlistFromDesktopConfig(text)
             val pos = if (wl == null) StateCodec.decodePositions(text) else null
+            val al = if (wl == null && pos == null) StateCodec.decodeAlerts(text) else null
             val msg = when {
+                al != null && al.isNotEmpty() -> {
+                    val ids = store.alerts.map { it.id }.toSet()
+                    store.alerts = store.alerts + al.filter { it.id !in ids }
+                    "Alarme übernommen: ${al.count { it.id !in ids }}"
+                }
                 wl != null && wl.isNotEmpty() -> {
                     store.watchlist = (store.watchlist + wl).distinct()
                     "Watchlist übernommen: ${wl.size} Werte"
@@ -185,11 +207,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     store.positions = list
                     "Depot übernommen: ${pos.size} Positionen"
                 }
-                else -> "Weder portfolio.json noch config.json mit Watchlist erkannt"
+                else -> "Keine portfolio.json, alerts.json oder config.json mit Watchlist erkannt"
             }
             _state.value = loadState().copy(message = msg)
             refresh()
         }
+    }
+
+    // ---- Alerts ----
+    private fun setAlerts(list: List<Alert>) {
+        store.alerts = list
+        _state.update { it.copy(alerts = list) }
+    }
+
+    /** Adds or replaces an alert. A trailing stop starts at today's price. */
+    fun saveAlert(a: Alert) {
+        val st = _state.value.evaluate(a)
+        val withPeak = if (a.kind == com.terminalwidget.core.AlertKind.TRAIL && !st.peak.isNaN() && a.peak <= 0) a.copy(peak = st.peak) else a
+        val list = store.alerts
+        val i = list.indexOfFirst { it.id == a.id }
+        setAlerts(if (i < 0) list + withPeak else list.toMutableList().also { it[i] = withPeak })
+        if (a.ticker !in _state.value.quotes && !a.kind.portfolio) refresh()
+    }
+
+    fun deleteAlert(id: String) = setAlerts(store.alerts.filterNot { it.id == id })
+
+    fun rearmAlert(id: String) = setAlerts(store.alerts.map { if (it.id == id) it.copy(triggered = false, snoozeUntil = 0, peak = if (it.kind == com.terminalwidget.core.AlertKind.TRAIL) 0.0 else it.peak) else it })
+
+    fun snoozeAlert(id: String, kind: String) {
+        val until = Alerts.snoozeUntil(kind, System.currentTimeMillis())
+        setAlerts(store.alerts.map { if (it.id == id) it.copy(snoozeUntil = until) else it })
+    }
+
+    fun clearAlertLog() {
+        store.alertLog = emptyList()
+        _state.update { it.copy(alertLog = emptyList()) }
     }
 
     // ---- Chart ----

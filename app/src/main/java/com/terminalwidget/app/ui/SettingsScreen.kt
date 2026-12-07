@@ -31,7 +31,7 @@ fun SettingsScreen(state: AppState, onBase: (String) -> Unit, onImport: () -> Un
 
         Section("Vom Desktop übernehmen")
         Text(
-            "Wähle portfolio.json (Depot) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
+            "Wähle portfolio.json (Depot), alerts.json (Alarme) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
                 "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Bestehende Einträge bleiben, gleiche Symbole werden ersetzt.",
             color = TwColors.Muted, fontSize = 13.sp,
         )

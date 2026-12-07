@@ -18,6 +18,8 @@ data class ChartSeries(
     val marketTime: Long,
     val gmtOffset: Int,
     val bars: List<Bar>,
+    val high52: Double? = null,
+    val low52: Double? = null,
 )
 
 /** The latest quote of one symbol, plus a small intraday sparkline. */
@@ -30,6 +32,8 @@ data class Quote(
     val exchange: String = "",
     val time: Long = 0,
     val spark: List<Double> = emptyList(),
+    val high52: Double? = null,
+    val low52: Double? = null,
 ) {
     val change: Double? get() = prevClose?.takeIf { it > 0 }?.let { price - it }
     val changePct: Double? get() = prevClose?.takeIf { it > 0 }?.let { (price - it) / it * 100.0 }

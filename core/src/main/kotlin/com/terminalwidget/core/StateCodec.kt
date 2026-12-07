@@ -66,6 +66,7 @@ object StateCodec {
                 put("s", q.symbol); put("n", q.name); put("c", q.currency)
                 put("p", q.price); q.prevClose?.let { put("pc", it) }
                 put("x", q.exchange); put("t", q.time)
+                q.high52?.let { put("h52", it) }; q.low52?.let { put("l52", it) }
                 putJsonArray("sp") { q.spark.forEach { add(it) } }
             })
         }
@@ -81,6 +82,7 @@ object StateCodec {
                 price = o.d("p") ?: return@mapNotNull null, prevClose = o.d("pc"),
                 exchange = o.s("x") ?: "", time = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0,
                 spark = (o["sp"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: emptyList(),
+                high52 = o.d("h52"), low52 = o.d("l52"),
             )
         }
     }
@@ -90,6 +92,71 @@ object StateCodec {
     fun decodeFx(text: String?): FxRates {
         val obj = text?.let { parse(it) } as? JsonObject ?: return FxRates()
         return FxRates(obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.doubleOrNull?.let { k to it } }.toMap())
+    }
+
+    // ---- alerts: same shape as the desktop alerts.json ----
+    fun encodeAlerts(list: List<Alert>): String = buildJsonArray {
+        list.forEach { a ->
+            add(buildJsonObject {
+                put("Id", a.id); put("Ticker", a.ticker); put("Condition", a.condition)
+                put("TargetPrice", a.target); put("Currency", a.currency); put("Note", a.note)
+                put("Triggered", a.triggered); put("TriggeredAt", isoOrEmpty(a.triggeredAt))
+                put("RearmMin", a.rearmMin); put("ExpiresAt", a.expiresAt); put("Peak", a.peak)
+                put("SnoozeUntil", isoOrEmpty(a.snoozeUntil))
+                a.condition2?.let { put("Condition2", it); put("Target2", a.target2) }
+            })
+        }
+    }.toString()
+
+    fun decodeAlerts(text: String?): List<Alert>? {
+        val arr = text?.let { parse(it) } as? JsonArray ?: return null
+        return arr.mapIndexedNotNull { i, el ->
+            val o = el as? JsonObject ?: return@mapIndexedNotNull null
+            val ticker = o.s("Ticker")?.let(Yahoo::cleanSymbol)?.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+            val cond = o.s("Condition")?.takeIf { it.isNotBlank() } ?: ">="
+            Alert(
+                id = o.s("Id")?.takeIf { it.isNotBlank() } ?: "imp-$i-$ticker",
+                ticker = ticker,
+                condition = cond,
+                target = o.d("TargetPrice") ?: 0.0,
+                currency = o.s("Currency")?.takeIf { it.isNotBlank() } ?: "EUR",
+                note = o.s("Note") ?: "",
+                triggered = (o["Triggered"] as? JsonPrimitive)?.content == "true",
+                triggeredAt = parseTime(o.s("TriggeredAt")),
+                rearmMin = o.d("RearmMin")?.toInt() ?: 0,
+                expiresAt = o.s("ExpiresAt")?.take(10) ?: "",
+                snoozeUntil = parseTime(o.s("SnoozeUntil")),
+                peak = o.d("Peak") ?: 0.0,
+                condition2 = o.s("Condition2")?.takeIf { it.isNotBlank() },
+                target2 = o.d("Target2") ?: 0.0,
+            )
+        }
+    }
+
+    data class LogEntry(val at: Long, val ticker: String, val text: String)
+
+    fun encodeLog(list: List<LogEntry>): String = buildJsonArray {
+        list.forEach { e -> add(buildJsonObject { put("At", e.at); put("Ticker", e.ticker); put("Text", e.text) }) }
+    }.toString()
+
+    fun decodeLog(text: String?): List<LogEntry> {
+        val arr = text?.let { parse(it) } as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            LogEntry((o["At"] as? JsonPrimitive)?.longOrNull ?: parseTime(o.s("At")), o.s("Ticker") ?: "", o.s("Text") ?: "")
+        }
+    }
+
+    private fun isoOrEmpty(ms: Long) = if (ms > 0) java.time.Instant.ofEpochMilli(ms).toString() else ""
+
+    /** ISO-8601 with or without offset (the desktop writes local "o" format) -> epoch ms, 0 when empty/invalid. */
+    fun parseTime(s: String?): Long {
+        if (s.isNullOrBlank()) return 0
+        return runCatching { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+            .recoverCatching { java.time.Instant.parse(s).toEpochMilli() }
+            .recoverCatching {
+                java.time.LocalDateTime.parse(s).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }.getOrDefault(0)
     }
 
     private fun JsonObject.d(key: String): Double? = (this[key] as? JsonPrimitive)?.let {
