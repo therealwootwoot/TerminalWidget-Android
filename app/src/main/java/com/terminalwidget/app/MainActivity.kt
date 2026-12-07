@@ -140,7 +140,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         topBar = {
             Column {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = TwColors.Panel),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = TwColors.Header),
                     navigationIcon = {
                         if (detail != null) IconButton(onClick = { detail = null }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück")
@@ -161,7 +161,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             }
         },
         bottomBar = {
-            if (detail == null) NavigationBar(containerColor = TwColors.Panel) {
+            if (detail == null) NavigationBar(containerColor = TwColors.Header) {
                 NavigationBarItem(tab == Tab.Watchlist, { tab = Tab.Watchlist }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Watchlist") })
                 NavigationBarItem(tab == Tab.Depot, { tab = Tab.Depot }, { Icon(Icons.Filled.AccountBox, null) }, label = { Text("Depot") })
                 NavigationBarItem(tab == Tab.Alerts, { tab = Tab.Alerts }, { Icon(Icons.Filled.Notifications, null) }, label = { Text("Alarme") })
@@ -184,6 +184,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             d != null -> ChartScreen(
                 chart = chart, app = state,
                 onTimeframe = { vm.openChart(d, it) },
+                onOptions = vm::setChartOptions,
                 onAddToWatchlist = { vm.addSymbol(d) },
                 onEditPosition = { editing = EditTarget(state.positions.firstOrNull { it.ticker == d }, d) },
                 onAlert = { alertEdit = AlertTarget(null, d) },

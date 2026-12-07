@@ -82,9 +82,8 @@ class TickerWidget : GlanceAppWidget() {
         val pct = q?.changePct
         val col = when {
             pct == null -> MUTED
-            pct > 0 -> UP
-            pct < 0 -> DOWN
-            else -> TEXT
+            pct >= 0 -> UP
+            else -> DOWN
         }
         Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
@@ -97,12 +96,13 @@ class TickerWidget : GlanceAppWidget() {
 
     companion object {
         const val MAX_ROWS = 8
-        private val BG = Color(0xEE080A0E)
-        private val TEXT = Color(0xFFE6EDF3)
-        private val MUTED = Color(0xFF8B949E)
+        // desktop "Dark" theme, "Standard" up/down colours
+        private val BG = Color(0xEE141B26)
+        private val TEXT = Color(0xFFEEF3F9)
+        private val MUTED = Color(0xFF94A3B8)
         private val ACCENT = Color(0xFF38BDF8)
-        private val UP = Color(0xFF22C55E)
-        private val DOWN = Color(0xFFEF4444)
+        private val UP = Color(0xFF10B981)
+        private val DOWN = Color(0xFFF43F5E)
 
         suspend fun updateAll(context: Context) {
             runCatching { TickerWidget().updateAll(context) }

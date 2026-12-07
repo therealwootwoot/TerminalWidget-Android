@@ -22,16 +22,30 @@ object Yahoo {
     fun encodeSymbol(symbol: String): String =
         URLEncoder.encode(symbol.trim(), "UTF-8").replace("+", "%20").replace("%3D", "=")
 
-    fun chartUrl(symbol: String, range: String, interval: String): String =
-        "$BASE/v8/finance/chart/${encodeSymbol(symbol)}?interval=$interval&range=$range"
+    fun chartUrl(symbol: String, range: String, interval: String, prePost: Boolean = false): String =
+        "$BASE/v8/finance/chart/${encodeSymbol(symbol)}?interval=$interval&range=$range" + (if (prePost) "&includePrePost=true" else "")
 
-    fun chartUrl(symbol: String, tf: Timeframe): String = chartUrl(symbol, tf.range, tf.interval)
+    /** Chart request with the warm-up range (extra bars only feed the indicators). */
+    fun chartUrl(symbol: String, tf: Timeframe, extended: Boolean = true): String =
+        chartUrl(symbol, tf.warmup, tf.interval, prePost = extended && (tf == Timeframe.D1 || tf == Timeframe.D5))
 
-    /** One call per symbol gives price, previous close and an intraday sparkline. */
-    fun quoteUrl(symbol: String): String = chartUrl(symbol, "1d", "5m")
+    /**
+     * Same request as the desktop quote (5 days, hourly, with pre/post market): price,
+     * session day change, 5D sparkline, RSI/SMA (1h) and the extended-hours quote.
+     */
+    fun quoteUrl(symbol: String): String = chartUrl(symbol, "5d", "1h", prePost = true)
 
-    fun searchUrl(query: String): String =
-        "$BASE/v1/finance/search?q=${URLEncoder.encode(query.trim(), "UTF-8")}&quotesCount=10&newsCount=0"
+    fun parseTradingPeriod(meta: JsonObject): TradingPeriod? {
+        val ctp = meta["currentTradingPeriod"] as? JsonObject ?: return null
+        val reg = ctp["regular"] as? JsonObject ?: return null
+        val regS = reg.num("start")?.toLong() ?: return null
+        val regE = reg.num("end")?.toLong() ?: return null
+        val preS = (ctp["pre"] as? JsonObject)?.num("start")?.toLong()?.takeIf { it > 0 } ?: regS
+        val postE = (ctp["post"] as? JsonObject)?.num("end")?.toLong()?.takeIf { it > 0 } ?: regE
+        val off = (meta["gmtoffset"] as? JsonPrimitive)?.intOrNull ?: reg.num("gmtoffset")?.toInt() ?: 0
+        val is247 = (regE - regS) >= 86_000 || meta.str("instrumentType") == "CRYPTOCURRENCY"
+        return TradingPeriod(regS, regE, preS, postE, off, is247, meta.str("exchangeTimezoneName") ?: "")
+    }
 
     fun parseChart(body: String): ChartSeries? {
         val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
@@ -40,16 +54,31 @@ object Yahoo {
         val symbol = meta.str("symbol")?.uppercase() ?: return null
         val (unit, currency) = Currency.normalize(meta.str("currency"))
         val rawPrice = meta.num("regularMarketPrice")
+        val tp = parseTradingPeriod(meta)
 
         val times = result.arr("timestamp")?.map { (it as? JsonPrimitive)?.longOrNull } ?: emptyList()
-        val closes = result.obj("indicators")?.arr("quote")?.firstOrNull()
-            ?.let { it as? JsonObject }?.arr("close")
-            ?.map { (it as? JsonPrimitive)?.takeUnless { p -> p is JsonNull }?.doubleOrNull } ?: emptyList()
+        val q = result.obj("indicators")?.arr("quote")?.firstOrNull() as? JsonObject
+        fun col(name: String): List<Double?> =
+            q?.arr(name)?.map { (it as? JsonPrimitive)?.takeUnless { p -> p is JsonNull }?.doubleOrNull } ?: emptyList()
+        val closes = col("close")
+        val opens = col("open")
+        val highs = col("high")
+        val lows = col("low")
+        val vols = col("volume")
         val bars = ArrayList<Bar>()
         for (i in 0 until minOf(times.size, closes.size)) {
             val t = times[i] ?: continue
             val c = closes[i] ?: continue
-            if (c > 0) bars.add(Bar(t, c * unit))
+            if (c <= 0) continue
+            val o = opens.getOrNull(i)?.takeIf { it > 0 } ?: c
+            val h = highs.getOrNull(i)?.takeIf { it > 0 } ?: maxOf(o, c)
+            val l = lows.getOrNull(i)?.takeIf { it > 0 } ?: minOf(o, c)
+            bars.add(
+                Bar(
+                    time = t, close = c * unit, open = o * unit, high = maxOf(h, o, c) * unit, low = minOf(l, o, c) * unit,
+                    volume = vols.getOrNull(i) ?: 0.0, ext = tp != null && tp.session(t) != "R",
+                ),
+            )
         }
         val price = (rawPrice?.takeIf { it > 0 }?.times(unit)) ?: bars.lastOrNull()?.close ?: return null
         val prev = (meta.num("chartPreviousClose") ?: meta.num("previousClose"))?.takeIf { it > 0 }?.times(unit)
@@ -58,7 +87,7 @@ object Yahoo {
             symbol = symbol,
             name = name,
             currency = currency,
-            exchange = meta.str("exchangeName") ?: meta.str("fullExchangeName") ?: "",
+            exchange = meta.str("fullExchangeName") ?: meta.str("exchangeName") ?: "",
             price = price,
             prevClose = prev,
             marketTime = meta.num("regularMarketTime")?.toLong() ?: bars.lastOrNull()?.time ?: 0L,
@@ -66,24 +95,51 @@ object Yahoo {
             bars = bars,
             high52 = meta.num("fiftyTwoWeekHigh")?.takeIf { it > 0 }?.times(unit),
             low52 = meta.num("fiftyTwoWeekLow")?.takeIf { it > 0 }?.times(unit),
+            tp = tp,
+            instrumentType = meta.str("instrumentType") ?: "",
         )
     }
 
-    /** A quote from a range=1d chart response (chartPreviousClose is yesterday's close there). */
+    /** A quote from the 5d/1h/pre-post response (Update-QuoteFromResult). */
     fun parseQuote(body: String): Quote? = parseChart(body)?.toQuote()
 
-    fun ChartSeries.toQuote(): Quote = Quote(
-        symbol = symbol,
-        name = name,
-        currency = currency,
-        price = price,
-        prevClose = prevClose,
-        exchange = exchange,
-        time = marketTime,
-        spark = Sparkline.downsample(bars.map { it.close }, 40),
-        high52 = high52,
-        low52 = low52,
-    )
+    /**
+     * Previous session close from intraday bars: the last regular close whose exchange
+     * day is before the day of the newest regular bar (Get-SessionPrevClose). Null when
+     * the bars hold only one day.
+     */
+    fun sessionPrevClose(s: ChartSeries): Double? {
+        val reg = s.bars.filterNot { it.ext }
+        val last = reg.lastOrNull() ?: return null
+        val day = { b: Bar -> s.tp?.day(b.time) ?: Math.floorDiv(b.time + s.gmtOffset, 86_400L) }
+        val lastDay = day(last)
+        return reg.lastOrNull { day(it) < lastDay }?.close
+    }
+
+    fun ChartSeries.toQuote(): Quote {
+        val reg = bars.filterNot { it.ext }.map { it.close }.toMutableList()
+        if (reg.isEmpty() || kotlin.math.abs(reg.last() - price) > 1e-5) reg.add(price)
+        val prev = sessionPrevClose(this) ?: prevClose
+        val newest = bars.lastOrNull()
+        val ext = if (tp != null && (tp.hasPre || tp.hasPost) && newest != null && newest.ext) newest else null
+        return Quote(
+            symbol = symbol,
+            name = name,
+            currency = currency,
+            price = price,
+            prevClose = prev,
+            exchange = exchange,
+            time = marketTime,
+            spark = Sparkline.downsample(reg, 60),
+            high52 = high52,
+            low52 = low52,
+            rsi = Indicators.lastValid(Indicators.rsi(reg, 14)),
+            sma = Indicators.lastValid(Indicators.sma(reg, 20)),
+            extPrice = ext?.close,
+            extSession = ext?.let { tp?.session(it.time) } ?: "",
+            tp = tp,
+        )
+    }
 
     fun parseSearch(body: String): List<SearchHit> {
         val root = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return emptyList()

@@ -6,11 +6,9 @@ import com.terminalwidget.core.AlertHit
 import com.terminalwidget.core.AlertKind
 import com.terminalwidget.core.Alerts
 import com.terminalwidget.core.FxRates
-import com.terminalwidget.core.Indicators
 import com.terminalwidget.core.Portfolio
 import com.terminalwidget.core.Quote
 import com.terminalwidget.core.StateCodec
-import com.terminalwidget.core.Yahoo
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -28,11 +26,9 @@ object Repository {
     private val parallel = Semaphore(6)
     const val RSI_PERIOD = 14
     const val SMA_PERIOD = 20
+    /** quotes per ticker are kept for the widget and the next start */
 
     data class Result(val loaded: Int, val failed: List<String>, val hits: List<AlertHit>)
-
-    /** Hourly RSI / SMA per ticker (only fetched for tickers with such alerts). */
-    data class Hourly(val rsi: Double?, val sma: Double?)
 
     suspend fun refresh(context: Context): Result = mutex.withLock {
         val store = Store(context)
@@ -62,13 +58,6 @@ object Repository {
                 .awaitAll()
         }.forEach { (c, r) -> if (r != null && r > 0) fx = fx.withRate(c, r) }
 
-        val needHourly = alerts.filter { a ->
-            listOfNotNull(a.condition, a.condition2).any { AlertKind.of(it) == AlertKind.RSI || AlertKind.of(it) == AlertKind.SMA }
-        }.map { it.ticker }.distinct()
-        val hourly: Map<String, Hourly> = coroutineScope {
-            needHourly.map { s -> async { parallel.withPermit { s to runCatching { hourly(s) }.getOrNull() } } }.awaitAll()
-        }.mapNotNull { (s, h) -> h?.let { s to it } }.toMap()
-
         store.quotes = quotes
         store.fx = fx
         if (live.isNotEmpty()) store.lastUpdate = System.currentTimeMillis()
@@ -78,7 +67,7 @@ object Repository {
         val summary = Portfolio.summarize(positions, quotes, fx, store.baseCurrency)
         val pfLive = positions.isNotEmpty() && positions.all { it.ticker in live } && summary.incomplete == 0
         val (updated, hits) = Alerts.check(alerts, now) { a ->
-            alertContext(a, quotes, live, fx, hourly, positions, if (pfLive) summary else null)
+            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null)
         }
         if (updated != alerts) store.alerts = updated
         if (hits.isNotEmpty()) {
@@ -88,21 +77,11 @@ object Repository {
         Result(live.size, failed, hits)
     }
 
-    private suspend fun hourly(symbol: String): Hourly? {
-        val s = Yahoo.parseChart(YahooClient.get(Yahoo.chartUrl(symbol, "1mo", "1h"))) ?: return null
-        val closes = s.bars.map { it.close }
-        return Hourly(
-            Indicators.lastValid(Indicators.rsi(closes, RSI_PERIOD)),
-            Indicators.lastValid(Indicators.sma(closes, SMA_PERIOD)),
-        )
-    }
-
     fun alertContext(
         a: com.terminalwidget.core.Alert,
         quotes: Map<String, Quote>,
         live: Set<String>,
         fx: FxRates,
-        hourly: Map<String, Hourly>,
         positions: List<com.terminalwidget.core.Position>,
         summary: com.terminalwidget.core.PortfolioSummary?,
     ): AlertContext? {
@@ -113,7 +92,6 @@ object Repository {
         }
         if (a.ticker !in live) return null
         val q = quotes[a.ticker] ?: return null
-        val h = hourly[a.ticker]
         val pos = positions.firstOrNull { it.ticker == a.ticker }
         return AlertContext(
             price = if (cur.length == 3) fx.convert(q.price, q.currency, cur) else q.price,
@@ -121,8 +99,8 @@ object Repository {
             changePct = q.changePct,
             high52 = q.high52,
             low52 = q.low52,
-            rsi = h?.rsi,
-            sma = h?.sma,
+            rsi = q.rsi,
+            sma = q.sma,
             avgCost = pos?.let { fx.convert(it.avgPrice, it.currency, cur) },
             rsiPeriod = RSI_PERIOD,
             smaPeriod = SMA_PERIOD,

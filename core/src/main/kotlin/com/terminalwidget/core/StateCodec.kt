@@ -67,6 +67,14 @@ object StateCodec {
                 put("p", q.price); q.prevClose?.let { put("pc", it) }
                 put("x", q.exchange); put("t", q.time)
                 q.high52?.let { put("h52", it) }; q.low52?.let { put("l52", it) }
+                q.rsi?.let { put("rsi", it) }; q.sma?.let { put("sma", it) }
+                q.extPrice?.let { put("ep", it); put("es", q.extSession) }
+                q.tp?.let { tp ->
+                    put("tp", buildJsonObject {
+                        put("rs", tp.regStart); put("re", tp.regEnd); put("ps", tp.preStart); put("pe", tp.postEnd)
+                        put("go", tp.gmtOffset); put("a", tp.is247); put("tz", tp.tzName)
+                    })
+                }
                 putJsonArray("sp") { q.spark.forEach { add(it) } }
             })
         }
@@ -83,6 +91,15 @@ object StateCodec {
                 exchange = o.s("x") ?: "", time = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0,
                 spark = (o["sp"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: emptyList(),
                 high52 = o.d("h52"), low52 = o.d("l52"),
+                rsi = o.d("rsi"), sma = o.d("sma"), extPrice = o.d("ep"), extSession = o.s("es") ?: "",
+                tp = (o["tp"] as? JsonObject)?.let { t ->
+                    val rs = (t["rs"] as? JsonPrimitive)?.longOrNull
+                    val re = (t["re"] as? JsonPrimitive)?.longOrNull
+                    if (rs == null || re == null) null else TradingPeriod(
+                        rs, re, (t["ps"] as? JsonPrimitive)?.longOrNull ?: rs, (t["pe"] as? JsonPrimitive)?.longOrNull ?: re,
+                        t.d("go")?.toInt() ?: 0, (t["a"] as? JsonPrimitive)?.content == "true", t.s("tz") ?: "",
+                    )
+                },
             )
         }
     }

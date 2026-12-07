@@ -11,7 +11,10 @@ import com.terminalwidget.app.widget.TickerWidget
 import com.terminalwidget.core.Alert
 import com.terminalwidget.core.AlertEval
 import com.terminalwidget.core.Alerts
+import com.terminalwidget.core.ChartModel
+import com.terminalwidget.core.ChartOptions
 import com.terminalwidget.core.ChartSeries
+import com.terminalwidget.core.Charts
 import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Portfolio
 import com.terminalwidget.core.PortfolioSummary
@@ -46,10 +49,10 @@ data class AppState(
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
-    /** Current state of an alert for display (uses the cached quotes, RSI/SMA only in the background check). */
+    /** Current state of an alert for display, from the cached quotes. */
     fun evaluate(a: Alert): AlertEval {
         val s = summary
-        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, emptyMap(), positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() })
+        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() })
             ?: return AlertEval(false)
         return Alerts.evaluate(a, ctx)
     }
@@ -61,14 +64,18 @@ data class ChartState(
     val series: ChartSeries? = null,
     val loading: Boolean = false,
     val error: String? = null,
-)
+    val options: ChartOptions = ChartOptions(),
+) {
+    /** shown window + indicators, computed once per series / option change */
+    val model: ChartModel? by lazy { series?.let { Charts.build(it, timeframe, options) } }
+}
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
-    private val _chart = MutableStateFlow(ChartState())
+    private val _chart = MutableStateFlow(ChartState(timeframe = store.timeframe, options = store.chartOptions))
     val chart: StateFlow<ChartState> = _chart.asStateFlow()
 
     private val _search = MutableStateFlow<List<SearchHit>>(emptyList())
@@ -245,12 +252,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Chart ----
+    fun setChartOptions(o: ChartOptions) {
+        val reload = o.showExtended != _chart.value.options.showExtended
+        store.chartOptions = o
+        _chart.update { it.copy(options = o) }
+        if (reload && _chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol)
+    }
+
     fun openChart(symbol: String, tf: Timeframe = _chart.value.timeframe) {
         chartJob?.cancel()
+        store.timeframe = tf
         val keep = if (_chart.value.symbol == symbol && _chart.value.timeframe == tf) _chart.value.series else null
-        _chart.value = ChartState(symbol, tf, keep, loading = true)
+        val opts = _chart.value.options
+        _chart.value = ChartState(symbol, tf, keep, loading = true, options = opts)
         chartJob = viewModelScope.launch {
-            val r = runCatching { YahooClient.chart(symbol, tf) }
+            val r = runCatching { YahooClient.chart(symbol, tf, opts.showExtended) }
             _chart.update {
                 it.copy(
                     series = r.getOrNull() ?: it.series,

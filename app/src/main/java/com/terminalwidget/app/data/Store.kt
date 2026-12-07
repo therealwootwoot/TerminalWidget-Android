@@ -2,6 +2,9 @@ package com.terminalwidget.app.data
 
 import android.content.Context
 import com.terminalwidget.core.Alert
+import com.terminalwidget.core.ChartOptions
+import com.terminalwidget.core.ChartType
+import com.terminalwidget.core.Timeframe
 import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Position
 import com.terminalwidget.core.Quote
@@ -39,6 +42,26 @@ class Store(context: Context) {
     var alertLog: List<StateCodec.LogEntry>
         get() = StateCodec.decodeLog(prefs.getString(K_LOG, null))
         set(v) = prefs.edit().putString(K_LOG, StateCodec.encodeLog(v.takeLast(LOG_MAX))).apply()
+
+    var timeframe: Timeframe
+        get() = runCatching { Timeframe.valueOf(prefs.getString("tf", "D1")!!) }.getOrDefault(Timeframe.D1)
+        set(v) = prefs.edit().putString("tf", v.name).apply()
+
+    /** Chart options, defaults as on the desktop (line, volume, RSI, SMA, VWAP, extended hours). */
+    var chartOptions: ChartOptions
+        get() = ChartOptions(
+            type = runCatching { ChartType.valueOf(prefs.getString("c_type", "LINE")!!) }.getOrDefault(ChartType.LINE),
+            showVolume = prefs.getBoolean("c_vol", true),
+            showRsi = prefs.getBoolean("c_rsi", true),
+            showSma = prefs.getBoolean("c_sma", true),
+            showVwap = prefs.getBoolean("c_vwap", true),
+            showBollinger = prefs.getBoolean("c_bb", false),
+            showExtended = prefs.getBoolean("c_ext", true),
+            showPrevClose = prefs.getBoolean("c_prev", true),
+        )
+        set(v) = prefs.edit().putString("c_type", v.type.name).putBoolean("c_vol", v.showVolume).putBoolean("c_rsi", v.showRsi)
+            .putBoolean("c_sma", v.showSma).putBoolean("c_vwap", v.showVwap).putBoolean("c_bb", v.showBollinger)
+            .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose).apply()
 
     var lastUpdate: Long
         get() = prefs.getLong(K_UPDATED, 0L)

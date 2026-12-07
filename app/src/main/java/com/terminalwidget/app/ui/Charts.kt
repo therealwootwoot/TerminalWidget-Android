@@ -1,8 +1,8 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,28 +12,42 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.terminalwidget.core.Bar
+import com.terminalwidget.core.ChartModel
+import com.terminalwidget.core.ChartOptions
+import com.terminalwidget.core.ChartType
 import com.terminalwidget.core.Fmt
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.terminalwidget.core.Timeframe
+import com.terminalwidget.core.TradingPeriod
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.TimeZone
 
+/** Watchlist sparkline (sparkUp / sparkDown pens, 1.4 px). */
 @Composable
 fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier, baseline: Double? = null) {
     Canvas(modifier) {
@@ -45,110 +59,310 @@ fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier,
         fun y(v: Double) = (size.height * (1 - (v - min) / span)).toFloat()
         if (baseline != null) {
             drawLine(TwColors.Border, Offset(0f, y(baseline)), Offset(size.width, y(baseline)), 1f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 3f)))
         }
         val path = Path()
         values.forEachIndexed { i, v ->
             val x = size.width * i / (values.size - 1)
             if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
         }
-        drawPath(path, color, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, color, style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 /**
- * Line chart with a previous-close line, min/max labels and a crosshair
- * (touch and drag to read a price and time).
+ * The desktop chart (Render-ChartAndRsi): price pane with line + fade or candles,
+ * volume at the bottom, SMA 20/50, VWAP, Bollinger, previous-close line, shaded
+ * pre/post market, right price axis, RSI pane below, crosshair with axis tags and
+ * an O/H/L/C read-out. Touch and drag to move the crosshair.
  */
 @Composable
-fun PriceChart(
-    bars: List<Bar>,
-    reference: Double?,
+fun TerminalChart(
+    model: ChartModel,
+    options: ChartOptions,
+    tf: Timeframe,
+    tp: TradingPeriod?,
     gmtOffset: Int,
-    intraday: Boolean,
     modifier: Modifier = Modifier,
-    height: Dp = 260.dp,
+    height: Dp = 360.dp,
 ) {
+    val bars = model.bars
     if (bars.size < 2) {
-        Box(modifier.fillMaxWidth().height(height)) { Text("Keine Daten", color = TwColors.Muted) }
+        Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { Text("Keine Daten", color = TwColors.Muted) }
         return
     }
-    var touchX by remember(bars) { mutableStateOf<Float?>(null) }
+    var touchX by remember(model) { mutableStateOf<Float?>(null) }
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = TwColors.Muted, fontSize = 10.sp)
-    val tipStyle = TextStyle(color = TwColors.Text, fontSize = 11.sp)
-    val fmt = remember(intraday, gmtOffset) {
-        SimpleDateFormat(if (intraday) "EE dd.MM. HH:mm" else "dd.MM.yyyy", Locale.GERMANY).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
+    val zone: ZoneId = remember(tp, gmtOffset) {
+        tp?.tzName?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.ofTotalSeconds(gmtOffset)
     }
-    val last = bars.last().close
-    val ref = reference ?: bars.first().close
-    val lineColor = TwColors.forChange(last - ref)
 
     Canvas(
-        modifier.fillMaxWidth().height(height)
-            .pointerInput(bars) {
-                detectDragGestures(
-                    onDragStart = { touchX = it.x },
-                    onDragEnd = { touchX = null },
-                    onDragCancel = { touchX = null },
-                    onDrag = { change, _ -> touchX = change.position.x },
-                )
+        modifier.fillMaxWidth().height(height).pointerInput(model) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                touchX = down.position.x
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val c = ev.changes.firstOrNull() ?: break
+                    if (!c.pressed) break
+                    touchX = c.position.x
+                    if (c.positionChange().x != 0f) c.consume()
+                }
+                touchX = null
             }
-            .pointerInput(bars) {
-                detectTapGestures(onPress = { touchX = it.x; tryAwaitRelease(); touchX = null })
-            },
+        },
     ) {
-        val padR = 56.dp.toPx()
-        val padV = 12.dp.toPx()
-        val w = size.width - padR
-        val h = size.height - 2 * padV
-        val values = bars.map { it.close }
-        val min = minOf(values.min(), ref)
-        val max = maxOf(values.max(), ref)
-        val span = (max - min).takeIf { it > 0 } ?: (max * 0.01).coerceAtLeast(1e-6)
-        fun x(i: Int) = w * i / (bars.size - 1)
-        fun y(v: Double) = (padV + h * (1 - (v - min) / span)).toFloat()
+        drawTerminalChart(model, options, tf, zone, measurer, touchX)
+    }
+}
 
-        // grid + axis labels
-        for (k in 0..4) {
-            val v = min + span * k / 4
-            val yy = y(v)
-            drawLine(TwColors.Grid, Offset(0f, yy), Offset(w, yy), 1f)
-            val t = measurer.measure(Fmt.price(v), labelStyle)
-            drawText(t, topLeft = Offset(w + 6.dp.toPx(), yy - t.size.height / 2))
-        }
-        // reference (previous close / range start)
-        drawLine(TwColors.Muted.copy(alpha = 0.6f), Offset(0f, y(ref)), Offset(w, y(ref)), 1f,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+private val axisStyle = TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+private val legendStyle = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace)
 
-        val path = Path()
-        values.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
-        val fill = Path().apply {
-            addPath(path)
-            lineTo(x(values.size - 1), padV + h)
-            lineTo(0f, padV + h)
-            close()
-        }
-        drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.25f), Color.Transparent), startY = padV, endY = padV + h))
-        drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+private fun DrawScope.drawTerminalChart(
+    m: ChartModel, o: ChartOptions, tf: Timeframe, zone: ZoneId, tm: TextMeasurer, touchX: Float?,
+) {
+    val bars = m.bars
+    val n = bars.size
+    val candles = m.candles
+    val isCandle = o.type != ChartType.LINE
 
-        // crosshair
-        touchX?.let { tx ->
-            val i = ((tx / w) * (bars.size - 1)).toInt().coerceIn(0, bars.size - 1)
-            val b = bars[i]
-            val px = x(i)
-            val py = y(b.close)
-            drawLine(TwColors.Muted, Offset(px, padV), Offset(px, padV + h), 1f)
-            drawLine(TwColors.Muted, Offset(0f, py), Offset(w, py), 1f)
-            drawCircle(lineColor, 4.dp.toPx(), Offset(px, py))
-            val chg = (b.close - ref) / ref * 100
-            val label = "${Fmt.price(b.close)}  ${Fmt.pct(chg)}\n${fmt.format(Date((b.time + gmtOffset) * 1000))}"
-            val t = measurer.measure(label, tipStyle)
-            val bx = (px - t.size.width / 2).coerceIn(0f, (w - t.size.width).coerceAtLeast(0f))
-            drawRect(TwColors.Input, Offset(bx - 6, 0f), androidx.compose.ui.geometry.Size(t.size.width + 12f, t.size.height + 6f))
-            drawText(t, topLeft = Offset(bx, 3f))
+    val rightAxis = 62.dp.toPx()
+    val padL = 6.dp.toPx()
+    val padTop = 6.dp.toPx()
+    val padBot = 18.dp.toPx()
+    val gapY = if (o.showRsi) 8.dp.toPx() else 0f
+    val plotW = size.width - padL - rightAxis
+    val totalH = size.height - padTop - padBot - gapY
+    val priceH = if (o.showRsi) maxOf(totalH * 0.72f, totalH - 120.dp.toPx()).coerceAtMost(totalH - 42.dp.toPx()) else totalH
+    val left = padL
+    val top = padTop
+    val right = left + plotW
+    val bottom = top + priceH
+
+    drawRect(TwColors.Panel, Offset(left, top), Size(plotW, priceH))
+    drawRect(TwColors.Frame, Offset(left, top), Size(plotW, priceH), style = Stroke(1f))
+
+    // value range
+    var lo = Double.MAX_VALUE
+    var hi = -Double.MAX_VALUE
+    for (i in 0 until n) {
+        val b = if (isCandle) candles[i] else bars[i]
+        val l = if (isCandle) b.low else b.close
+        val h = if (isCandle) b.high else b.close
+        if (l < lo) lo = l
+        if (h > hi) hi = h
+    }
+    m.prevClose?.let { lo = minOf(lo, it); hi = maxOf(hi, it) }
+    if (o.showBollinger) for (i in 0 until n) {
+        if (!m.bbUpper[i].isNaN()) hi = maxOf(hi, m.bbUpper[i])
+        if (!m.bbLower[i].isNaN()) lo = minOf(lo, m.bbLower[i])
+    }
+    val pad = ((hi - lo).takeIf { it > 0 } ?: (hi * 0.01)) * 0.06
+    lo -= pad; hi += pad
+    val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+    fun x(i: Int) = left + plotW * i / (n - 1).coerceAtLeast(1)
+    fun y(v: Double) = (bottom - (v - lo) / span * priceH).toFloat()
+
+    // pre/post market shading
+    if (o.showExtended) {
+        var i = 0
+        while (i < n) {
+            if (bars[i].ext) {
+                val s = i
+                while (i < n && bars[i].ext) i++
+                val x1 = x(s) - plotW / n / 2
+                val x2 = x(i - 1) + plotW / n / 2
+                drawRect(TwColors.Muted.copy(alpha = 26 / 255f), Offset(x1.coerceAtLeast(left), top),
+                    Size((x2.coerceAtMost(right) - x1.coerceAtLeast(left)), priceH))
+            } else i++
         }
     }
+
+    // grid + price axis
+    val gridEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 4f))
+    for (k in 0..4) {
+        val v = lo + span * (k + 0.5) / 5
+        val yy = y(v)
+        drawLine(TwColors.GridSoft, Offset(left, yy), Offset(right, yy), 1f, pathEffect = gridEffect)
+        val t = tm.measure(Fmt.price(v), axisStyle)
+        drawText(t, topLeft = Offset(right + 6.dp.toPx(), yy - t.size.height / 2))
+    }
+
+    // volume (bottom 22 % of the price pane)
+    if (o.showVolume) {
+        val maxVol = bars.maxOf { it.volume }
+        if (maxVol > 0) {
+            val volMaxH = priceH * 0.22f
+            val bw = maxOf(1f, plotW / n * 0.7f)
+            for (i in 0 until n) {
+                val b = bars[i]
+                if (b.volume <= 0) continue
+                val vh = maxOf(1f, (b.volume / maxVol * volMaxH).toFloat())
+                drawRect(if (b.close >= b.open) TwColors.VolUp else TwColors.VolDown, Offset(x(i) - bw / 2, bottom - vh), Size(bw, vh))
+            }
+        }
+    }
+
+    // previous close (dotted, label on the left)
+    m.prevClose?.let { pc ->
+        val yy = y(pc)
+        drawLine(TwColors.Muted, Offset(left, yy), Offset(right, yy), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
+        val t = tm.measure("Vortag ${Fmt.price(pc)}", axisStyle)
+        drawRect(TwColors.Panel.copy(alpha = 0.8f), Offset(left + 4, yy - t.size.height - 2), Size(t.size.width.toFloat() + 4, t.size.height.toFloat()))
+        drawText(t, topLeft = Offset(left + 6, yy - t.size.height - 2))
+    }
+
+    val lineColor = if (m.isPositive) TwColors.Up else TwColors.Down
+
+    // Bollinger (dotted, accent)
+    if (o.showBollinger) {
+        drawSeries(m.bbUpper, ::x, ::y, TwColors.Bollinger, 1f, PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f)))
+        drawSeries(m.bbLower, ::x, ::y, TwColors.Bollinger, 1f, PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f)))
+    }
+
+    if (isCandle) {
+        val step = plotW / n
+        val bodyW = (step * 0.68f).coerceIn(2f, 12.dp.toPx())
+        for (i in 0 until n) {
+            val c = candles[i]
+            val bull = c.close >= c.open
+            val col = if (bull) TwColors.Up else TwColors.Down
+            val cx = x(i)
+            drawLine(col, Offset(cx, y(c.high)), Offset(cx, y(c.low)), 1.1f)
+            val yt = minOf(y(c.open), y(c.close))
+            val h = maxOf(1f, kotlin.math.abs(y(c.close) - y(c.open)))
+            drawRect(col, Offset(cx - bodyW / 2, yt), Size(bodyW, h))
+        }
+    } else {
+        val path = Path()
+        for (i in 0 until n) if (i == 0) path.moveTo(x(i), y(bars[i].close)) else path.lineTo(x(i), y(bars[i].close))
+        val fill = Path().apply { addPath(path); lineTo(x(n - 1), bottom); lineTo(x(0), bottom); close() }
+        val fa = 70 / 255f
+        drawPath(fill, Brush.verticalGradient(
+            0f to lineColor.copy(alpha = fa), 0.55f to lineColor.copy(alpha = fa * 0.3f), 1f to lineColor.copy(alpha = 0f),
+            startY = top, endY = bottom,
+        ))
+        drawPath(path, lineColor, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+
+    // SMA 20 / 50, VWAP (intraday only)
+    val legend = ArrayList<Pair<String, Color>>()
+    if (o.showSma) {
+        drawSeries(m.smaFast, ::x, ::y, TwColors.Sma20, 1.3f)
+        drawSeries(m.smaSlow, ::x, ::y, TwColors.Sma50, 1.3f)
+        legend += "SMA${o.smaFast}" to TwColors.Sma20
+        legend += "SMA${o.smaSlow}" to TwColors.Sma50
+    }
+    if (o.showVwap && tf.intraday) {
+        drawSeries(m.vwap, ::x, ::y, TwColors.Vwap, 1.3f, PathEffect.dashPathEffect(floatArrayOf(8f, 3f, 2f, 3f)))
+        legend += "VWAP" to TwColors.Vwap
+    }
+    if (o.showBollinger) legend += "BB" to TwColors.Accent
+    var lx = left + 6.dp.toPx()
+    for ((txt, col) in legend) {
+        val t = tm.measure(txt, legendStyle.copy(color = col))
+        drawText(t, topLeft = Offset(lx, top + 4.dp.toPx()))
+        lx += t.size.width + 8.dp.toPx()
+    }
+
+    // last price tag on the axis
+    val last = bars.last().close
+    run {
+        val t = tm.measure(Fmt.price(last), axisStyle.copy(color = Color(12, 17, 24)))
+        val yy = y(last).coerceIn(top + t.size.height / 2f, bottom - t.size.height / 2f)
+        drawRoundRect(lineColor, Offset(right + 2, yy - t.size.height / 2f - 1), Size(t.size.width + 8f, t.size.height + 2f), CornerRadius(3f))
+        drawText(t, topLeft = Offset(right + 6, yy - t.size.height / 2f))
+    }
+
+    // RSI pane
+    var rsiTop = 0f
+    var rsiH = 0f
+    if (o.showRsi) {
+        rsiTop = bottom + gapY
+        rsiH = totalH - priceH
+        drawRect(TwColors.Panel, Offset(left, rsiTop), Size(plotW, rsiH))
+        drawRect(TwColors.Frame, Offset(left, rsiTop), Size(plotW, rsiH), style = Stroke(1f))
+        fun ry(v: Double) = (rsiTop + rsiH * (1 - v / 100)).toFloat()
+        val dot = PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f))
+        drawLine(TwColors.Overbought, Offset(left, ry(o.rsiOverbought)), Offset(right, ry(o.rsiOverbought)), 1f, pathEffect = dot)
+        drawLine(TwColors.Oversold, Offset(left, ry(o.rsiOversold)), Offset(right, ry(o.rsiOversold)), 1f, pathEffect = dot)
+        for (lv in listOf(o.rsiOversold, o.rsiOverbought)) {
+            val t = tm.measure(Fmt.number(lv, 0), axisStyle)
+            drawText(t, topLeft = Offset(right + 6.dp.toPx(), ry(lv) - t.size.height / 2))
+        }
+        drawSeries(m.rsi, ::x, { v -> ry(v) }, TwColors.Accent, 1.5f)
+        val lastRsi = m.rsi.lastOrNull { !it.isNaN() }
+        val t = tm.measure("RSI ${o.rsiPeriod}" + (lastRsi?.let { ": " + Fmt.number(it, 1) } ?: ""), legendStyle.copy(color = TwColors.Accent))
+        drawText(t, topLeft = Offset(left + 6.dp.toPx(), rsiTop + 2.dp.toPx()))
+    }
+
+    // time axis
+    val fmt = timeFormat(tf)
+    val labels = 4
+    for (k in 0 until labels) {
+        val i = ((n - 1) * (k + 0.5) / labels).toInt()
+        val t = tm.measure(fmt.format(Instant.ofEpochSecond(bars[i].time).atZone(zone)), axisStyle)
+        drawText(t, topLeft = Offset((x(i) - t.size.width / 2).coerceIn(left, right - t.size.width), size.height - padBot + 3.dp.toPx()))
+    }
+
+    // crosshair
+    touchX?.let { tx ->
+        val i = (((tx - left) / plotW) * (n - 1)).toInt().coerceIn(0, n - 1)
+        val b = bars[i]
+        val c = candles[i]
+        val px = x(i)
+        val py = y(b.close)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(5f, 4f))
+        val fullBottom = if (o.showRsi) rsiTop + rsiH else bottom
+        drawLine(TwColors.Text.copy(alpha = 0.7f), Offset(px, top), Offset(px, fullBottom), 1f, pathEffect = dash)
+        drawLine(TwColors.Text.copy(alpha = 0.7f), Offset(left, py), Offset(right, py), 1f, pathEffect = dash)
+        drawCircle(lineColor, 3.5.dp.toPx(), Offset(px, py))
+        // axis tags: inverted colours
+        val tagStyle = axisStyle.copy(color = TwColors.Header)
+        val pt = tm.measure(Fmt.price(b.close), tagStyle)
+        drawRect(TwColors.Text, Offset(right + 2, py - pt.size.height / 2f - 1), Size(pt.size.width + 8f, pt.size.height + 2f))
+        drawText(pt, topLeft = Offset(right + 6, py - pt.size.height / 2f))
+        val dt = DateTimeFormatter.ofPattern(if (tf.intraday) "EE dd.MM. HH:mm" else "EE dd.MM.yyyy", Locale.GERMANY)
+            .format(Instant.ofEpochSecond(b.time).atZone(zone))
+        val tt = tm.measure(dt, tagStyle)
+        val tx0 = (px - tt.size.width / 2f).coerceIn(left, right - tt.size.width)
+        drawRect(TwColors.Text, Offset(tx0 - 3, size.height - padBot + 1), Size(tt.size.width + 6f, tt.size.height + 2f))
+        drawText(tt, topLeft = Offset(tx0, size.height - padBot + 2))
+        // read-out (O/H/L/C, change, volume, RSI)
+        val chg = (b.close - m.basePrice) / m.basePrice * 100
+        val parts = buildList {
+            add("O ${Fmt.price(c.open)}  H ${Fmt.price(c.high)}  L ${Fmt.price(c.low)}  C ${Fmt.price(c.close)}")
+            add(Fmt.pct(chg) + (if (b.volume > 0) "  Vol ${Fmt.compact(b.volume)}" else "") +
+                (m.rsi[i].takeUnless { it.isNaN() }?.let { "  RSI ${Fmt.number(it, 1)}" } ?: "") + if (b.ext) "  ext" else "")
+        }
+        val hud = tm.measure(parts.joinToString("\n"), axisStyle.copy(color = TwColors.Text))
+        val hx = if (px < left + plotW / 2) right - hud.size.width - 8 else left + 6
+        drawRoundRect(TwColors.Header.copy(alpha = 238 / 255f), Offset(hx - 4, top + 18.dp.toPx()), Size(hud.size.width + 8f, hud.size.height + 6f), CornerRadius(4f))
+        drawText(hud, topLeft = Offset(hx, top + 18.dp.toPx() + 3))
+    }
+}
+
+private fun timeFormat(tf: Timeframe): DateTimeFormatter = DateTimeFormatter.ofPattern(
+    when (tf) {
+        Timeframe.D1 -> "HH:mm"
+        Timeframe.D5 -> "EE HH:mm"
+        Timeframe.M1, Timeframe.M3 -> "dd.MM."
+        Timeframe.M6, Timeframe.Y1 -> "MMM yy"
+        Timeframe.Y5 -> "yyyy"
+    },
+    Locale.GERMANY,
+)
+
+private fun DrawScope.drawSeries(
+    v: DoubleArray, x: (Int) -> Float, y: (Double) -> Float, color: Color, width: Float, effect: PathEffect? = null,
+) {
+    val path = Path()
+    var open = false
+    for (i in v.indices) {
+        if (v[i].isNaN()) { open = false; continue }
+        if (!open) { path.moveTo(x(i), y(v[i])); open = true } else path.lineTo(x(i), y(v[i]))
+    }
+    drawPath(path, color, style = Stroke(width = width.dp.toPx() * 0.8f, pathEffect = effect, join = StrokeJoin.Round))
 }
