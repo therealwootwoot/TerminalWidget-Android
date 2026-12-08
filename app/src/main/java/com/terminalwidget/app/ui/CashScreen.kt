@@ -52,7 +52,7 @@ import com.terminalwidget.core.Fmt
 private data class CashAsk(val kind: String)
 
 /** Cash account of the depot (desktop: Cash-Konto dialog). */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CashView(
     state: AppState,
@@ -113,7 +113,7 @@ fun CashView(
         }
         if (info != null) {
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CashAccount.MANUAL.forEach { (k, _) -> Chip("+ $k", false) { ask = CashAsk(k) } }
                     Chip("Stand setzen", false) { ask = CashAsk("set") }
                 }

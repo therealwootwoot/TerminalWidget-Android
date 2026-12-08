@@ -130,6 +130,7 @@ fun WatchlistScreen(
             }
         }
         items(list, key = { it }) { s ->
+            SwipeToRemove(onRemove = { onRemove(s) }, modifier = Modifier.animateItem()) {
             WatchRow(
                 symbol = s,
                 quote = state.quotes[s],
@@ -138,8 +139,9 @@ fun WatchlistScreen(
                 onClick = { onOpen(s) },
                 onMove = if (sortCol.isEmpty()) ({ d -> onMove(s, d) }) else null,
                 onRemove = { onRemove(s) },
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.background(TwColors.Bg),
             )
+            }
         }
     }
 }
@@ -274,4 +276,29 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
         confirmButton = { TextButton(onClick = { if (q.isNotBlank()) onPick(q) }, enabled = q.isNotBlank()) { Text(if (q.isBlank()) "Übernehmen" else "„${q.trim().uppercase().take(12)}“ übernehmen") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
     )
+}
+
+/** Swipe a row to the left to remove it (undo comes from the snackbar). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToRemove(onRemove: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val st = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = {
+            if (it == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onRemove(); true
+            } else false
+        },
+        positionalThreshold = { it * 0.4f },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = st, modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            val p = st.progress.coerceIn(0f, 1f)
+            Box(Modifier.fillMaxSize().background(TwColors.Down.copy(alpha = 0.15f + 0.6f * p)).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
+                Text("Entfernen", style = TwType.Label, color = TwColors.Text)
+            }
+        },
+    ) { content() }
 }

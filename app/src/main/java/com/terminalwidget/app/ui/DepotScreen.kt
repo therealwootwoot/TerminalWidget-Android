@@ -155,7 +155,7 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
             else Skeleton(Modifier.width(80.dp).height(14.dp))
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(v.pnlPct?.let { signedPct(it, 1) } ?: "", style = TwType.Caption, color = TwColors.forChange(v.pnl))
+                Text(v.pnlPct?.let { "G/V " + signedPct(it, 1) } ?: "", style = TwType.Caption, color = TwColors.forChange(v.pnl))
                 Spacer(Modifier.width(6.dp))
                 ChangePill(v.quote?.changePct, style = TwType.Caption)
             }

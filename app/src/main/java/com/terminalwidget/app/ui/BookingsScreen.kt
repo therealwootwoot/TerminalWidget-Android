@@ -69,7 +69,7 @@ fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Importieren", onImport, Modifier.weight(1f), icon = TwIcons.Import)
-                if (state.transactions.any { it.isTrade }) SecondaryButton("Positionen berechnen", onRebuild, Modifier.weight(1f), icon = TwIcons.Depot)
+                if (state.transactions.any { it.isTrade }) SecondaryButton("Neu berechnen", onRebuild, Modifier.weight(1f), icon = TwIcons.Depot)
             }
         }
         groups.forEach { (ym, list) ->

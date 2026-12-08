@@ -2,6 +2,9 @@ package com.terminalwidget.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Animatable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -347,3 +350,37 @@ fun StackBar(parts: List<Pair<Color, Double>>, modifier: Modifier = Modifier, he
 
 @Composable
 fun RowScope.Weight1() = Spacer(Modifier.weight(1f))
+
+/** Text tabs with a sliding accent underline (sub-sections such as Positionen · Analyse · Buchungen). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TabStrip(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val xs = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Box(modifier.fillMaxWidth()) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(TwColors.Stroke))
+        Box(Modifier.horizontalScroll(scroll)) {
+            Row(Modifier.padding(horizontal = 12.dp)) {
+                labels.forEachIndexed { i, l ->
+                    val on = i == selected
+                    val c by animateColorAsState(if (on) TwColors.Text else TwColors.Muted, tween(200), label = "tab")
+                    Box(
+                        Modifier
+                            .onGloballyPositioned { xs[i] = it.positionInParent().x to it.size.width.toFloat() }
+                            .clip(RoundedCornerShape(10.dp))
+                            .combinedClickable(onClick = { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) } })
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                    ) { Text(l, style = TwType.Label.copy(fontSize = 14.sp), color = c, maxLines = 1) }
+                }
+            }
+            val target = xs[selected]
+            if (target != null) {
+                val x by animateDpAsState(with(density) { (target.first + 12.dp.toPx() + 10.dp.toPx()).toDp() }, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabx")
+                val w by animateDpAsState(with(density) { (target.second - 20.dp.toPx()).coerceAtLeast(8f).toDp() }, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabw")
+                Box(Modifier.align(Alignment.BottomStart).offset(x = x).width(w).height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(TwColors.Accent))
+            }
+        }
+    }
+}

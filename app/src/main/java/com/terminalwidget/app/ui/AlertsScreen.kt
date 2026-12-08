@@ -125,7 +125,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(Alerts.describe(a), style = TwType.Body.copy(fontSize = 14.sp), color = TwColors.Text)
+                Text(prettyOps(Alerts.describe(a)), style = TwType.Body.copy(fontSize = 14.sp), color = TwColors.Text)
                 val sub = buildList {
                     if (ev.ok) add(ev.text) else add("wartet auf Kurse")
                     if (a.triggered && a.triggeredAt > 0) add("ausgelöst ${df.format(Date(a.triggeredAt))}")
@@ -134,7 +134,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
                     if (a.rearmMin > 0) add("scharf nach ${a.rearmMin} min")
                     if (a.note.isNotBlank()) add(a.note)
                 }
-                Text(sub.joinToString(" · "), style = TwType.Caption, color = TwColors.Muted)
+                Text(prettyOps(sub.joinToString(" · ")), style = TwType.Caption, color = TwColors.Muted)
             }
             if (ev.ok && ev.met && status == AlertStatus.Active) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(TwColors.Up))
@@ -232,3 +232,6 @@ private fun ChipRow(options: List<String>, selected: String, onPick: (String) ->
         options.forEach { o -> Chip(o, o == selected) { onPick(o) } }
     }
 }
+
+/** "<=" and ">=" as the real signs for display. */
+fun prettyOps(t: String) = t.replace(">=", "≥").replace("<=", "≤").replace("!=", "≠")

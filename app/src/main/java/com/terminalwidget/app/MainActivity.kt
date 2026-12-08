@@ -27,6 +27,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -227,7 +229,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             val d = detail
             TopBar(
                 title = d ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
-                subtitle = if (d != null) (state.quotes[d]?.name ?: "") else if (tab == Tab.Watchlist) listOf(com.terminalwidget.app.ui.todayLabel(), updated).filter { it.isNotEmpty() }.joinToString("  ·  ") else updated,
+                subtitle = if (d != null) (state.quotes[d]?.name ?: "") else if (tab == Tab.Watchlist) listOf(com.terminalwidget.app.ui.todayLabel(), updated).filter { it.isNotEmpty() }.joinToString("  ·  ") else if (tab == Tab.Depot) updated else "",
                 brand = false,
                 onBack = if (d != null) ({ detail = null }) else null,
                 refreshing = state.refreshing || (d != null && chart.loading),
@@ -285,12 +287,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            DepotSection.entries.forEach { s -> Chip(s.title, s == depotSection) { depotSection = s } }
-                        }
+                        com.terminalwidget.app.ui.TabStrip(DepotSection.entries.map { it.title }, depotSection.ordinal, { depotSection = DepotSection.entries[it] })
+                        Spacer(Modifier.height(10.dp))
                         AnimatedContent(depotSection, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(100)) }, label = "depot") { sec ->
                             when (sec) {
                                 DepotSection.Positions -> Refreshable(state.refreshing, refresh) {
