@@ -175,6 +175,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val requestedTab by openTab.collectAsState()
     LaunchedEffect(requestedTab) {
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
+        if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; detail = null; vm.ibkrOpenPending() }
+        vm.ibkrConnRefresh()
         openTab.value = null
     }
     val snack = remember { SnackbarHostState() }
@@ -314,8 +316,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         onWidgetList = vm::setWidgetList,
                         onExport = { exporter.launch("terminalwidget-sicherung-${java.time.LocalDate.now()}.json") },
                         ibkr = {
-                            IbkrSection(ibkr, vm.ibkrQuery, vm.ibkrHasToken, onFetch = vm::ibkrFetch,
-                                onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) })
+                            val conn by vm.ibkrConn.collectAsState()
+                            IbkrSection(ibkr, conn, onFetch = vm::ibkrFetch,
+                                onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) },
+                                onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
                         })
                 }
             }

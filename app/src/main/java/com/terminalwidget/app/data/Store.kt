@@ -120,6 +120,25 @@ class Store(context: Context) {
         get() = Secret.unprotect(prefs.getString("ibkr_token", null))
         set(v) = prefs.edit().putString("ibkr_token", if (v.isBlank()) "" else Secret.protect(v.trim())).apply()
 
+    /** Daily background fetch of the Flex report. */
+    var ibkrAuto: Boolean
+        get() = prefs.getBoolean("ibkr_auto", false)
+        set(v) = prefs.edit().putBoolean("ibkr_auto", v).apply()
+
+    /** Last fetch: time (ms), account(s), new rows found, error text ("" = ok). */
+    var ibkrLastSync: Long
+        get() = prefs.getLong("ibkr_last", 0)
+        set(v) = prefs.edit().putLong("ibkr_last", v).apply()
+    var ibkrAccount: String
+        get() = prefs.getString("ibkr_account", "") ?: ""
+        set(v) = prefs.edit().putString("ibkr_account", v).apply()
+    var ibkrLastNew: Int
+        get() = prefs.getInt("ibkr_new", 0)
+        set(v) = prefs.edit().putInt("ibkr_new", v).apply()
+    var ibkrLastError: String
+        get() = prefs.getString("ibkr_error", "") ?: ""
+        set(v) = prefs.edit().putString("ibkr_error", v).apply()
+
     /** Chosen Yahoo symbols per IBKR instrument ("MSFT@NASDAQ" -> "MSFT"). */
     var ibkrSymbols: Map<String, String>
         get() = runCatching {

@@ -700,6 +700,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val ibkr: StateFlow<IbkrUi> = _ibkr.asStateFlow()
     private var ibkrJob: Job? = null
 
+    /** Connection card: is a token stored, last sync, auto sync, a report waiting for review. */
+    data class IbkrConn(
+        val connected: Boolean = false, val query: String = "", val account: String = "", val lastSync: Long = 0,
+        val lastNew: Int = 0, val error: String = "", val auto: Boolean = false, val pending: Boolean = false,
+    )
+    private val _conn = MutableStateFlow(IbkrConn())
+    val ibkrConn: StateFlow<IbkrConn> = _conn.asStateFlow()
+
+    fun ibkrConnRefresh() {
+        _conn.value = IbkrConn(
+            connected = store.ibkrToken.isNotEmpty() && store.ibkrQuery.isNotEmpty(), query = store.ibkrQuery,
+            account = store.ibkrAccount, lastSync = store.ibkrLastSync, lastNew = store.ibkrLastNew, error = store.ibkrLastError,
+            auto = store.ibkrAuto, pending = com.terminalwidget.app.data.IbkrSync.pendingFile(getApplication()).exists(),
+        )
+    }
+
+    fun ibkrSetAuto(on: Boolean) {
+        store.ibkrAuto = on
+        com.terminalwidget.app.data.IbkrSync.schedule(getApplication(), on)
+        ibkrConnRefresh()
+    }
+
+    fun ibkrDisconnect() {
+        store.ibkrToken = ""; store.ibkrQuery = ""; store.ibkrAuto = false
+        store.ibkrAccount = ""; store.ibkrLastSync = 0; store.ibkrLastError = ""; store.ibkrLastNew = 0
+        com.terminalwidget.app.data.IbkrSync.schedule(getApplication(), false)
+        com.terminalwidget.app.data.IbkrSync.pendingFile(getApplication()).delete()
+        _ibkr.value = IbkrUi()
+        ibkrConnRefresh()
+    }
+
+    /** Opens the report the background sync kept for review. */
+    fun ibkrOpenPending() {
+        val f = com.terminalwidget.app.data.IbkrSync.pendingFile(getApplication())
+        if (!f.exists()) return
+        _ibkr.update { IbkrUi(status = "Bericht wird geladen …", busy = true) }
+        viewModelScope.launch {
+            val xml = runCatching { f.readText() }.getOrNull()
+            f.delete()
+            if (xml != null) ibkrLoad(xml) else _ibkr.update { it.copy(busy = false) }
+            ibkrConnRefresh()
+        }
+    }
+
     val ibkrQuery: String get() = store.ibkrQuery
     val ibkrHasToken: Boolean get() = store.ibkrToken.isNotEmpty()
 
@@ -714,10 +758,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ibkrJob = viewModelScope.launch {
             try {
                 val xml = IbkrClient.fetch(token, query.trim()) { msg -> _ibkr.update { it.copy(status = msg) } }
+                val r = Ibkr.parseReport(xml, Ibkr.knownIds(store.transactions, store.cash.entries))
+                com.terminalwidget.app.data.IbkrSync.record(store, r.takeIf { it.ok }, if (r.ok) "" else r.error)
+                com.terminalwidget.app.data.IbkrSync.pendingFile(getApplication()).delete()
                 ibkrLoad(xml)
             } catch (e: IbkrClient.FlexException) {
+                com.terminalwidget.app.data.IbkrSync.record(store, null, e.message.orEmpty())
                 _ibkr.update { it.copy(busy = false, problem = true, status = "Abruf fehlgeschlagen: ${e.message}") }
             }
+            ibkrConnRefresh()
         }
     }
 
@@ -774,6 +823,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Books the chosen rows, rebuilds their positions, compares with IBKR and optionally takes over IBKR's positions. */
     fun ibkrImport(applyPositions: Boolean) {
+        store.ibkrLastNew = 0
+        ibkrConnRefresh()
         val u = _ibkr.value
         val r = u.report ?: return
         val rows = u.use.sorted().map { u.plan[it] }.filter { it.state != PlanState.KNOWN && it.symbol.isNotEmpty() }

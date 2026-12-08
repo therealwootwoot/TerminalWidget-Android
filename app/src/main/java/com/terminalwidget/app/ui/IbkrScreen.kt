@@ -1,5 +1,8 @@
 package com.terminalwidget.app.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,46 +44,121 @@ import com.terminalwidget.core.PlanState
 import com.terminalwidget.core.CashPlanState
 import com.terminalwidget.core.Transaction
 
-/** Settings block for the IBKR Flex import (desktop: Depot > IBKR). */
+/** Settings block for the IBKR connection (Flex Web Service, read only): status, fetch, daily sync, setup. */
 @Composable
-fun IbkrSection(ui: AppViewModel.IbkrUi, savedQuery: String, hasToken: Boolean, onFetch: (String, String, Boolean) -> Unit, onFile: () -> Unit) {
-    var token by rememberSaveable { mutableStateOf("") }
-    var query by rememberSaveable { mutableStateOf(savedQuery) }
-    var remember by rememberSaveable { mutableStateOf(true) }
-    var help by remember { mutableStateOf(false) }
-    Text(
-        "Liest Käufe, Verkäufe und Dividenden über einen Flex-Bericht. Der Zugang kann nur Berichte abrufen, nicht handeln.",
-        color = TwColors.Muted, fontSize = 12.sp,
-    )
-    OutlinedTextField(
-        token, { token = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        label = { Text(if (hasToken && token.isEmpty()) "Flex-Token (gespeichert)" else "Flex-Token") },
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-    )
-    OutlinedTextField(
-        query, { query = it.filter(Char::isDigit) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        label = { Text("Query-ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(remember, { remember = it }); Text("Token verschlüsselt merken", fontSize = 13.sp)
+fun IbkrSection(
+    ui: AppViewModel.IbkrUi, conn: AppViewModel.IbkrConn,
+    onFetch: (String, String, Boolean) -> Unit, onFile: () -> Unit,
+    onAuto: (Boolean) -> Unit, onDisconnect: () -> Unit, onPending: () -> Unit,
+) {
+    var setup by remember { mutableStateOf(false) }
+    var confirmOff by remember { mutableStateOf(false) }
+    val df = remember { java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY) }
+    if (!conn.connected) {
+        PrimaryButton("IBKR verbinden", { setup = true }, Modifier.fillMaxWidth())
+        SecondaryButton("Flex-Bericht als XML-Datei", onFile, Modifier.fillMaxWidth(), icon = TwIcons.Import)
+        if (ui.status.isNotEmpty() && ui.report == null) Text(ui.status, style = TwType.Caption, color = if (ui.problem) TwColors.Warn else TwColors.Muted)
+    } else {
+        // status line
+        val ok = conn.error.isEmpty()
+        val dot = when { ui.busy -> TwColors.Accent; !ok -> TwColors.Warn; else -> TwColors.Up }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when { ui.busy -> "Abruf läuft …"; !ok -> "Letzter Abruf fehlgeschlagen"; else -> "Verbunden" } +
+                        (if (conn.account.isNotEmpty() && !ui.busy) " · ${conn.account}" else ""),
+                    style = TwType.BodyStrong, color = TwColors.Text,
+                )
+                Text(
+                    when {
+                        ui.busy -> ui.status
+                        !ok -> conn.error
+                        conn.lastSync > 0 -> "Zuletzt ${df.format(java.util.Date(conn.lastSync))}" + when (conn.lastNew) { 0 -> " · alles aktuell"; 1 -> " · 1 neue Buchung"; else -> " · ${conn.lastNew} neue Buchungen" }
+                        else -> "Noch nicht abgerufen · Query ${conn.query}"
+                    },
+                    style = TwType.Caption, color = if (!ok && !ui.busy) TwColors.Warn else TwColors.Muted,
+                )
+            }
+        }
+        if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = TwColors.Elevated)
+        if (conn.pending) PrimaryButton("Neue Buchungen prüfen", onPending, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!conn.pending) PrimaryButton(if (ui.busy) "Abbrechen" else "Jetzt abrufen", { onFetch("", conn.query, true) }, Modifier.weight(1f))
+            SecondaryButton("XML-Datei", onFile, Modifier.weight(1f), icon = TwIcons.Import)
+        }
+        Hairline()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Täglich automatisch abrufen", style = TwType.BodyStrong)
+                Text("Meldet neue Trades und Cash-Buchungen. Übernommen wird erst nach deiner Prüfung.", style = TwType.Caption, color = TwColors.Muted)
+            }
+            Spacer(Modifier.width(8.dp))
+            androidx.compose.material3.Switch(conn.auto, onAuto)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { setup = true }) { Text("Zugang ändern", color = TwColors.Accent) }
+            TextButton(onClick = { confirmOff = true }) { Text("Trennen", color = TwColors.Muted) }
+        }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onFetch(token, query, remember); token = "" }) { Text(if (ui.busy) "Abbrechen" else "Abrufen") }
-        OutlinedButton(enabled = !ui.busy, onClick = onFile) { Text("XML-Datei") }
-        TextButton(onClick = { help = !help }) { Text("Anleitung") }
-    }
-    if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (ui.status.isNotEmpty() && ui.report == null) Text(ui.status, color = if (ui.problem) TwColors.Warn else TwColors.Muted, fontSize = 12.sp)
-    if (help) {
-        Text(
-            "1. Im IBKR Client Portal: Performance & Berichte > Flex-Abfragen > Aktivitäts-Flex-Abfrage erstellen.\n" +
-                "2. Abschnitte Trades (Ausführung), Cash-Transaktionen und Offene Positionen (Zusammenfassung) wählen, Format XML, Datumsformat yyyyMMdd, Zeitraum z. B. letzte 365 Tage.\n" +
-                "3. Die Query-ID steht in der Liste der Abfragen.\n" +
-                "4. Unter Flex Web Service Konfiguration einen Token erzeugen (Gültigkeit bis 1 Jahr).\n" +
-                "Schon importierte Zeilen erkennt die App beim nächsten Abruf wieder.",
-            fontSize = 12.sp, color = TwColors.Muted,
-        )
+    if (setup) IbkrSetupSheet(conn.query, onDismiss = { setup = false }, onConnect = { t, q -> setup = false; onFetch(t, q, true) })
+    if (confirmOff) TwSheet(
+        onDismissRequest = { confirmOff = false },
+        title = { Text("IBKR trennen?") },
+        text = { Text("Token, Query-ID und automatischer Abruf werden auf diesem Gerät gelöscht. Deine Buchungen bleiben.") },
+        confirmButton = { TextButton(onClick = { confirmOff = false; onDisconnect() }) { Text("Trennen", color = TwColors.Down) } },
+        dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Abbrechen", color = TwColors.Muted) } },
+    )
+}
+
+/** Guided setup: where to find the two values, then connect (fetches once as the test). */
+@Composable
+private fun IbkrSetupSheet(savedQuery: String, onDismiss: () -> Unit, onConnect: (String, String) -> Unit) {
+    var token by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(savedQuery) }
+    val tokenOk = com.terminalwidget.core.Ibkr.validToken(token)
+    val queryOk = com.terminalwidget.core.Ibkr.validQuery(query)
+    TwSheet(
+        onDismissRequest = onDismiss,
+        title = { Text("IBKR verbinden") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Nur lesend über den Flex Web Service. Mit diesem Zugang lässt sich nicht handeln.", style = TwType.Caption, color = TwColors.Muted)
+                Step(1, "Flex-Abfrage anlegen", "Client Portal › Performance & Berichte › Flex-Abfragen › Aktivitäts-Flex-Abfrage. Abschnitte Trades, Cash-Transaktionen und Offene Positionen, Format XML, Zeitraum z. B. 365 Tage.")
+                Step(2, "Query-ID kopieren", "Sie steht in der Liste der Flex-Abfragen neben dem Namen.")
+                Step(3, "Token erzeugen", "Flex-Abfragen › Flex Web Service Konfiguration › Token erzeugen (bis zu 1 Jahr gültig).")
+                OutlinedTextField(
+                    query, { query = it.filter(Char::isDigit) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Query-ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = query.isNotEmpty() && !queryOk, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
+                    token, { token = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Flex-Token") }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    isError = token.isNotEmpty() && !tokenOk, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    supportingText = { Text("Wird mit einem Schlüssel des Geräts verschlüsselt gespeichert.", style = TwType.Caption) },
+                )
+            }
+        },
+        confirmButton = { TextButton(enabled = tokenOk && queryOk, onClick = { onConnect(token, query) }) { Text("Verbinden und abrufen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
+    )
+}
+
+@Composable
+private fun Step(n: Int, title: String, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(TwColors.Accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) { Text(n.toString(), style = TwType.Caption, color = TwColors.Accent) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TwType.BodyStrong, color = TwColors.Text)
+            Text(text, style = TwType.Caption, color = TwColors.Muted)
+        }
     }
 }
 
