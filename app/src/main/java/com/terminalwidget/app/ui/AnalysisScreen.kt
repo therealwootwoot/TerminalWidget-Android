@@ -218,7 +218,7 @@ private fun MonthGrid(months: List<com.terminalwidget.core.MonthReturn>) {
                 val r = list.firstOrNull { it.month == m }
                 val c = r?.let { TwColors.forChange(it.pct).copy(alpha = (0.15 + minOf(abs(it.pct), 10.0) / 10 * 0.6).toFloat()) } ?: Color.Transparent
                 Box(Modifier.weight(1f).height(22.dp).padding(1.dp).background(c, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
-                    Text(r?.let { Fmt.number(it.pct, if (abs(it.pct) >= 10) 0 else 1) } ?: "", fontSize = 9.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+                    Text(r?.let { Fmt.number(it.pct, if (abs(it.pct) >= 10) 0 else 1) } ?: "", fontSize = 9.sp, fontFamily = TwFonts.Num)
                 }
             }
         }
