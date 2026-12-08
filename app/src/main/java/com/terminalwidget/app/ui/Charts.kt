@@ -412,8 +412,9 @@ fun HeroChart(values: List<Double>, color: Color, modifier: Modifier = Modifier,
         val min = values.min()
         val max = values.max()
         val span = (max - min).takeIf { it > 0 } ?: 1.0
-        val pad = 6.dp.toPx()
-        fun x(i: Int) = size.width * i / (values.size - 1)
+        val pad = 10.dp.toPx()
+        val padX = 10.dp.toPx()
+        fun x(i: Int) = padX + (size.width - 2 * padX) * i / (values.size - 1)
         fun y(v: Double) = (pad + (size.height - 2 * pad) * (1 - (v - min) / span)).toFloat()
         val y0 = y(values.first())
         drawLine(TwColors.Faint.copy(alpha = 0.5f), Offset(0f, y0), Offset(size.width, y0), 1.dp.toPx(),
@@ -426,7 +427,7 @@ fun HeroChart(values: List<Double>, color: Color, modifier: Modifier = Modifier,
             val mx = (px + cx) / 2
             path.cubicTo(mx, py, mx, cy, cx, cy)
         }
-        val area = Path().apply { addPath(path); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+        val area = Path().apply { addPath(path); lineTo(x(values.size - 1), size.height); lineTo(x(0), size.height); close() }
         drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0.0f))))
         drawPath(path, color, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         val i = at ?: (values.size - 1)

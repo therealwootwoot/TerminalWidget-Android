@@ -193,7 +193,7 @@ private fun WatchRow(
                     })
                     quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
                     Spacer(Modifier.weight(1f))
-                    quote.tp?.state(nowSec)?.let { MarketDot(it) }
+                    quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
             }
         }
