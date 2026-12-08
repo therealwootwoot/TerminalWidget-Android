@@ -49,24 +49,31 @@ import java.util.Locale
 
 /** Watchlist sparkline (sparkUp / sparkDown pens, 1.4 px). */
 @Composable
-fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier, baseline: Double? = null) {
+fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier, baseline: Double? = null, fill: Boolean = true) {
     Canvas(modifier) {
         if (values.size < 2) return@Canvas
         val all = if (baseline != null) values + baseline else values
         val min = all.min()
         val max = all.max()
         val span = (max - min).takeIf { it > 0 } ?: 1.0
-        fun y(v: Double) = (size.height * (1 - (v - min) / span)).toFloat()
+        val pad = 2.dp.toPx()
+        fun y(v: Double) = (pad + (size.height - 2 * pad) * (1 - (v - min) / span)).toFloat()
         if (baseline != null) {
-            drawLine(TwColors.Border, Offset(0f, y(baseline)), Offset(size.width, y(baseline)), 1f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 3f)))
+            drawLine(TwColors.Faint.copy(alpha = 0.6f), Offset(0f, y(baseline)), Offset(size.width, y(baseline)), 1f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 4f)))
         }
         val path = Path()
         values.forEachIndexed { i, v ->
             val x = size.width * i / (values.size - 1)
             if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
         }
-        drawPath(path, color, style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (fill) {
+            val area = Path().apply { addPath(path); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+            drawPath(area, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))))
+        }
+        drawPath(path, color, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val lx = size.width; val ly = y(values.last())
+        drawCircle(color, 2.2.dp.toPx(), Offset(lx - 2.2.dp.toPx(), ly))
     }
 }
 

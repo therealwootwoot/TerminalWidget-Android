@@ -104,7 +104,7 @@ class ScreensTest {
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
     @Test fun cash() = shell("05-cash", "Depot", "Cash")
     @Test fun alerts() = shell("06-alarme", "Alarme")
-    @Test fun settings() = shell("07-einstellungen", "Einstellungen")
+    @Test fun settings() = shell("07-einstellungen", "Mehr")
 
     private fun series(): ChartSeries {
         val closes = walk(11, 160, 150.0, 0.018)

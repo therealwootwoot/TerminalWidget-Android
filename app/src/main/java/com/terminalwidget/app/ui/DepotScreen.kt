@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,84 +43,115 @@ import com.terminalwidget.core.Position
 import com.terminalwidget.core.Yahoo
 
 @Composable
-fun DepotScreen(state: AppState, onOpen: (String) -> Unit, onEdit: (Position) -> Unit, modifier: Modifier = Modifier) {
+fun DepotScreen(
+    state: AppState,
+    onOpen: (String) -> Unit,
+    onEdit: (Position) -> Unit,
+    onAdd: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val sum = state.summary
-    LazyColumn(modifier.fillMaxSize()) {
+    if (sum.positions.isEmpty()) {
+        Column(modifier.fillMaxSize().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            EmptyState(TwIcons.Depot, "Noch keine Positionen", "Lege eine Position an oder übernimm dein Depot aus der Desktop-App (portfolio.json, Sicherung oder Broker-CSV).",
+                action = "Position anlegen", onAction = onAdd)
+            SecondaryButton("Vom Desktop importieren", onImport, icon = TwIcons.Import)
+        }
+        return
+    }
+    val sorted = remember(sum) { sum.positions.sortedByDescending { it.marketValue ?: -1.0 } }
+    val cashBase = state.cashInBase
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = TwColors.Card), modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Depotwert", color = TwColors.Muted, fontSize = 12.sp)
-                    Text(Fmt.money(sum.marketValue, sum.base), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
-                    Spacer(Modifier.height(6.dp))
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text("Heute", color = TwColors.Muted, fontSize = 12.sp)
-                            Text(Fmt.signedMoney(sum.dayPnl, sum.base) + (sum.dayPct?.let { "  " + Fmt.pct(it) } ?: ""),
-                                color = TwColors.forChange(sum.dayPnl), fontFamily = TwFonts.Num, fontSize = 13.sp)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("Gesamt G/V", color = TwColors.Muted, fontSize = 12.sp)
-                            Text(Fmt.signedMoney(sum.pnl, sum.base) + (sum.pnlPct?.let { "  " + Fmt.pct(it) } ?: ""),
-                                color = TwColors.forChange(sum.pnl), fontFamily = TwFonts.Num, fontSize = 13.sp)
-                        }
-                    }
-                    state.cashInfo?.let { ci ->
-                        val inBase = state.cashInBase
-                        Spacer(Modifier.height(6.dp))
-                        Row {
-                            Column(Modifier.weight(1f)) {
-                                Text("Cash", color = TwColors.Muted, fontSize = 12.sp)
-                                Text(Fmt.money(ci.balance, ci.currency), fontFamily = TwFonts.Num, fontSize = 13.sp)
-                            }
-                            if (inBase != null) Column(Modifier.weight(1f)) {
-                                Text("Depot + Cash", color = TwColors.Muted, fontSize = 12.sp)
-                                Text(Fmt.money(sum.marketValue + inBase, sum.base), fontFamily = TwFonts.Num, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                    if (sum.incomplete > 0) {
-                        Text("${sum.incomplete} Position(en) ohne Kurs oder Wechselkurs, nicht in der Summe.",
-                            color = TwColors.Warn, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                    }
+            Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
+                Text("DEPOTWERT", style = TwType.Overline, color = TwColors.Muted)
+                Spacer(Modifier.height(4.dp))
+                LiveText(Fmt.money(sum.marketValue, sum.base), sum.marketValue, TwType.Hero, Modifier.offset(x = (-2).dp))
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChangePill(sum.dayPct)
+                    Spacer(Modifier.width(8.dp))
+                    Text(signedMoneyText(sum.dayPnl, sum.base) + " heute", style = TwType.Label, color = TwColors.forChange(sum.dayPnl))
                 }
             }
         }
-        items(sum.positions, key = { it.position.ticker }) { v ->
-            PositionRow(v, sum.marketValue, state.base, onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
-            HorizontalDivider(color = TwColors.Grid)
-        }
-        if (sum.positions.isEmpty()) {
-            item {
-                Text("Noch keine Positionen. Mit + anlegen oder in den Einstellungen die portfolio.json vom Desktop importieren.",
-                    color = TwColors.Muted, modifier = Modifier.padding(16.dp))
+        item {
+            TwCard(Modifier.padding(top = 16.dp)) {
+                Row {
+                    Stat("Gesamt G/V", signedMoneyText(sum.pnl, sum.base), Modifier.weight(1f), TwColors.forChange(sum.pnl))
+                    Stat("Rendite", sum.pnlPct?.let { signedPct(it) } ?: "–", Modifier.weight(1f), TwColors.forChange(sum.pnlPct))
+                }
+                Spacer(Modifier.height(14.dp))
+                Row {
+                    Stat("Einstand", Fmt.money(sum.cost, sum.base), Modifier.weight(1f))
+                    val ci = state.cashInfo
+                    if (ci != null) Stat("Cash", Fmt.money(ci.balance, ci.currency), Modifier.weight(1f))
+                    else Stat("Positionen", sum.positions.size.toString(), Modifier.weight(1f))
+                }
+                if (cashBase != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Stat("Depot + Cash", Fmt.money(sum.marketValue + cashBase, sum.base))
+                }
+                // allocation: the same colour per ticker as the avatars below
+                val parts = sorted.mapNotNull { v -> v.marketValue?.let { TwColors.forKey(v.position.ticker) to it } } +
+                    listOfNotNull(cashBase?.takeIf { it > 0 }?.let { TwColors.Faint to it })
+                if (parts.size > 1) {
+                    Spacer(Modifier.height(18.dp))
+                    StackBar(parts)
+                }
+                if (sum.incomplete > 0) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("${sum.incomplete} Position(en) ohne Kurs oder Wechselkurs, nicht in der Summe.", style = TwType.Caption, color = TwColors.Warn)
+                }
             }
+        }
+        item { SectionHeader("Positionen · ${sum.positions.size}", action = "Hinzufügen", onAction = onAdd) }
+        item {
+            TwCard(padding = 0.dp) {
+                sorted.forEachIndexed { i, v ->
+                    if (i > 0) Hairline(start = 68.dp)
+                    PositionRow(v, sum.marketValue, state.base, onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
+                }
+            }
+        }
+        item {
+            Text("Tippen öffnet den Chart, lange drücken bearbeitet die Position.", style = TwType.Caption, color = TwColors.Faint,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
+
+private fun signedMoneyText(v: Double, cur: String) = (if (v >= 0) "+" else "−") + Fmt.money(kotlin.math.abs(v), cur)
 
 @Composable
 private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: () -> Unit, onLong: () -> Unit) {
     val p = v.position
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().pressable(onClick, onLong).padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        TickerAvatar(p.ticker)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.ticker, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
-            Text(
-                "${Fmt.number(p.shares, if (p.shares % 1.0 == 0.0) 0 else 4)} Stk · Ø ${Fmt.money(p.avgPrice, p.currency)}",
-                color = TwColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Text(p.ticker, style = TwType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
             val share = v.marketValue?.takeIf { total > 0 }?.let { it / total * 100 }
-            if (share != null) Text("${Fmt.number(share, 1)} % vom Depot", color = TwColors.Muted, fontSize = 11.sp)
+            Text(
+                "${Fmt.number(p.shares, if (p.shares % 1.0 == 0.0) 0 else 4)} Stk" + (share?.let { " · ${Fmt.number(it, 1)} %" } ?: ""),
+                style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(v.marketValue?.let { Fmt.money(it, base) } ?: "–", fontFamily = TwFonts.Num, fontSize = 14.sp)
-            Text(v.pnl?.let { Fmt.signedMoney(it, base) } ?: "", color = TwColors.forChange(v.pnl), fontSize = 12.sp, fontFamily = TwFonts.Num)
-            Text(v.quote?.changePct?.let { "Heute " + Fmt.pct(it) } ?: "", color = TwColors.forChange(v.quote?.changePct), fontSize = 11.sp)
+            if (v.marketValue != null) LiveText(Fmt.money(v.marketValue!!, base), v.marketValue, TwType.Num)
+            else Skeleton(Modifier.width(80.dp).height(14.dp))
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(v.pnlPct?.let { signedPct(it, 1) } ?: "", style = TwType.Caption, color = TwColors.forChange(v.pnl))
+                Spacer(Modifier.width(6.dp))
+                ChangePill(v.quote?.changePct, style = TwType.Caption)
+            }
         }
-        Spacer(Modifier.width(4.dp))
-        TextButton(onClick = onLong) { Text("✎") }
     }
 }
 
