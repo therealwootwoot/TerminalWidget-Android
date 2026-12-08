@@ -271,7 +271,7 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { if (q.isNotBlank()) onPick(q) }, enabled = q.isNotBlank()) { Text("„${q.trim().uppercase().take(12)}“ übernehmen") } },
+        confirmButton = { TextButton(onClick = { if (q.isNotBlank()) onPick(q) }, enabled = q.isNotBlank()) { Text(if (q.isBlank()) "Übernehmen" else "„${q.trim().uppercase().take(12)}“ übernehmen") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
     )
 }
