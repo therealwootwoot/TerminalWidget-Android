@@ -63,7 +63,7 @@ object Backup {
         val tx = StateCodec.decodeTransactions(part("Transactions"))
         val al = StateCodec.decodeAlerts(part("Alerts"))
         val cash = StateCodec.decodeCash(part("Cash"))
-        val lists = (o["Watchlists"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { e ->
+        val lists = (o["Watchlists"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull<JsonElement, Triple<String, String, List<String>>> { e ->
             val w = e as? JsonObject ?: return@mapNotNull null
             val id = (w["Id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
             val name = (w["Name"] as? JsonPrimitive)?.content ?: id
