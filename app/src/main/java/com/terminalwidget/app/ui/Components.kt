@@ -126,7 +126,7 @@ fun signedNum(v: Double, d: Int = 2) = (if (v >= 0) "+" else "−") + Fmt.number
 @Composable
 fun LiveText(text: String, value: Double?, style: TextStyle, modifier: Modifier = Modifier, color: Color = TwColors.Text) {
     val flash = remember { Animatable(Color.Transparent) }
-    val last = remember { mutableDoubleHolder(value) }
+    val last = remember { DoubleHolder(value) }
     LaunchedEffect(value) {
         val prev = last.v
         last.v = value
@@ -139,7 +139,6 @@ fun LiveText(text: String, value: Double?, style: TextStyle, modifier: Modifier 
 }
 
 private class DoubleHolder(var v: Double?)
-@Composable private fun mutableDoubleHolder(v: Double?) = remember { DoubleHolder(v) }
 
 /** Segmented control with a sliding indicator (timeframes, ranges). */
 @OptIn(ExperimentalFoundationApi::class)
