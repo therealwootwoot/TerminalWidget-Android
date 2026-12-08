@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,111 +57,133 @@ fun ChartScreen(
     val cur = quote?.currency ?: s?.currency ?: ""
     val dayPct = quote?.changePct
     val o = chart.options
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)) {
-        // live price line, as in the desktop header
-        Row(verticalAlignment = Alignment.Bottom) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        // hero price, as in the desktop header
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
+            TickerAvatar(chart.symbol, 44.dp)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(quote?.name ?: s?.name ?: chart.symbol, color = TwColors.Muted, fontSize = 12.sp, maxLines = 1)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(price?.let { Fmt.price(it) } ?: "–", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
-                    Text(" $cur", fontSize = 13.sp, color = TwColors.Muted, modifier = Modifier.padding(bottom = 4.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.padding(bottom = 2.dp)) {
-                        Text(
-                            (quote?.change?.let { (if (it >= 0) "+" else "") + Fmt.price(it) + "  " } ?: "") + (dayPct?.let { Fmt.pct(it) } ?: ""),
-                            color = TwColors.forChange(dayPct), fontFamily = TwFonts.Num, fontSize = 14.sp,
-                        )
+                    LiveText(price?.let { Fmt.price(it) } ?: "–", price, TwType.Hero)
+                    Text(" $cur", style = TwType.Label, color = TwColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChangePill(dayPct)
+                    quote?.change?.let {
+                        Spacer(Modifier.width(8.dp))
+                        Text(signedNum(it, Fmt.priceDecimals(kotlin.math.abs(price ?: it))), style = TwType.Label, color = TwColors.forChange(it))
                     }
+                    Spacer(Modifier.weight(1f))
+                    val ms = quote?.tp?.state(System.currentTimeMillis() / 1000)
+                    if (ms != null) MarketBadge(ms)
                 }
                 val ext = quote?.extPrice
                 if (quote != null && ext != null) {
                     val ep = quote.extPct
                     Text(
-                        (if (quote.extSession == "PRE") "Vorbörse " else "Nachbörse ") + Fmt.price(ext) + "  " + Fmt.pct(ep ?: 0.0),
-                        color = TwColors.forChange(ep), fontSize = 12.sp, fontFamily = TwFonts.Num,
+                        (if (quote.extSession == "PRE") "Vorbörse  " else "Nachbörse  ") + Fmt.price(ext) + "  " + (ep?.let { signedPct(it) } ?: ""),
+                        style = TwType.Caption, color = TwColors.forChange(ep), modifier = Modifier.padding(top = 6.dp),
                     )
                 }
             }
-            val ms = quote?.tp?.state(System.currentTimeMillis() / 1000)
-            if (ms != null) MarketBadge(ms)
         }
-        Spacer(Modifier.height(6.dp))
-
-        // timeframe buttons 1T..5J and chart options (desktop toolbar)
-        // timeframes as one segmented bar across the full width
-        Row(Modifier.fillMaxWidth().border(1.dp, TwColors.Border, RoundedCornerShape(6.dp)).background(TwColors.Card, RoundedCornerShape(6.dp)).padding(2.dp)) {
-            Timeframe.entries.forEach { tf ->
-                val on = tf == chart.timeframe
-                Box(
-                    Modifier.weight(1f).background(if (on) TwColors.Accent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(4.dp))
-                        .clickable { onTimeframe(tf) }.padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(tf.label, color = if (on) TwColors.Accent else TwColors.Muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ToolButton(o.type.label, true) { onOptions(o.copy(type = o.type.next())) }
-            Spacer(Modifier.width(4.dp))
-            ToolButton("SMA", o.showSma, TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
-            ToolButton("VWAP", o.showVwap, TwColors.Vwap) { onOptions(o.copy(showVwap = !o.showVwap)) }
-            ToolButton("BB", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
-            ToolButton("RSI", o.showRsi) { onOptions(o.copy(showRsi = !o.showRsi)) }
-            ToolButton("Vol", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
-            ToolButton("Ext", o.showExtended) { onOptions(o.copy(showExtended = !o.showExtended)) }
-            ToolButton("Vortag", o.showPrevClose) { onOptions(o.copy(showPrevClose = !o.showPrevClose)) }
-        }
-        if (chart.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp)) else Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(16.dp))
 
         val model = chart.model
+        Box(Modifier.fillMaxWidth().clip(CardShape).background(TwColors.Panel).border(1.dp, TwColors.Stroke, CardShape)) {
+            if (model != null && s != null) {
+                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = if (o.showRsi) 400.dp else 320.dp)
+            } else if (chart.error != null) {
+                Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+                    EmptyState(TwIcons.Chart, "Chart nicht verfügbar", chart.error)
+                }
+            } else {
+                Skeleton(Modifier.fillMaxWidth().height(320.dp))
+            }
+            androidx.compose.animation.AnimatedVisibility(chart.loading && model != null, Modifier.align(Alignment.TopCenter)) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = Color.Transparent)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
+            Box(Modifier.width(1.dp).height(20.dp).background(TwColors.Stroke))
+            Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
+            Chip("VWAP", o.showVwap, color = TwColors.Vwap) { onOptions(o.copy(showVwap = !o.showVwap)) }
+            Chip("Bollinger", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
+            Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
+            Chip("Volumen", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
+            Chip("Vor-/Nachbörse", o.showExtended, color = TwColors.Warn) { onOptions(o.copy(showExtended = !o.showExtended)) }
+            Chip("Vortag", o.showPrevClose) { onOptions(o.copy(showPrevClose = !o.showPrevClose)) }
+        }
+
+        // actions
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (chart.symbol !in app.watchlist) SecondaryButton("Watchlist", onAddToWatchlist, Modifier.weight(1f), icon = TwIcons.Watchlist)
+            SecondaryButton("Position", onEditPosition, Modifier.weight(1f), icon = TwIcons.Depot)
+            SecondaryButton("Alarm", onAlert, Modifier.weight(1f), icon = TwIcons.Bell)
+        }
+
         if (model != null && s != null) {
-            TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = if (o.showRsi) 400.dp else 320.dp)
-            Spacer(Modifier.height(8.dp))
             val hi = model.bars.maxOf { it.high }
             val lo = model.bars.minOf { it.low }
             val periodPct = model.basePrice.takeIf { it > 0 }?.let { (model.bars.last().close - it) / it * 100 }
+            SectionHeader("Kennzahlen")
             InfoCard(
                 listOf(
-                    "Zeitraum" to (periodPct?.let { Fmt.pct(it) } ?: "–"),
-                    "Hoch / Tief" to "${Fmt.price(hi)} / ${Fmt.price(lo)}",
-                    "Vortag" to (quote?.prevClose?.let { Fmt.price(it) } ?: "–"),
-                    "RSI 1h" to (quote?.rsi?.let { Fmt.number(it, 1) } ?: "–"),
-                    "52W" to (quote?.let { q ->
-                        val l52 = q.low52
-                        val h52 = q.high52
-                        if (l52 != null && h52 != null) "${Fmt.price(l52)} – ${Fmt.price(h52)}" else null
-                    } ?: "–"),
-                    "Börse" to s.exchange,
+                    Triple("Zeitraum ${chart.timeframe.label}", periodPct?.let { signedPct(it) } ?: "–", TwColors.forChange(periodPct)),
+                    Triple("Vortag", quote?.prevClose?.let { Fmt.price(it) } ?: "–", TwColors.Text),
+                    Triple("Hoch", Fmt.price(hi), TwColors.Text),
+                    Triple("Tief", Fmt.price(lo), TwColors.Text),
+                    Triple("52W Hoch", quote?.high52?.let { Fmt.price(it) } ?: "–", TwColors.Text),
+                    Triple("52W Tief", quote?.low52?.let { Fmt.price(it) } ?: "–", TwColors.Text),
+                    Triple("RSI 1h", quote?.rsi?.let { Fmt.number(it, 1) } ?: "–", quote?.rsi?.let { if (it >= 70) TwColors.Down else if (it <= 30) TwColors.Up else TwColors.Text } ?: TwColors.Text),
+                    Triple("Börse", s.exchange.ifBlank { "–" }, TwColors.Text),
                 ),
             )
-        } else if (chart.error != null) {
-            Text(chart.error, color = TwColors.Down, modifier = Modifier.padding(vertical = 16.dp))
+            val l52 = quote?.low52
+            val h52 = quote?.high52
+            if (quote != null && l52 != null && h52 != null && h52 > l52) RangeBar(l52, h52, quote.price)
         }
 
         val pos = app.positions.firstOrNull { it.ticker == chart.symbol }
         if (pos != null) {
             val v = Portfolio.value(pos, quote, app.fx, app.base)
-            Spacer(Modifier.height(8.dp))
+            SectionHeader("Deine Position", action = "Bearbeiten", onAction = onEditPosition)
             InfoCard(
                 listOf(
-                    "Stück" to Fmt.number(pos.shares, if (pos.shares % 1.0 == 0.0) 0 else 4),
-                    "Ø Kaufkurs" to Fmt.money(pos.avgPrice, pos.currency),
-                    "Wert" to (v.marketValue?.let { Fmt.money(it, app.base) } ?: "–"),
-                    "G/V" to (v.pnl?.let { Fmt.signedMoney(it, app.base) + (v.pnlPct?.let { p -> "  " + Fmt.pct(p) } ?: "") } ?: "–"),
-                    "Heute" to (v.dayPnl?.let { Fmt.signedMoney(it, app.base) } ?: "–"),
+                    Triple("Wert", v.marketValue?.let { Fmt.money(it, app.base) } ?: "–", TwColors.Text),
+                    Triple("G/V", v.pnl?.let { Fmt.signedMoney(it, app.base) } ?: "–", TwColors.forChange(v.pnl)),
+                    Triple("Stück", Fmt.number(pos.shares, if (pos.shares % 1.0 == 0.0) 0 else 4), TwColors.Text),
+                    Triple("Rendite", v.pnlPct?.let { signedPct(it) } ?: "–", TwColors.forChange(v.pnlPct)),
+                    Triple("Ø Kaufkurs", Fmt.money(pos.avgPrice, pos.currency), TwColors.Text),
+                    Triple("Heute", v.dayPnl?.let { Fmt.signedMoney(it, app.base) } ?: "–", TwColors.forChange(v.dayPnl)),
                 ),
-                title = "Position",
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (chart.symbol !in app.watchlist) OutlinedButton(onClick = onAddToWatchlist, modifier = Modifier.weight(1f)) { Text("Watchlist", maxLines = 1) }
-            OutlinedButton(onClick = onEditPosition, modifier = Modifier.weight(1f)) { Text("Position", maxLines = 1) }
-            OutlinedButton(onClick = onAlert, modifier = Modifier.weight(1f)) { Text("Alarm", maxLines = 1) }
+        Spacer(Modifier.height(32.dp))
+    }
+}
+
+/** Where the price sits in its 52-week range. */
+@Composable
+private fun RangeBar(low: Double, high: Double, price: Double) {
+    val t = ((price - low) / (high - low)).coerceIn(0.0, 1.0).toFloat()
+    Column(Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
+            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp).clip(PillShape)
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(TwColors.Down.copy(alpha = 0.7f), TwColors.Warn.copy(alpha = 0.6f), TwColors.Up.copy(alpha = 0.7f)))))
+            Box(Modifier.align(Alignment.CenterStart).padding(start = (maxWidth - 14.dp) * t).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(TwColors.Text).border(3.dp, TwColors.Bg, androidx.compose.foundation.shape.CircleShape))
         }
-        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text("52W Tief", style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.weight(1f))
+            Text("52W Hoch", style = TwType.Caption, color = TwColors.Faint)
+        }
     }
 }
 
@@ -173,42 +197,20 @@ fun marketColor(ms: MarketState): Color = when (ms) {
 @Composable
 fun MarketBadge(ms: MarketState) {
     val c = marketColor(ms)
-    Box(Modifier.background(c.copy(alpha = 0.15f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        Text(ms.short, color = c, fontSize = 12.sp, fontFamily = TwFonts.Num)
+    Row(Modifier.clip(PillShape).background(c.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c))
+        Spacer(Modifier.width(5.dp))
+        Text(ms.short, style = TwType.Caption, color = c)
     }
 }
 
-/** Flat toolbar button like Style-FlatButton (card background, border, accent when active). */
+/** Two values per line, label above value. */
 @Composable
-fun ToolButton(label: String, active: Boolean, activeColor: Color = TwColors.Accent, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .background(if (active) activeColor.copy(alpha = 0.16f) else TwColors.Card, RoundedCornerShape(4.dp))
-            .border(1.dp, if (active) activeColor.copy(alpha = 0.7f) else TwColors.Border, RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Text(label, color = if (active) activeColor else TwColors.Muted, fontSize = 13.sp, maxLines = 1)
-    }
+fun InfoCard(rows: List<Triple<String, String, Color>>) {
+    TwCard { StatGrid(rows) }
 }
 
+/** Toolbar toggle (desktop Style-FlatButton), drawn as a chip. */
 @Composable
-fun InfoCard(rows: List<Pair<String, String>>, title: String? = null) {
-    Card(colors = CardDefaults.cardColors(containerColor = TwColors.Card), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp)) {
-            if (title != null) Text(title, color = TwColors.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-            // label above value, two tiles per line: nothing wraps on a phone
-            rows.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    pair.forEach { (k, v) ->
-                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(k, color = TwColors.Muted, fontSize = 11.sp, maxLines = 1)
-                            Text(v, fontSize = 14.sp, fontFamily = TwFonts.Num, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
+fun ToolButton(label: String, active: Boolean, activeColor: Color = TwColors.Accent, onClick: () -> Unit) =
+    Chip(label, active, color = activeColor, onClick = onClick)

@@ -260,7 +260,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
                         WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true })
                     }
-                    Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) })
+                    Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),

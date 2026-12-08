@@ -7,6 +7,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -60,29 +69,43 @@ fun CashView(
     var ask by remember { mutableStateOf<CashAsk?>(null) }
     var delete by remember { mutableStateOf<CashMovement?>(null) }
     val notes = remember(cash.entries) { cash.entries.associate { it.id to it.note } }
-    LazyColumn(modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().background(TwColors.Card, RoundedCornerShape(6.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Cash-Konto führen", modifier = Modifier.weight(1f))
-                    Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
-                }
+            TwCard {
                 if (info == null) {
-                    Text("Aus. Einschalten, um den Kontostand aus Ein- und Auszahlungen, Zinsen und Gebühren mitzuführen.", color = TwColors.Muted, fontSize = 12.sp)
-                } else {
-                    Text("Kontostand", color = TwColors.Muted, fontSize = 12.sp)
-                    Text(Fmt.money(info.balance, info.currency), fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num,
-                        color = if (info.balance < 0) TwColors.Down else TwColors.Text)
-                    if (info.missing.isNotEmpty()) Text("Ohne ${info.missing.joinToString(", ")} (kein Wechselkurs)", color = TwColors.Warn, fontSize = 11.sp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Währung", color = TwColors.Muted, fontSize = 12.sp)
-                        Currency.BASE_CHOICES.forEach { c -> ToolButton(c, c == cash.currency) { onCurrency(c) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(TwColors.Accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                            Icon(TwIcons.Wallet, null, tint = TwColors.Accent, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text("Cash-Konto führen", style = TwType.BodyStrong, modifier = Modifier.weight(1f))
+                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Führt den Kontostand aus Ein- und Auszahlungen, Zinsen, Gebühren und auf Wunsch aus deinen Käufen und Verkäufen mit.",
+                        style = TwType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp), color = TwColors.Muted)
+                } else {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text("KONTOSTAND", style = TwType.Overline, color = TwColors.Muted)
+                            Spacer(Modifier.height(4.dp))
+                            Text(Fmt.money(info.balance, info.currency), style = TwType.Hero.copy(fontSize = 30.sp),
+                                color = if (info.balance < 0) TwColors.Down else TwColors.Text)
+                        }
+                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
+                    }
+                    if (info.missing.isNotEmpty()) Text("Ohne ${info.missing.joinToString(", ")} (kein Wechselkurs)", style = TwType.Caption, color = TwColors.Warn)
+                    Spacer(Modifier.height(14.dp))
+                    Segmented(Currency.BASE_CHOICES, Currency.BASE_CHOICES.indexOf(cash.currency).coerceAtLeast(0), { onCurrency(Currency.BASE_CHOICES[it]) })
+                    Spacer(Modifier.height(14.dp))
+                    Hairline()
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Käufe / Verkäufe abbuchen", fontSize = 13.sp)
-                            Text("Neue Käufe, Verkäufe und Dividenden verändern den Kontostand", color = TwColors.Muted, fontSize = 11.sp)
+                            Text("Käufe und Verkäufe abbuchen", style = TwType.BodyStrong)
+                            Text("Neue Käufe, Verkäufe und Dividenden verändern den Kontostand", style = TwType.Caption, color = TwColors.Muted)
                         }
+                        Spacer(Modifier.width(8.dp))
                         Switch(cash.fromTrades, onFromTrades)
                     }
                 }
@@ -90,31 +113,37 @@ fun CashView(
         }
         if (info != null) {
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CashAccount.MANUAL.forEach { (k, _) -> ToolButton(k, false) { ask = CashAsk(k) } }
-                    ToolButton("Stand setzen", false) { ask = CashAsk("set") }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CashAccount.MANUAL.forEach { (k, _) -> Chip("+ $k", false) { ask = CashAsk(k) } }
+                    Chip("Stand setzen", false) { ask = CashAsk("set") }
                 }
             }
-            if (info.movements.isEmpty()) item { Text("Noch keine Bewegungen.", color = TwColors.Muted, modifier = Modifier.padding(8.dp)) }
-            items(info.movements.reversed(), key = { (if (it.fromTrade) "t" else "c") + it.id }) { m ->
-                Row(
-                    Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { if (!m.fromTrade) delete = m }).padding(vertical = 8.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${shortDate(m.date)}  ${m.kind}" + if (m.ticker.isNotEmpty()) "  ${m.ticker}" else "",
-                            color = if (m.fromTrade) TwColors.Muted else TwColors.Text, fontSize = 13.sp, fontFamily = TwFonts.Num)
-                        val n = notes[m.id].orEmpty()
-                        if (!m.fromTrade && n.isNotBlank()) Text(n, color = TwColors.Muted, fontSize = 11.sp, maxLines = 1)
+            item { SectionHeader("Bewegungen") }
+            if (info.movements.isEmpty()) item {
+                Text("Noch keine Bewegungen.", style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(8.dp))
+            } else item {
+                TwCard(padding = 0.dp) {
+                    info.movements.reversed().forEachIndexed { i, m ->
+                        if (i > 0) Hairline(start = 16.dp)
+                        Row(
+                            Modifier.fillMaxWidth().pressable({}, { if (!m.fromTrade) delete = m }).padding(vertical = 12.dp, horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(m.kind + if (m.ticker.isNotEmpty()) "  ·  ${m.ticker}" else "",
+                                    style = TwType.BodyStrong.copy(fontSize = 14.sp), color = if (m.fromTrade) TwColors.Muted else TwColors.Text)
+                                val n = notes[m.id].orEmpty()
+                                Text(shortDate(m.date) + if (!m.fromTrade && n.isNotBlank()) "  ·  $n" else "", style = TwType.Caption, color = TwColors.Faint, maxLines = 1)
+                            }
+                            Text(Fmt.signedMoney(m.amount, m.currency), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.forChange(m.amount))
+                        }
                     }
-                    Text(Fmt.signedMoney(m.amount, m.currency), color = TwColors.forChange(m.amount), fontFamily = TwFonts.Num, fontSize = 13.sp)
                 }
-                HorizontalDivider(color = TwColors.Grid)
             }
             item {
                 Text(
-                    "Lange tippen löscht einen Kassen-Eintrag. Käufe und Verkäufe werden unter Buchungen geändert. Fremdwährungen zum aktuellen Kurs umgerechnet.",
-                    color = TwColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 10.dp),
+                    "Lange drücken löscht einen Kassen-Eintrag. Käufe und Verkäufe werden unter Buchungen geändert. Fremdwährungen zum aktuellen Kurs umgerechnet.",
+                    style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(vertical = 14.dp),
                 )
             }
         }

@@ -178,7 +178,7 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Text("Währung des Kaufkurses", color = TwColors.Muted, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("EUR", "USD", "CHF", "GBP").forEach { c -> FilterChip(selected = cur == c, onClick = { cur = c }, label = { Text(c) }) }
+                    listOf("EUR", "USD", "CHF", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
                 }
             }
         },

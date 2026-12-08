@@ -12,6 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -53,31 +60,38 @@ import java.util.Locale
 import java.util.UUID
 
 @Composable
-fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, modifier: Modifier = Modifier) {
+fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, modifier: Modifier = Modifier, onAdd: (() -> Unit)? = null) {
     val now = System.currentTimeMillis()
     val df = remember { SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY) }
-    LazyColumn(modifier.fillMaxSize()) {
-        if (state.alerts.isEmpty()) {
+    if (state.alerts.isEmpty() && state.alertLog.isEmpty()) {
+        EmptyState(TwIcons.Bell, "Keine Alarme", "Lass dich benachrichtigen, wenn ein Kurs, eine Tagesänderung oder dein Depot eine Marke erreicht. Auch im Chart über „Alarm“.",
+            modifier.padding(top = 60.dp), "Alarm anlegen".takeIf { onAdd != null }, onAdd)
+        return
+    }
+    val active = state.alerts.count { Alerts.status(it, now) == AlertStatus.Active }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
+        if (state.alerts.isNotEmpty()) {
+            item { SectionHeader("Alarme · $active aktiv", Modifier.padding(top = 0.dp)) }
             item {
-                Text("Keine Alarme. Mit + anlegen, im Chart über \"Alarm\" oder alerts.json vom Desktop importieren.",
-                    color = TwColors.Muted, modifier = Modifier.padding(16.dp))
-            }
-        }
-        items(state.alerts, key = { it.id }) { a ->
-            AlertRow(a, Alerts.status(a, now), state, vm, onEdit = { onEdit(a) }, df = df)
-            HorizontalDivider(color = TwColors.Grid)
-        }
-        if (state.alertLog.isNotEmpty()) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Verlauf", color = TwColors.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = vm::clearAlertLog) { Text("Leeren") }
+                TwCard(padding = 0.dp) {
+                    state.alerts.forEachIndexed { i, a ->
+                        if (i > 0) Hairline(start = 68.dp)
+                        AlertRow(a, Alerts.status(a, now), state, vm, onEdit = { onEdit(a) }, df = df)
+                    }
                 }
             }
-            items(state.alertLog.asReversed().take(100)) { e ->
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Text(df.format(Date(e.at)), color = TwColors.Muted, fontSize = 11.sp)
-                    Text(e.text, fontSize = 12.sp)
+        }
+        if (state.alertLog.isNotEmpty()) {
+            item { SectionHeader("Verlauf", action = "Leeren", onAction = vm::clearAlertLog) }
+            item {
+                TwCard(padding = 0.dp) {
+                    state.alertLog.asReversed().take(100).forEachIndexed { i, e ->
+                        if (i > 0) Hairline(start = 16.dp)
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(df.format(Date(e.at)), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.width(78.dp))
+                            Text(e.text, style = TwType.Caption.copy(fontSize = 13.sp, lineHeight = 18.sp), color = TwColors.Text)
+                        }
+                    }
                 }
             }
         }
@@ -92,19 +106,26 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
         AlertStatus.Active -> TwColors.Accent
         AlertStatus.Hit -> TwColors.Up
         AlertStatus.Paused -> TwColors.Warn
-        AlertStatus.Expired -> TwColors.Muted
+        AlertStatus.Expired -> TwColors.Faint
     }
     Box {
-        Row(Modifier.fillMaxWidth().clickable { menu = true }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().pressable({ menu = true }, onEdit).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (a.kind.portfolio) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(TwColors.Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Icon(TwIcons.Depot, null, tint = TwColors.Accent, modifier = Modifier.size(20.dp))
+                }
+            } else TickerAvatar(a.ticker)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (a.kind.portfolio) "Depot" else a.ticker, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
-                    Spacer(Modifier.padding(4.dp))
-                    Box(Modifier.background(badge.copy(alpha = 0.18f)).padding(horizontal = 5.dp)) {
-                        Text(status.label, color = badge, fontSize = 11.sp)
+                    Text(if (a.kind.portfolio) "Depot" else a.ticker, style = TwType.BodyStrong)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.clip(PillShape).background(badge.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 1.dp)) {
+                        Text(status.label, style = TwType.Caption.copy(fontSize = 11.sp), color = badge)
                     }
                 }
-                Text(Alerts.describe(a), fontSize = 13.sp, fontFamily = TwFonts.Num)
+                Spacer(Modifier.height(2.dp))
+                Text(Alerts.describe(a), style = TwType.Body.copy(fontSize = 14.sp), color = TwColors.Text)
                 val sub = buildList {
                     if (ev.ok) add(ev.text) else add("wartet auf Kurse")
                     if (a.triggered && a.triggeredAt > 0) add("ausgelöst ${df.format(Date(a.triggeredAt))}")
@@ -113,17 +134,19 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
                     if (a.rearmMin > 0) add("scharf nach ${a.rearmMin} min")
                     if (a.note.isNotBlank()) add(a.note)
                 }
-                Text(sub.joinToString(" · "), color = TwColors.Muted, fontSize = 11.sp)
+                Text(sub.joinToString(" · "), style = TwType.Caption, color = TwColors.Muted)
             }
-            if (ev.ok && ev.met && status == AlertStatus.Active) Text("erfüllt", color = TwColors.Up, fontSize = 11.sp)
+            if (ev.ok && ev.met && status == AlertStatus.Active) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(TwColors.Up))
+            }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("Bearbeiten") }, onClick = { menu = false; onEdit() })
-            if (status != AlertStatus.Active) DropdownMenuItem(text = { Text("Wieder scharf schalten") }, onClick = { menu = false; vm.rearmAlert(a.id) })
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
+            DropdownMenuItem(text = { Text("Bearbeiten", style = TwType.Body) }, onClick = { menu = false; onEdit() })
+            if (status != AlertStatus.Active) DropdownMenuItem(text = { Text("Wieder scharf schalten", style = TwType.Body) }, onClick = { menu = false; vm.rearmAlert(a.id) })
             listOf("1h" to "1 Stunde pausieren", "4h" to "4 Stunden pausieren", "Tomorrow" to "Bis morgen 8 Uhr", "Week" to "1 Woche pausieren").forEach { (k, l) ->
-                DropdownMenuItem(text = { Text(l) }, onClick = { menu = false; vm.snoozeAlert(a.id, k) })
+                DropdownMenuItem(text = { Text(l, style = TwType.Body) }, onClick = { menu = false; vm.snoozeAlert(a.id, k) })
             }
-            DropdownMenuItem(text = { Text("Löschen", color = TwColors.Down) }, onClick = { menu = false; vm.deleteAlert(a.id) })
+            DropdownMenuItem(text = { Text("Löschen", style = TwType.Body, color = TwColors.Down) }, onClick = { menu = false; vm.deleteAlert(a.id) })
         }
     }
 }
@@ -206,6 +229,6 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
 @Composable
 private fun ChipRow(options: List<String>, selected: String, onPick: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { o -> FilterChip(selected = o == selected, onClick = { onPick(o) }, label = { Text(o, fontSize = 12.sp) }) }
+        options.forEach { o -> Chip(o, o == selected) { onPick(o) } }
     }
 }

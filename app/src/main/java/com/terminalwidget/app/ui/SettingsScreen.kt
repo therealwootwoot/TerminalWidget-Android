@@ -2,25 +2,32 @@ package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
+import com.terminalwidget.app.BuildConfig
 import com.terminalwidget.core.Currency
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -32,35 +39,54 @@ fun SettingsScreen(
     onExport: () -> Unit = {},
     ibkr: @Composable () -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Group("Depotwährung") {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Currency.BASE_CHOICES.forEach { c -> ToolButton(c, state.base == c) { onBase(c) } }
-            }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        SectionHeader("Depot", Modifier.padding(top = 0.dp))
+        Group(TwIcons.Globe, "Depotwährung", "Alle Summen, G/V und Auswertungen in dieser Währung") {
+            Segmented(Currency.BASE_CHOICES, Currency.BASE_CHOICES.indexOf(state.base).coerceAtLeast(0), { onBase(Currency.BASE_CHOICES[it]) })
         }
-        Group("Daten übernehmen", "Dateien vom Desktop (portfolio, transactions, alerts, cash, config), eine Broker-CSV, ein IBKR-Bericht oder eine Sicherung. Vorhandenes bleibt, eine Sicherung ersetzt alles.") {
+
+        SectionHeader("Daten")
+        Group(TwIcons.Import, "Daten übernehmen", "Dateien vom Desktop (portfolio, transactions, alerts, cash, config), eine Broker-CSV, ein IBKR-Bericht oder eine Sicherung. Vorhandenes bleibt, eine Sicherung ersetzt alles.") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onImport) { Text("Datei wählen") }
-                OutlinedButton(onClick = onExport) { Text("Sicherung speichern") }
+                PrimaryButton("Datei wählen", onImport, Modifier.weight(1f))
+                SecondaryButton("Sicherung", onExport, Modifier.weight(1f), icon = TwIcons.Shield)
             }
         }
-        Group("IBKR (Interactive Brokers)") { ibkr() }
-        Group("Homescreen-Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt die ersten ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist und lädt etwa alle 15 Minuten neu.") {}
+        Spacer(Modifier.height(10.dp))
+        Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
+
+        SectionHeader("Homescreen")
+        Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt die ersten ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist und lädt etwa alle 15 Minuten neu.")
+
         val t = if (state.lastUpdate > 0) SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(state.lastUpdate)) else "noch nie"
-        Text("Kurse von Yahoo Finance, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
-            color = TwColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("TerminalWidget", style = TwType.BodyStrong, color = TwColors.Muted)
+            Text("Version ${BuildConfig.VERSION_NAME}", style = TwType.Caption, color = TwColors.Faint)
+            Spacer(Modifier.height(10.dp))
+            Text("Kurse von Yahoo Finance, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
+                style = TwType.Caption, color = TwColors.Faint, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(40.dp))
     }
 }
 
-/** A settings block on a card, like the desktop option groups. */
+/** A settings block on a card: icon, title, hint, then its controls. */
 @Composable
-private fun Group(title: String, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(TwColors.Card, RoundedCornerShape(8.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, color = TwColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        if (hint != null) Text(hint, color = TwColors.Muted, fontSize = 12.sp, lineHeight = 16.sp)
-        content()
+private fun Group(icon: ImageVector, title: String, hint: String? = null, tint: Color = TwColors.Accent, content: (@Composable ColumnScope.() -> Unit)? = null) {
+    TwCard {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = TwType.BodyStrong, color = TwColors.Text)
+                if (hint != null) Text(hint, style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        if (content != null) {
+            Spacer(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
     }
 }

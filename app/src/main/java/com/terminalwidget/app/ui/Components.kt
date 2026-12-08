@@ -1,7 +1,7 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -142,6 +142,7 @@ private class DoubleHolder(var v: Double?)
 @Composable private fun mutableDoubleHolder(v: Double?) = remember { DoubleHolder(v) }
 
 /** Segmented control with a sliding indicator (timeframes, ranges). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current

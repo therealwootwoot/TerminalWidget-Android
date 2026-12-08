@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,47 +49,69 @@ import java.util.UUID
 
 internal fun shortDate(iso: String): String = if (iso.length == 10) "${iso.substring(8, 10)}.${iso.substring(5, 7)}.${iso.substring(2, 4)}" else iso
 
-/** All bookings, newest first; tap to edit. */
+private val MONTHS = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
+
+/** All bookings, newest first and grouped by month; tap to edit. */
 @Composable
 fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize()) {
+    if (state.transactions.isEmpty()) {
+        Column(modifier.fillMaxSize().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            EmptyState(TwIcons.Receipt, "Noch keine Buchungen", "Buche Käufe, Verkäufe und Dividenden mit + oder importiere eine Broker-CSV bzw. transactions.json vom Desktop.")
+            SecondaryButton("CSV / JSON importieren", onImport, icon = TwIcons.Import)
+        }
+        return
+    }
+    val groups = remember(state.transactions) {
+        state.transactions.asReversed().groupBy { it.date.take(7) }.toList()
+    }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ToolButton("CSV / JSON importieren", false, onClick = onImport)
-                if (state.transactions.any { it.isTrade }) ToolButton("Positionen neu berechnen", false, onClick = onRebuild)
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Importieren", onImport, Modifier.weight(1f), icon = TwIcons.Import)
+                if (state.transactions.any { it.isTrade }) SecondaryButton("Positionen berechnen", onRebuild, Modifier.weight(1f), icon = TwIcons.Depot)
             }
         }
-        if (state.transactions.isEmpty()) {
-            item {
-                Text("Noch keine Buchungen. Mit + buchen, eine Broker-CSV oder transactions.json vom Desktop importieren.",
-                    color = TwColors.Muted, modifier = Modifier.padding(16.dp))
+        groups.forEach { (ym, list) ->
+            item(key = "h$ym") {
+                val label = ym.split("-").let { if (it.size == 2) (MONTHS.getOrNull((it[1].toIntOrNull() ?: 0) - 1) ?: it[1]) + " " + it[0] else ym }
+                SectionHeader(label)
             }
-        }
-        items(state.transactions.asReversed(), key = { it.id }) { t ->
-            val col = when (t.type) {
-                Transaction.BUY -> TwColors.Up
-                Transaction.SELL -> TwColors.Down
-                else -> TwColors.Accent
-            }
-            Row(Modifier.fillMaxWidth().clickable { onEdit(t) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(shortDate(t.date), color = TwColors.Muted, fontSize = 12.sp, fontFamily = TwFonts.Num, modifier = Modifier.width(66.dp))
-                Column(Modifier.weight(1f)) {
-                    Row {
-                        Text(t.type, color = col, fontSize = 12.sp, modifier = Modifier.width(68.dp))
-                        Text(t.ticker, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num, fontSize = 13.sp)
-                    }
-                    val detail = if (t.type == Transaction.DIVIDEND) "brutto ${Fmt.money(t.price, t.currency)}" + (if (t.fee > 0) ", Steuer ${Fmt.money(t.fee, t.currency)}" else "")
-                    else "${Fmt.number(t.shares, if (t.shares % 1.0 == 0.0) 0 else 4)} × ${Fmt.price(t.price)} ${t.currency}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")
-                    Text(detail, color = TwColors.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(Fmt.signedMoney(t.cashAmount, t.currency), fontFamily = TwFonts.Num, fontSize = 12.sp)
-                    if (t.type == Transaction.SELL && t.realized != 0.0) {
-                        Text("G/V " + Fmt.signedMoney(t.realized, t.currency), color = TwColors.forChange(t.realized), fontSize = 11.sp)
+            item(key = "g$ym") {
+                TwCard(padding = 0.dp) {
+                    list.forEachIndexed { i, t ->
+                        if (i > 0) Hairline(start = 66.dp)
+                        BookingRow(t) { onEdit(t) }
                     }
                 }
             }
-            HorizontalDivider(color = TwColors.Grid, thickness = 0.5.dp)
+        }
+    }
+}
+
+@Composable
+private fun BookingRow(t: Transaction, onClick: () -> Unit) {
+    val col = when (t.type) {
+        Transaction.BUY -> TwColors.Up
+        Transaction.SELL -> TwColors.Down
+        else -> TwColors.Accent
+    }
+    Row(Modifier.fillMaxWidth().pressable(onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(t.date.takeLast(2), style = TwType.Headline, color = TwColors.Text)
+            Text(t.type.take(4).uppercase(), style = TwType.Overline.copy(fontSize = 9.sp), color = col)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t.ticker, style = TwType.BodyStrong, maxLines = 1)
+            val detail = if (t.type == Transaction.DIVIDEND) "${t.type} · brutto ${Fmt.money(t.price, t.currency)}" + (if (t.fee > 0) " · Steuer ${Fmt.money(t.fee, t.currency)}" else "")
+            else "${t.type} · ${Fmt.number(t.shares, if (t.shares % 1.0 == 0.0) 0 else 4)} × ${Fmt.price(t.price)}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")
+            Text(detail, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(Fmt.signedMoney(t.cashAmount, t.currency), style = TwType.Num.copy(fontSize = 14.sp), color = if (t.cashAmount >= 0) TwColors.Up else TwColors.Text)
+            if (t.type == Transaction.SELL && t.realized != 0.0) {
+                Text("G/V " + Fmt.signedMoney(t.realized, t.currency), style = TwType.Caption, color = TwColors.forChange(t.realized))
+            }
         }
     }
 }
@@ -97,22 +120,32 @@ fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -
 @Composable
 fun YearsView(state: AppState, modifier: Modifier = Modifier) {
     val years = remember(state.transactions, state.fx, state.base) { Bookings.yearSummaries(state.transactions, state.fx, state.base) }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (years.isEmpty()) Text("Keine Buchungen.", color = TwColors.Muted)
+    if (years.isEmpty()) {
+        EmptyState(TwIcons.Receipt, "Noch keine Jahre", "Sobald Buchungen da sind, siehst du hier realisierte Gewinne, Dividenden und Gebühren pro Jahr.", modifier.padding(top = 40.dp))
+        return
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         years.forEach { y ->
-            InfoCard(
-                listOf(
-                    "Realisiert" to Fmt.signedMoney(y.realized, state.base),
-                    "Dividenden brutto" to Fmt.money(y.dividendsGross, state.base),
-                    "Quellensteuer" to Fmt.money(y.dividendTax, state.base),
-                    "Dividenden netto" to Fmt.money(y.dividendsGross - y.dividendTax, state.base),
-                    "Gebühren" to Fmt.money(y.fees, state.base),
-                    "Summe" to Fmt.signedMoney(y.realized + y.dividendsGross - y.dividendTax, state.base),
-                ),
-                title = y.year.toString(),
-            )
+            val total = y.realized + y.dividendsGross - y.dividendTax
+            SectionHeader(y.year.toString())
+            TwCard {
+                Text("Ergebnis", style = TwType.Caption, color = TwColors.Muted)
+                Text(Fmt.signedMoney(total, state.base), style = TwType.Title, color = TwColors.forChange(total))
+                Spacer(Modifier.height(14.dp))
+                StatGrid(
+                    listOf(
+                        Triple("Realisiert", Fmt.signedMoney(y.realized, state.base), TwColors.forChange(y.realized)),
+                        Triple("Dividenden netto", Fmt.money(y.dividendsGross - y.dividendTax, state.base), TwColors.Text),
+                        Triple("Dividenden brutto", Fmt.money(y.dividendsGross, state.base), TwColors.Text),
+                        Triple("Quellensteuer", Fmt.money(y.dividendTax, state.base), TwColors.Text),
+                        Triple("Gebühren", Fmt.money(y.fees, state.base), TwColors.Text),
+                    ),
+                )
+            }
         }
-        Text("Hilfsrechnung zu heutigen Wechselkursen. Maßgeblich sind die Abrechnungen von Bank oder Broker.", color = TwColors.Muted, fontSize = 11.sp)
+        Text("Hilfsrechnung zu heutigen Wechselkursen. Maßgeblich sind die Abrechnungen von Bank oder Broker.", style = TwType.Caption, color = TwColors.Faint,
+            modifier = Modifier.padding(vertical = 16.dp))
+        Spacer(Modifier.height(80.dp))
     }
 }
 
@@ -142,7 +175,7 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Transaction.TYPES.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t) }) }
+                    Transaction.TYPES.forEach { t -> Chip(t, type == t) { type = t } }
                 }
                 OutlinedTextField(date, { date = it }, label = { Text("Datum (TT.MM.JJJJ)") }, singleLine = true, isError = iso.isEmpty())
                 OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol") }, singleLine = true)
@@ -153,7 +186,7 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
                 OutlinedTextField(fee, { fee = it }, label = { Text(if (div) "Quellensteuer" else "Gebühren") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("EUR", "USD", "CHF", "GBP").forEach { c -> FilterChip(selected = cur == c, onClick = { cur = c }, label = { Text(c) }) }
+                    listOf("EUR", "USD", "CHF", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
                 }
                 OutlinedTextField(note, { note = it }, label = { Text("Notiz") })
                 if (!div && initial == null) Row(verticalAlignment = Alignment.CenterVertically) {
