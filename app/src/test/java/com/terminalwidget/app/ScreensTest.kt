@@ -3,7 +3,8 @@ package com.terminalwidget.app
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,7 +36,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Renders the app with sample data into app/build/screens/*.png (CI pushes them to the
+ * Renders the app with sample data into app/build/screens (PNG files) (CI pushes them to the
  * "screenshots" branch). Not a pass/fail test: it exists so the look can be checked without a phone.
  */
 @RunWith(AndroidJUnit4::class)
@@ -95,7 +96,7 @@ class ScreensTest {
     private fun shell(name: String, vararg clicks: String) {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
-        clicks.forEach { compose.onNodeWithText(it).performClick(); compose.waitForIdle() }
+        clicks.forEach { compose.onAllNodesWithText(it).onFirst().performClick(); compose.waitForIdle() }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
@@ -105,6 +106,8 @@ class ScreensTest {
     @Test fun cash() = shell("05-cash", "Depot", "Cash")
     @Test fun alerts() = shell("06-alarme", "Alarme")
     @Test fun settings() = shell("07-einstellungen", "Mehr")
+    @Test fun analysis() = shell("08-analyse", "Depot", "Analyse")
+    @Test fun years() = shell("09-jahre", "Depot", "Jahre")
 
     private fun series(): ChartSeries {
         val closes = walk(11, 160, 150.0, 0.018)
