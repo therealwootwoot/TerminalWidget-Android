@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -148,8 +151,14 @@ private fun WatchRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = quote?.changePct
+    // narrow phones or large font: drop the sparkline so price and change always fit
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / androidx.compose.ui.platform.LocalDensity.current.fontScale < 360
+    val desc = buildString {
+        append(symbol); quote?.let { append(", ").append(it.name).append(", ").append(Fmt.price(it.price)).append(" ").append(it.currency) }
+        day?.let { append(", ").append(if (it >= 0) "plus " else "minus ").append(Fmt.number(kotlin.math.abs(it), 2)).append(" Prozent") }
+    }
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = 12.dp).animateContentSize()) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = 12.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TickerAvatar(symbol)
                 Spacer(Modifier.width(12.dp))
@@ -164,11 +173,13 @@ private fun WatchRow(
                     if (quote != null) Text(quote.name, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     else Skeleton(Modifier.padding(top = 4.dp).width(90.dp).height(10.dp))
                 }
-                Box(Modifier.width(64.dp).height(30.dp)) {
-                    Sparkline(quote?.spark ?: emptyList(), TwColors.forChange(day), Modifier.fillMaxSize(), baseline = quote?.prevClose)
+                if (!compact) {
+                    Box(Modifier.width(64.dp).height(30.dp)) {
+                        Sparkline(quote?.spark ?: emptyList(), TwColors.forChange(day), Modifier.fillMaxSize(), baseline = quote?.prevClose)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(96.dp)) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 88.dp)) {
                     if (quote != null) {
                         LiveText(Fmt.price(quote.price), quote.price, TwType.Num.copy(fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp)))
                         Spacer(Modifier.height(4.dp))
@@ -232,7 +243,7 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
     var q by remember { mutableStateOf("") }
     val hits by vm.search.collectAsState()
     LaunchedEffect(q) { vm.search(q) }
-    AlertDialog(
+    TwSheet(
         onDismissRequest = onDismiss,
         containerColor = TwColors.Elevated,
         shape = RoundedCornerShape(24.dp),

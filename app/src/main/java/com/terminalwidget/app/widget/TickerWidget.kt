@@ -28,6 +28,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.layout.Box
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -55,49 +56,60 @@ class TickerWidget : GlanceAppWidget() {
 
     @Composable
     private fun Content(symbols: List<String>, quotes: Map<String, Quote>, updated: Long) {
+        val size = androidx.glance.LocalSize.current
+        val rows = ((size.height.value - 44f) / 30f).toInt().coerceIn(1, MAX_ROWS)
+        val wide = size.width.value >= 200f
         Column(
-            modifier = GlanceModifier.fillMaxSize().background(BG).cornerRadius(16.dp).padding(10.dp)
+            modifier = GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 14.dp, vertical = 12.dp)
                 .clickable(actionStartActivity<MainActivity>()),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("TERMINAL", style = TextStyle(color = ColorProvider(ACCENT), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                Text("Watchlist", style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Bold))
                 Spacer(GlanceModifier.defaultWeight())
                 val t = if (updated > 0) SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
                 Text(
-                    "$t  ⟳",
-                    style = TextStyle(color = ColorProvider(MUTED), fontSize = 11.sp),
+                    "$t  ↻",
+                    style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),
                     modifier = GlanceModifier.clickable(actionRunCallback<RefreshAction>()),
                 )
             }
-            Spacer(GlanceModifier.height(4.dp))
+            Spacer(GlanceModifier.height(6.dp))
             if (symbols.isEmpty()) {
                 Text("Watchlist ist leer", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
-            symbols.forEach { s -> QuoteRow(s, quotes[s]) }
+            symbols.take(rows).forEach { s -> QuoteRow(s, quotes[s], wide) }
         }
     }
 
     @Composable
-    private fun QuoteRow(symbol: String, q: Quote?) {
+    private fun QuoteRow(symbol: String, q: Quote?, wide: Boolean) {
         val pct = q?.changePct
         val col = when {
-            pct == null -> MUTED
-            pct >= 0 -> UP
+            pct == null || pct == 0.0 -> MUTED
+            pct > 0 -> UP
             else -> DOWN
         }
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Row(modifier = GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             Spacer(GlanceModifier.defaultWeight())
-            Text(q?.let { Fmt.price(it.price) } ?: "–", style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp))
-            Spacer(GlanceModifier.width(8.dp))
-            Text(pct?.let { Fmt.pct(it) } ?: "", style = TextStyle(color = ColorProvider(col), fontSize = 12.sp, fontWeight = FontWeight.Medium))
+            if (wide) {
+                Text(q?.let { Fmt.price(it.price) } ?: "–", style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp), maxLines = 1)
+                Spacer(GlanceModifier.width(8.dp))
+            }
+            Box(
+                modifier = GlanceModifier.width(70.dp).background(col.copy(alpha = 0.16f)).cornerRadius(8.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(pct?.let { (if (it >= 0) "+" else "−") + Fmt.number(kotlin.math.abs(it), 2) + " %" } ?: "–",
+                    style = TextStyle(color = ColorProvider(col), fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            }
         }
     }
 
     companion object {
         const val MAX_ROWS = 8
         // desktop "Dark" theme, "Standard" up/down colours
-        private val BG = Color(0xEE141B26)
+        private val BG = Color(0xF20F151F)
         private val TEXT = Color(0xFFEEF3F9)
         private val MUTED = Color(0xFF94A3B8)
         private val ACCENT = Color(0xFF38BDF8)

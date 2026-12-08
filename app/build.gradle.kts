@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // CI passes the run number, so every build installs over the previous one
         versionCode = (findProperty("twVersionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = "1.0." + ((findProperty("twVersionCode") as String?) ?: "0")
+        versionName = (findProperty("twVersionName") as String?) ?: "dev"
     }
 
     signingConfigs {

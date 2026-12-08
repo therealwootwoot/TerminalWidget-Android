@@ -170,7 +170,7 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
     val sym = Yahoo.cleanSymbol(ticker)
     val div = type == Transaction.DIVIDEND
     val ok = iso.isNotEmpty() && sym.isNotEmpty() && px != null && px > 0 && (div || sh > 0)
-    AlertDialog(
+    TwSheet(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Buchung" else "Buchung bearbeiten") },
         text = {
@@ -219,7 +219,7 @@ fun CsvReviewDialog(review: AppViewModel.CsvReview, cashOn: Boolean, onDismiss: 
     val hasCash = review.rows.any { it.cash && it.ok }
     var withCash by remember { mutableStateOf(cashOn) }
     val ok = review.rows.count { it.ok && (!it.cash || withCash) }
-    AlertDialog(
+    TwSheet(
         onDismissRequest = onDismiss,
         title = { Text("CSV-Import: $ok von ${review.rows.size} Zeilen") },
         text = {

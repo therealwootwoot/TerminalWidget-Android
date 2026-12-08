@@ -174,7 +174,7 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
     val ap = Fmt.parseDecimal(avg)
     val sym = Yahoo.cleanSymbol(ticker)
     val ok = sym.isNotEmpty() && sh != null && sh > 0 && ap != null && ap >= 0
-    AlertDialog(
+    TwSheet(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Position anlegen" else "Position bearbeiten") },
         text = {

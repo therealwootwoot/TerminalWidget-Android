@@ -14,6 +14,11 @@ import com.terminalwidget.core.StateCodec
 class Store(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
 
+    /** First-run introduction done; users who already have data never see it. */
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false) || prefs.contains(K_WATCHLIST) || prefs.contains(K_POSITIONS)
+        set(v) = prefs.edit().putBoolean("onboarded", v).apply()
+
     var watchlist: List<String>
         get() = StateCodec.decodeWatchlist(prefs.getString(K_WATCHLIST, null)) ?: DEFAULT_WATCHLIST
         set(v) = prefs.edit().putString(K_WATCHLIST, StateCodec.encodeWatchlist(v)).apply()

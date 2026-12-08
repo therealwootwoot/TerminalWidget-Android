@@ -61,5 +61,20 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
           gh release delete android-preview --cleanup-tag --yes || true
           gh release create android-preview TerminalWidget.apk --prerelease --target "$GITHUB_SHA" \
-            --title "TerminalWidget für Android (Vorabversion 1.0.$((100 + ${{ github.run_number }})))" \
+            --title "TerminalWidget für Android (neuester Build $(grep '^twVersionName=' gradle.properties | cut -d= -f2), Build $((100 + ${{ github.run_number }})))" \
             --notes "Neueste Android-Version (Zweig ${{ github.ref_name }} Commit ${GITHUB_SHA::7}). TerminalWidget.apk auf dem Handy öffnen und installieren. Updates lassen sich über die vorige Version installieren, die Daten bleiben."
+
+      # A new twVersionName in gradle.properties publishes a versioned release once,
+      # with the notes from release-notes/<version>.md; "-rc"/"-beta" versions are pre-releases.
+      - name: Publish versioned release
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git log -1 --pretty=%B | grep -q '\[release\]' || exit 0   # only commits marked [release]
+          V=$(grep '^twVersionName=' gradle.properties | cut -d= -f2)
+          [ -n "$V" ] || exit 0
+          gh release view "v$V" >/dev/null 2>&1 && exit 0
+          NOTES="release-notes/$V.md"; [ -f "$NOTES" ] || NOTES=/dev/null
+          PRE=""; case "$V" in *-*) PRE="--prerelease";; esac
+          gh release create "v$V" TerminalWidget.apk $PRE --target "$GITHUB_SHA" --title "TerminalWidget für Android $V" --notes-file "$NOTES"

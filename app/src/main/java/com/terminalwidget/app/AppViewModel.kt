@@ -70,6 +70,9 @@ data class AppState(
     val alertLog: List<StateCodec.LogEntry> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
     val cash: CashAccount = CashAccount(),
+    /** last refresh reached no quote server */
+    val offline: Boolean = false,
+    val onboarded: Boolean = true,
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -126,6 +129,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         alertLog = store.alertLog,
         transactions = store.transactions,
         cash = store.cash,
+        onboarded = store.onboarded,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -156,7 +160,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 r.hits.isNotEmpty() -> r.hits.joinToString("\n") { it.title }
                 else -> null
             }
-            _state.value = loadState().copy(message = msg)
+            val off = r == null || (r.loaded == 0 && r.failed.isNotEmpty())
+            _state.value = loadState().copy(message = if (off) null else msg, offline = off)
             TickerWidget.updateAll(getApplication())
         }
     }
@@ -172,7 +177,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** Snackbar text with an undo action, shown once. */
+    data class Undo(val text: String, val undo: () -> Unit)
+    private val _undo = MutableStateFlow<Undo?>(null)
+    val undo: StateFlow<Undo?> = _undo.asStateFlow()
+    fun clearUndo() { _undo.value = null }
+
+    /** First run: start with the sample watchlist, or empty. */
+    fun finishOnboarding(sample: Boolean) {
+        store.watchlist = if (sample) Store.DEFAULT_WATCHLIST else emptyList()
+        store.onboarded = true
+        _state.value = loadState()
+        if (sample) refresh()
+    }
+
     fun removeSymbol(symbol: String) {
+        val before = store.watchlist
+        _undo.value = Undo("$symbol entfernt") {
+            store.watchlist = before
+            _state.update { it.copy(watchlist = store.watchlist) }
+        }
         store.watchlist = store.watchlist - symbol
         _state.update { it.copy(watchlist = store.watchlist) }
         viewModelScope.launch { TickerWidget.updateAll(getApplication()) }
@@ -472,7 +496,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (a.ticker !in _state.value.quotes && !a.kind.portfolio) refresh()
     }
 
-    fun deleteAlert(id: String) = setAlerts(store.alerts.filterNot { it.id == id })
+    fun deleteAlert(id: String) {
+        val before = store.alerts
+        _undo.value = Undo("Alarm gelöscht") { setAlerts(before) }
+        setAlerts(store.alerts.filterNot { it.id == id })
+    }
 
     fun rearmAlert(id: String) = setAlerts(store.alerts.map { if (it.id == id) it.copy(triggered = false, snoozeUntil = 0, peak = if (it.kind == com.terminalwidget.core.AlertKind.TRAIL) 0.0 else it.peak) else it })
 

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -127,4 +129,52 @@ fun Fab(onClick: () -> Unit) {
 @Composable
 fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize(), content = content)
+}
+
+/**
+ * Input sheet sliding up from the bottom: replaces the stock dialogs with the same parameters,
+ * so every editor (position, booking, alert, cash, search, IBKR) looks and moves the same.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TwSheet(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") containerColor: Color = TwColors.Elevated,
+    @Suppress("UNUSED_PARAMETER") shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
+) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = state,
+        containerColor = TwColors.Elevated,
+        contentColor = TwColors.Text,
+        scrimColor = Color(0x99000000),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(TwColors.Faint.copy(alpha = 0.6f)))
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp),
+        ) {
+            if (title != null) {
+                androidx.compose.material3.ProvideTextStyle(TwType.Title) { title() }
+                Spacer(Modifier.height(14.dp))
+            }
+            if (text != null) {
+                androidx.compose.material3.ProvideTextStyle(TwType.Body.copy(color = TwColors.Muted)) { text() }
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                dismissButton?.invoke()
+                Spacer(Modifier.width(8.dp))
+                confirmButton()
+            }
+        }
+    }
 }

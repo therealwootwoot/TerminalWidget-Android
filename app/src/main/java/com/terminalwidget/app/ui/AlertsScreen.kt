@@ -176,11 +176,11 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
     val comboErr = if (two) Alerts.combinationError(cond, cond2) else ""
     val ok = sym.isNotEmpty() && t != null && (!two || (t2 != null && comboErr.isEmpty()))
 
-    AlertDialog(
+    TwSheet(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Alarm anlegen" else "Alarm bearbeiten") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!kind.portfolio) OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol") }, singleLine = true)
                 Text("Bedingung", color = TwColors.Muted, fontSize = 12.sp)
                 ChipRow(Alerts.CONDITIONS, cond) { cond = it }

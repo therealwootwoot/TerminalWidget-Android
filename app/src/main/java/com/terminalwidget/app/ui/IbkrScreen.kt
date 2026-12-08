@@ -95,7 +95,7 @@ fun IbkrDialog(
     if (r == null && checks == null) return
     var applyPos by remember(r) { mutableStateOf(r?.hasPositions == true) }
     var symFor by remember { mutableStateOf<Pair<String, String>?>(null) }
-    AlertDialog(
+    TwSheet(
         onDismissRequest = onClose,
         title = { Text(if (r != null) "IBKR-Bericht" else "IBKR-Import fertig") },
         text = {
@@ -184,7 +184,7 @@ fun IbkrDialog(
     )
     symFor?.let { (key, ident) ->
         var text by remember(key) { mutableStateOf(ui.symbols[key] ?: "") }
-        AlertDialog(
+        TwSheet(
             onDismissRequest = { symFor = null },
             title = { Text("Symbol für $ident") },
             text = {

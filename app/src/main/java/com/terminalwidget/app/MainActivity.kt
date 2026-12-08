@@ -74,6 +74,7 @@ import com.terminalwidget.app.ui.TopBar
 import com.terminalwidget.app.ui.TransactionDialog
 import com.terminalwidget.app.ui.TwColors
 import com.terminalwidget.app.ui.WatchlistScreen
+import com.terminalwidget.app.ui.TwSheet
 import com.terminalwidget.app.ui.YearsView
 import com.terminalwidget.app.widget.RefreshWorker
 import com.terminalwidget.core.Alert
@@ -185,6 +186,21 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     LaunchedEffect(state.message) {
         state.message?.let { snack.showSnackbar(it); vm.clearMessage() }
     }
+    val undo by vm.undo.collectAsState()
+    LaunchedEffect(undo) {
+        val u = undo ?: return@LaunchedEffect
+        val r = snack.showSnackbar(u.text, actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Short)
+        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) u.undo()
+        vm.clearUndo()
+    }
+    if (!state.onboarded) {
+        com.terminalwidget.app.ui.Onboarding(
+            onSample = { vm.finishOnboarding(true) },
+            onImport = { vm.finishOnboarding(false); importer.launch(arrayOf("application/json", "text/*", "*/*")) },
+            onEmpty = { vm.finishOnboarding(false) },
+        )
+        return
+    }
     LaunchedEffect(detail) { detail?.let { vm.openChart(it) } }
     BackHandler(enabled = detail != null) { detail = null }
     BackHandler(enabled = detail == null && tab != Tab.Watchlist) { tab = Tab.Watchlist }
@@ -204,10 +220,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(snack) { d ->
-                Snackbar(d, containerColor = TwColors.Elevated, contentColor = TwColors.Text, shape = RoundedCornerShape(14.dp))
+                Snackbar(d, containerColor = TwColors.Elevated, contentColor = TwColors.Text, actionColor = TwColors.Accent, shape = RoundedCornerShape(14.dp))
             }
         },
-        topBar = {
+        topBar = { Column {
             val d = detail
             TopBar(
                 title = d ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
@@ -217,7 +233,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 refreshing = state.refreshing || (d != null && chart.loading),
                 onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) } },
             )
-        },
+            AnimatedVisibility(state.offline, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
+                com.terminalwidget.app.ui.OfflineBanner(updated) { vm.refresh() }
+            }
+        } },
         bottomBar = {
             AnimatedVisibility(detail == null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 BottomBar(tab.ordinal, NavItems) { tab = Tab.entries[it] }
@@ -316,7 +335,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         onToggleCash = vm::ibkrToggleCash, onWithCash = vm::ibkrSetWithCash, cashOn = state.cash.enabled)
     val pendingBackup by vm.pendingBackup.collectAsState()
     if (pendingBackup != null) {
-        androidx.compose.material3.AlertDialog(
+        TwSheet(
             onDismissRequest = { vm.confirmBackup(false) },
             title = { Text("Sicherung laden?") },
             text = { Text("Watchlist, Depot, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.") },

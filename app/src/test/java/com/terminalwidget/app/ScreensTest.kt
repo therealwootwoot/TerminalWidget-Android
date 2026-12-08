@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
@@ -108,6 +109,25 @@ class ScreensTest {
 
     @Test fun watchlist() = shell("01-watchlist")
     @Test fun watchlistList() = shell("01b-watchlist-liste", "<scroll>")
+
+    @Test fun onboarding() {
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("terminalwidget", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        shell("00-erster-start")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun smallLargeFont() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        shell("10-klein-grosse-schrift")
+    }
+
+    @Test fun addSheet() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
+        compose.onNodeWithContentDescription("Hinzufügen").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/11-hinzufuegen.png")
+    }
     @Test fun depot() = shell("02-depot", "Depot")
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
     @Test fun cash() = shell("05-cash", "Depot", "Cash")

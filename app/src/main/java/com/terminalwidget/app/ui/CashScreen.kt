@@ -155,7 +155,7 @@ fun CashView(
         var date by remember(a) { mutableStateOf(java.time.LocalDate.now().toString()) }
         val v = Fmt.parseDecimal(amount)
         val title = when (a.kind) { "on" -> "Cash-Konto einschalten"; "set" -> "Kontostand setzen"; else -> a.kind }
-        AlertDialog(
+        TwSheet(
             onDismissRequest = { ask = null },
             title = { Text(title) },
             text = {
@@ -189,7 +189,7 @@ fun CashView(
         )
     }
     delete?.let { m ->
-        AlertDialog(
+        TwSheet(
             onDismissRequest = { delete = null },
             title = { Text("Eintrag löschen?") },
             text = { Text("${shortDate(m.date)} ${m.kind} ${Fmt.signedMoney(m.amount, m.currency)}") },
