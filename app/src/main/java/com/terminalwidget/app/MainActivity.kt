@@ -87,7 +87,11 @@ class MainActivity : ComponentActivity() {
     private val openTab = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        installSplashScreen().setOnExitAnimationListener { sp ->
+            val v = sp.iconView
+            v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(260).start()
+            sp.view.animate().alpha(0f).setStartDelay(80).setDuration(260).withEndAction { sp.remove() }.start()
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(TwColors.Header.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(TwColors.Header.toArgb()),
@@ -206,9 +210,9 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         topBar = {
             val d = detail
             TopBar(
-                title = d ?: if (tab == Tab.Watchlist) "Terminal" else tab.title,
-                subtitle = if (d != null) (state.quotes[d]?.name ?: "") else updated,
-                brand = d == null && tab == Tab.Watchlist,
+                title = d ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
+                subtitle = if (d != null) (state.quotes[d]?.name ?: "") else if (tab == Tab.Watchlist) listOf(com.terminalwidget.app.ui.todayLabel(), updated).filter { it.isNotEmpty() }.joinToString("  ·  ") else updated,
+                brand = false,
                 onBack = if (d != null) ({ detail = null }) else null,
                 refreshing = state.refreshing || (d != null && chart.loading),
                 onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) } },
@@ -258,7 +262,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 )
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
-                        WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true })
+                        WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true }, onDepot = { tab = Tab.Depot })
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {

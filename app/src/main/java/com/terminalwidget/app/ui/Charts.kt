@@ -375,3 +375,65 @@ private fun DrawScope.drawSeries(
     }
     drawPath(path, color, style = Stroke(width = width.dp.toPx() * 0.8f, pathEffect = effect, join = StrokeJoin.Round))
 }
+
+/**
+ * Large area chart for headline values (depot, home card): smooth line, soft gradient,
+ * dotted start line. Touch and drag to scrub; [onScrub] gets the index under the finger (null on release).
+ */
+@Composable
+fun HeroChart(values: List<Double>, color: Color, modifier: Modifier = Modifier, onScrub: ((Int?) -> Unit)? = null) {
+    var at by remember { mutableStateOf<Int?>(null) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Canvas(
+        modifier.pointerInput(values, onScrub) {
+            if (onScrub == null || values.size < 2) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                fun idx(x: Float) = ((x / size.width) * (values.size - 1)).toInt().coerceIn(0, values.size - 1)
+                var last = idx(down.position.x)
+                at = last; onScrub(last)
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.firstOrNull() ?: break
+                    if (!ch.pressed) break
+                    val i = idx(ch.position.x)
+                    if (i != last) {
+                        last = i; at = i; onScrub(i)
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    }
+                    if (ch.positionChange().x != 0f) ch.consume()
+                }
+                at = null; onScrub(null)
+            }
+        },
+    ) {
+        if (values.size < 2) return@Canvas
+        val min = values.min()
+        val max = values.max()
+        val span = (max - min).takeIf { it > 0 } ?: 1.0
+        val pad = 6.dp.toPx()
+        fun x(i: Int) = size.width * i / (values.size - 1)
+        fun y(v: Double) = (pad + (size.height - 2 * pad) * (1 - (v - min) / span)).toFloat()
+        val y0 = y(values.first())
+        drawLine(TwColors.Faint.copy(alpha = 0.5f), Offset(0f, y0), Offset(size.width, y0), 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 5.dp.toPx())), cap = StrokeCap.Round)
+        // smooth path (cubic between midpoints)
+        val path = Path()
+        path.moveTo(x(0), y(values[0]))
+        for (i in 1 until values.size) {
+            val px = x(i - 1); val py = y(values[i - 1]); val cx = x(i); val cy = y(values[i])
+            val mx = (px + cx) / 2
+            path.cubicTo(mx, py, mx, cy, cx, cy)
+        }
+        val area = Path().apply { addPath(path); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+        drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0.0f))))
+        drawPath(path, color, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val i = at ?: (values.size - 1)
+        val px = x(i); val py = y(values[i])
+        if (at != null) drawLine(TwColors.Text.copy(alpha = 0.35f), Offset(px, 0f), Offset(px, size.height), 1.dp.toPx())
+        drawCircle(color.copy(alpha = 0.25f), 8.dp.toPx(), Offset(px, py))
+        drawCircle(color, 4.dp.toPx(), Offset(px, py))
+        drawCircle(TwColors.Bg, 1.6.dp.toPx(), Offset(px, py))
+    }
+}

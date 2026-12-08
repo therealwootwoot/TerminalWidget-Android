@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,11 +98,16 @@ class ScreensTest {
     private fun shell(name: String, vararg clicks: String) {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
-        clicks.forEach { compose.onAllNodesWithText(it).onFirst().performClick(); compose.waitForIdle() }
+        clicks.forEach {
+            if (it == "<scroll>") compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.2f) }
+            else compose.onAllNodesWithText(it).onFirst().performClick()
+            compose.waitForIdle()
+        }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
     @Test fun watchlist() = shell("01-watchlist")
+    @Test fun watchlistList() = shell("01b-watchlist-liste", "<scroll>")
     @Test fun depot() = shell("02-depot", "Depot")
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
     @Test fun cash() = shell("05-cash", "Depot", "Cash")

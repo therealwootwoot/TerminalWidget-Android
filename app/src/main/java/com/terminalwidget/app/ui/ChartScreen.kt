@@ -64,7 +64,7 @@ fun ChartScreen(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    LiveText(price?.let { Fmt.price(it) } ?: "–", price, TwType.Hero)
+                    HeroAmount(price?.let { Fmt.price(it) } ?: "–", TwType.Hero)
                     Text(" $cur", style = TwType.Label, color = TwColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
                 }
                 Spacer(Modifier.height(4.dp))
@@ -91,7 +91,7 @@ fun ChartScreen(
         Spacer(Modifier.height(16.dp))
 
         val model = chart.model
-        Box(Modifier.fillMaxWidth().clip(CardShape).background(TwColors.Panel).border(1.dp, TwColors.Stroke, CardShape)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TwColors.Panel)) {
             if (model != null && s != null) {
                 TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = if (o.showRsi) 400.dp else 320.dp)
             } else if (chart.error != null) {

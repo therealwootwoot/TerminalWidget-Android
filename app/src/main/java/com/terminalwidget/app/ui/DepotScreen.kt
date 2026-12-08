@@ -64,16 +64,24 @@ fun DepotScreen(
     val cashBase = state.cashInBase
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item {
+            val series = remember(sum) { depotSeries(sum) }
+            var scrub by remember { mutableStateOf<Int?>(null) }
+            val shown = scrub?.let { series.getOrNull(it) } ?: sum.marketValue
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
-                Text("DEPOTWERT", style = TwType.Overline, color = TwColors.Muted)
+                Text(if (scrub != null) "DEPOTWERT · VERLAUF" else "DEPOTWERT", style = TwType.Overline, color = TwColors.Muted)
                 Spacer(Modifier.height(4.dp))
-                LiveText(Fmt.money(sum.marketValue, sum.base), sum.marketValue, TwType.Hero, Modifier.offset(x = (-2).dp))
+                HeroAmount(Fmt.money(shown, sum.base), TwType.Hero.copy(fontSize = 38.sp))
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ChangePill(sum.dayPct)
                     Spacer(Modifier.width(8.dp))
                     Text(signedMoneyText(sum.dayPnl, sum.base) + " heute", style = TwType.Label, color = TwColors.forChange(sum.dayPnl))
                 }
+            }
+            if (series.size > 1) {
+                val up = series.last() >= series.first()
+                HeroChart(series, if (up) TwColors.Up else TwColors.Down, Modifier.fillMaxWidth().height(150.dp).padding(top = 14.dp), onScrub = { scrub = it })
+                Text("5 Tage · zum Ansehen über den Verlauf fahren", style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
             }
         }
         item {

@@ -2,6 +2,9 @@ package com.terminalwidget.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Animatable
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -175,13 +178,88 @@ fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, color:
     ) { Text(label, style = TwType.Label, color = fg, maxLines = 1) }
 }
 
-/** Round badge with the first letters of a ticker, coloured per ticker. */
+/** Company logo for stocks (white disc, like the big broker apps); the coloured monogram while it loads or when there is none. */
 @Composable
 fun TickerAvatar(symbol: String, size: Dp = 40.dp) {
-    val c = TwColors.forKey(symbol)
-    Box(Modifier.size(size).clip(CircleShape).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-        Text(symbol.takeWhile { it.isLetterOrDigit() }.take(if (size > 36.dp) 4 else 3), style = TwType.Overline.copy(fontSize = (size.value * 0.27f).sp, letterSpacing = 0.sp), color = c, maxLines = 1)
+    val url = remember(symbol) { logoUrl(symbol) }
+    var failed by remember(symbol) { mutableStateOf(url == null) }
+    var loaded by remember(symbol) { mutableStateOf(false) }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (!loaded) Monogram(symbol, size)
+        if (!failed && url != null) {
+            Box(
+                Modifier.size(size).clip(CircleShape).background(if (loaded) Color.White else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                coil.compose.AsyncImage(
+                    model = url, contentDescription = null,
+                    modifier = Modifier.size(size * 0.62f),
+                    onSuccess = { loaded = true },
+                    onError = { failed = true },
+                )
+            }
+        }
     }
+}
+
+/** Logo source for a Yahoo symbol; none for indices, currencies, crypto and futures. */
+fun logoUrl(symbol: String): String? {
+    if (symbol.startsWith("^") || symbol.contains("=") || symbol.endsWith("-USD") || symbol.endsWith("-EUR")) return null
+    return "https://financialmodelingprep.com/image-stock/${symbol.uppercase()}.png"
+}
+
+@Composable
+private fun Monogram(symbol: String, size: Dp) {
+    val c = TwColors.forKey(symbol)
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(c.copy(alpha = 0.30f), c.copy(alpha = 0.10f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        val t = symbol.removePrefix("^").takeWhile { it.isLetterOrDigit() }
+        Text(t.take(if (t.length <= 4 && size > 36.dp) 4 else 2), style = TwType.Overline.copy(fontSize = (size.value * (if (t.length <= 2) 0.36f else 0.26f)).sp, letterSpacing = 0.sp), color = c, maxLines = 1)
+    }
+}
+
+/**
+ * A money or price figure with the decimals set smaller and quieter ("21.806" big, ",61 €" small),
+ * the way premium finance apps show their headline numbers. Digits roll when they change.
+ */
+@Composable
+fun HeroAmount(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = TwColors.Text) {
+    val comma = text.lastIndexOf(',')
+    val head = if (comma > 0) text.substring(0, comma) else text
+    val tail = if (comma > 0) text.substring(comma) else ""
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        RollingText(head, style, color)
+        if (tail.isNotEmpty()) RollingText(tail, style.copy(fontSize = style.fontSize * 0.6f), color.copy(alpha = 0.55f), Modifier.padding(bottom = (style.fontSize.value * 0.12f).dp))
+    }
+}
+
+/** Text whose characters slide up or down when they change, like a split-flap board. */
+@Composable
+fun RollingText(text: String, style: TextStyle, color: Color = TwColors.Text, modifier: Modifier = Modifier) {
+    var prev by remember { mutableStateOf(text) }
+    val up = remember(text) { compareNumbers(text, prev) }.also { prev = text }
+    Row(modifier) {
+        // pad so digits keep their position from the right
+        text.forEachIndexed { i, ch ->
+            androidx.compose.animation.AnimatedContent(
+                targetState = ch,
+                transitionSpec = {
+                    val dir = if (up) 1 else -1
+                    (androidx.compose.animation.slideInVertically(tween(260)) { it * dir } + androidx.compose.animation.fadeIn(tween(260))) togetherWith
+                        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + androidx.compose.animation.fadeOut(tween(200)))
+                },
+                label = "roll$i",
+            ) { c -> Text(c.toString(), style = style, color = color, maxLines = 1) }
+        }
+    }
+}
+
+private fun compareNumbers(a: String, b: String): Boolean {
+    fun n(s: String) = s.filter { it.isDigit() || it == ',' || it == '-' || it == '−' }.replace("−", "-").replace(",", ".").toDoubleOrNull()
+    val x = n(a); val y = n(b)
+    return x == null || y == null || x >= y
 }
 
 /** Centered message for empty lists: icon, title, text, optional action. */

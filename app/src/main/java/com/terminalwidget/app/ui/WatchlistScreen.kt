@@ -61,6 +61,7 @@ fun WatchlistScreen(
     onRemove: (String) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    onDepot: (() -> Unit)? = null,
 ) {
     val now = System.currentTimeMillis() / 1000
     var sortCol by rememberSaveable { mutableStateOf("") }
@@ -100,9 +101,13 @@ fun WatchlistScreen(
         return
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${state.watchlist.size} WERTE", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
+        if (state.positions.isNotEmpty() && onDepot != null) item(key = "hero") {
+            DepotHeroCard(state, onDepot, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
+        }
+        item(key = "movers") { MoversRow(state, onOpen) }
+        item(key = "head") {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
                 Box {
                     val label = SORTS.first { it.first == sortCol }.second + if (sortCol.isNotEmpty()) (if (desc) "  ↓" else "  ↑") else ""
                     Text(label, style = TwType.Label, color = TwColors.Accent,
