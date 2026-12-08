@@ -792,7 +792,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun ibkrSummary(r: FlexReport, plan: List<PlanRow>): String {
         val lines = ArrayList<String>()
-        lines += "Konto ${r.accounts.joinToString(", ")}, ${r.from} bis ${r.to}: ${plan.count { it.state == PlanState.NEW }} neue Buchungen" +
+        lines += "Konto ${r.accounts.joinToString(", ")}" + (if (r.from.isNotEmpty() && r.to.isNotEmpty()) ", ${com.terminalwidget.app.ui.shortDate(r.from)} bis ${com.terminalwidget.app.ui.shortDate(r.to)}" else "") + ": ${plan.count { it.state == PlanState.NEW }} neue Buchungen" +
             (if (r.known > 0) ", ${r.known} schon importiert" else "") + (if (plan.any { it.state == PlanState.NOSYM }) ", ${plan.count { it.state == PlanState.NOSYM }} ohne Symbol" else "")
         val cash = r.cash.count { !it.known }
         if (cash > 0) lines += "$cash Cash-Bewegungen (Einzahlungen, Zinsen, Gebühren)" + if (store.cash.enabled) " für das Cash-Konto." else ": mit dem Haken unten ins Cash-Konto übernehmen."
@@ -859,7 +859,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         var applied = false
         if (withPos) {
             val newest = all.maxOfOrNull { it.date } ?: ""
-            if (r.to.isNotEmpty() && r.to >= newest) {
+            if (r.to.isEmpty() || r.to >= newest) {
                 val target = Ibkr.targetPositions(r.positions, map)
                 target.map.values.forEach { list = Portfolio.upsert(list, it) }
                 if (target.skipped.isEmpty()) {

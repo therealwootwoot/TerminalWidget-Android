@@ -125,11 +125,47 @@ object Ibkr {
         return FlexStep(FlexAction.FAIL, message = msg)
     }
 
-    /** yyyyMMdd or yyyy-MM-dd, optionally with a time. Day/month formats are ambiguous and refused (""). */
-    fun date(text: String?): String {
-        val m = Regex("^(\\d{4})-?(\\d{2})-?(\\d{2})($|[;, T])").find(text?.trim().orEmpty()) ?: return ""
-        val iso = "${m.groupValues[1]}-${m.groupValues[2]}-${m.groupValues[3]}"
-        return runCatching { LocalDate.parse(iso).toString() }.getOrDefault("")
+    private val MONTHS = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+
+    /**
+     * Any date format a Flex query can be set to, optionally with a time: yyyyMMdd, yyyy-MM-dd,
+     * dd.MM.yyyy, dd-MMM-yy(yy) and the slash formats. A slash date whose order cannot be told
+     * (both parts <= 12) needs [dayFirst]; without it the result is "".
+     */
+    fun date(text: String?, dayFirst: Boolean? = null): String {
+        val t = text?.trim().orEmpty()
+        fun ok(y: Int, m: Int, d: Int) = runCatching { LocalDate.of(y, m, d).toString() }.getOrDefault("")
+        fun year(y: String) = if (y.length == 2) 2000 + y.toInt() else y.toInt()
+        Regex("^(\\d{4})-?(\\d{2})-?(\\d{2})($|[;, T])").find(t)?.let { m ->
+            return ok(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        }
+        Regex("^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4}|\\d{2})($|[;, T])").find(t)?.let { m ->
+            return ok(year(m.groupValues[3]), m.groupValues[2].toInt(), m.groupValues[1].toInt())
+        }
+        Regex("^(\\d{1,2})[- ]([A-Za-z]{3})[- ](\\d{4}|\\d{2})($|[;, T])").find(t)?.let { m ->
+            val mo = MONTHS.indexOf(m.groupValues[2].uppercase()) + 1
+            return if (mo == 0) "" else ok(year(m.groupValues[3]), mo, m.groupValues[1].toInt())
+        }
+        Regex("^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4}|\\d{2})($|[;, T])").find(t)?.let { m ->
+            val a = m.groupValues[1].toInt(); val b = m.groupValues[2].toInt(); val y = year(m.groupValues[3])
+            return when {
+                a > 12 -> ok(y, b, a)
+                b > 12 -> ok(y, a, b)
+                dayFirst == true -> ok(y, b, a)
+                dayFirst == false -> ok(y, a, b)
+                else -> ""
+            }
+        }
+        return ""
+    }
+
+    /** Order of slash dates in a report: true = day first, false = month first, null = no slash dates. */
+    fun slashOrder(text: String): Boolean? {
+        val all = Regex("\"(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})").findAll(text).toList()
+        if (all.isEmpty()) return null
+        if (all.any { it.groupValues[1].toInt() > 12 }) return true
+        if (all.any { it.groupValues[2].toInt() > 12 }) return false
+        return true // only ambiguous dates: the European order, flagged in the report's warnings
     }
 
     private val US = setOf("NASDAQ", "NYSE", "ARCA", "AMEX", "BATS", "IEX", "PINK")
@@ -212,6 +248,8 @@ object Ibkr {
     /** An Activity Flex Query result (XML) -> bookings, cash movements and open positions (ConvertFrom-FlexReport). */
     fun parseReport(text: String?, knownIds: Set<String> = emptySet()): FlexReport {
         val doc = document(text)
+        val order = slashOrder(text.orEmpty())
+        fun dt(v: String?) = date(v, order)
         if (doc == null || doc.documentElement.tagName != "FlexQueryResponse") return FlexReport(false, "Das ist kein IBKR-Flex-Bericht im XML-Format.")
         val nodes = doc.getElementsByTagName("FlexStatement")
         val statements = (0 until nodes.length).map { nodes.item(it) as Element }
@@ -240,13 +278,13 @@ object Ibkr {
         var badDates = 0
         val newest = HashMap<String, String>()
         for (st in statements) {
-            val acc = st.a("accountId"); val t = date(st.a("toDate"))
+            val acc = st.a("accountId"); val t = dt(st.a("toDate"))
             if (newest[acc] == null || t > newest[acc]!!) newest[acc] = t
         }
         for (st in statements) {
             val acc = st.a("accountId")
             if (acc.isNotEmpty() && acc !in accounts) accounts.add(acc)
-            val f = date(st.a("fromDate")); val t = date(st.a("toDate"))
+            val f = dt(st.a("fromDate")); val t = dt(st.a("toDate"))
             if (f.isNotEmpty() && (from.isEmpty() || f < from)) from = f
             if (t.isNotEmpty() && t > to) to = t
             if (child(st, "Trades") != null) hasTrades = true
@@ -262,7 +300,7 @@ object Ibkr {
                 if (el.a("levelOfDetail").uppercase() != use) continue
                 val cat = el.a("assetCategory").uppercase()
                 if (cat != "STK" && cat != "FUND") { skip(if (cat == "CASH") "Devisen (nur Umrechnung)" else cat.ifEmpty { "?" }); continue }
-                val d = date(el.first("tradeDate", "dateTime"))
+                val d = dt(el.first("tradeDate", "dateTime"))
                 if (d.isEmpty()) { badDates++; continue }
                 val side = el.a("buySell").uppercase()
                 val qty = abs(el.num("quantity"))
@@ -292,7 +330,7 @@ object Ibkr {
             for (el in crow) {
                 if (hasDetail && el.a("levelOfDetail").uppercase() != "DETAIL") continue
                 val type = el.a("type").trim()
-                val d = date(el.first("settleDate", "dateTime", "reportDate"))
+                val d = dt(el.first("settleDate", "dateTime", "reportDate"))
                 if (d.isEmpty()) { badDates++; continue }
                 val amount = el.num("amount")
                 val cur = el.a("currency").uppercase()
