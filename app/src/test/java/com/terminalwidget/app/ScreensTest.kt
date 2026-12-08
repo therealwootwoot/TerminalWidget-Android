@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
@@ -124,7 +124,7 @@ class ScreensTest {
     @Test fun addSheet() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
-        compose.onNodeWithContentDescription("Hinzufügen").performClick()
+        compose.onAllNodesWithContentDescription("Hinzufügen", useUnmergedTree = true).onFirst().performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/screens/11-hinzufuegen.png")
     }

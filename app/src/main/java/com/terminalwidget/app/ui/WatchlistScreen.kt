@@ -202,7 +202,7 @@ private fun WatchRow(
                         rsi <= 30 -> TwColors.Up
                         else -> TwColors.Muted
                     })
-                    quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
+                    if (!compact) quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
                     Spacer(Modifier.weight(1f))
                     quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
@@ -222,8 +222,8 @@ private fun WatchRow(
 
 @Composable
 private fun Metric(label: String, value: String, color: Color) {
-    Text(label, style = TwType.Caption, color = TwColors.Faint)
-    Text(" $value", style = TwType.Caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = color, modifier = Modifier.padding(end = 12.dp))
+    Text(label, style = TwType.Caption, color = TwColors.Faint, maxLines = 1, softWrap = false)
+    Text(" $value", maxLines = 1, softWrap = false, style = TwType.Caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = color, modifier = Modifier.padding(end = 12.dp))
 }
 
 /** Small coloured dot with the market state ("Offen", "Vorb." ...). */

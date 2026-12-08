@@ -76,7 +76,8 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("DEIN DEPOT", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
-                Text(if (scrub != null) scrubLabel(scrub!!, series.size) else "5 Tage", style = TwType.Caption, color = TwColors.Faint)
+                Text(if (scrub != null) scrubLabel(scrub!!, series.size) else "5 Tage" + (fiveDay?.let { "  " + signedPct(it, 1) } ?: ""),
+                    style = TwType.Caption, color = if (scrub == null && fiveDay != null) TwColors.forChange(fiveDay) else TwColors.Faint, maxLines = 1)
             }
             Spacer(Modifier.height(6.dp))
             HeroAmount(Fmt.money(shown, sum.base), TwType.Hero)
@@ -84,9 +85,8 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChangePill(sum.dayPct)
                 Spacer(Modifier.width(8.dp))
-                Text((if (sum.dayPnl >= 0) "+" else "−") + Fmt.money(abs(sum.dayPnl), sum.base) + " heute", style = TwType.Label, color = TwColors.forChange(sum.dayPnl))
-                Spacer(Modifier.weight(1f))
-                fiveDay?.let { Text("5T " + signedPct(it, 1), style = TwType.Caption, color = TwColors.forChange(it)) }
+                Text((if (sum.dayPnl >= 0) "+" else "−") + Fmt.money(abs(sum.dayPnl), sum.base) + " heute", style = TwType.Label,
+                    color = TwColors.forChange(sum.dayPnl), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (series.size > 1) {
