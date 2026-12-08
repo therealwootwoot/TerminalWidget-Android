@@ -131,7 +131,7 @@ private data class EditTarget(val position: Position?, val presetTicker: String?
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
+internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val state by vm.state.collectAsState()
     val chart by vm.chart.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Watchlist) }

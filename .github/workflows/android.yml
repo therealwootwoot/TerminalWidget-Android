@@ -25,6 +25,23 @@ jobs:
       - name: Build APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease -PtwVersionCode=$((100 + ${{ github.run_number }})) --no-daemon
 
+      # sample-data screenshots of every screen, pushed to the "screenshots" branch for design review
+      - name: Screenshots
+        id: shots
+        continue-on-error: true
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Publish screenshots
+        if: github.event_name == 'push' && always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/shots && cp app/build/screens/*.png /tmp/shots/ || exit 0
+          cd /tmp/shots && git init -q && git checkout -q -b screenshots && git add . \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots ${GITHUB_SHA::7}" \
+            && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

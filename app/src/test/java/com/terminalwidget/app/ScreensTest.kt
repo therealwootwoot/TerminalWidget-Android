@@ -1,0 +1,130 @@
+package com.terminalwidget.app
+
+import android.app.Application
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.terminalwidget.app.data.Store
+import com.terminalwidget.app.ui.ChartScreen
+import com.terminalwidget.app.ui.TerminalTheme
+import com.terminalwidget.core.Alert
+import com.terminalwidget.core.Bar
+import com.terminalwidget.core.CashAccount
+import com.terminalwidget.core.CashEntry
+import com.terminalwidget.core.ChartOptions
+import com.terminalwidget.core.ChartSeries
+import com.terminalwidget.core.ChartType
+import com.terminalwidget.core.FxRates
+import com.terminalwidget.core.Position
+import com.terminalwidget.core.Quote
+import com.terminalwidget.core.Timeframe
+import com.terminalwidget.core.TradingPeriod
+import com.terminalwidget.core.Transaction
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Renders the app with sample data into app/build/screens/*.png (CI pushes them to the
+ * "screenshots" branch). Not a pass/fail test: it exists so the look can be checked without a phone.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi")
+class ScreensTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val now = System.currentTimeMillis() / 1000
+
+    private fun walk(seed: Int, n: Int, start: Double, vol: Double): List<Double> {
+        val r = Random(seed)
+        var p = start
+        return List(n) { i -> p *= 1 + (r.nextDouble() - 0.5) * vol + sin(i / 9.0) * vol / 6; p }
+    }
+
+    private fun tp() = TradingPeriod(now - 3 * 3600, now + 3 * 3600, now - 8 * 3600, now + 7 * 3600, -18000, false, "America/New_York")
+
+    private fun quote(sym: String, name: String, cur: String, price: Double, prev: Double, seed: Int, rsi: Double, ext: Double? = null) =
+        Quote(sym, name, cur, price, prev, "NasdaqGS", now, walk(seed, 60, prev, 0.01) + price, price * 1.35, price * 0.7, rsi, price * 1.01,
+            extPrice = ext, extSession = if (ext != null) "POST" else "", tp = tp())
+
+    @Before fun seed() {
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        store.watchlist = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN", "SAP.DE")
+        store.quotes = listOf(
+            quote("NVDA", "NVIDIA Corporation", "USD", 129.54, 130.83, 1, 27.1, 130.2),
+            quote("ABBN.SW", "ABB Ltd", "CHF", 69.36, 69.40, 2, 40.0),
+            quote("MSFT", "Microsoft Corporation", "USD", 467.32, 458.75, 3, 58.5, 466.9),
+            quote("AAPL", "Apple Inc.", "USD", 350.43, 349.45, 4, 54.3),
+            quote("AMD", "Advanced Micro Devices, Inc.", "USD", 416.80, 428.77, 5, 33.1),
+            quote("AMZN", "Amazon.com, Inc.", "USD", 257.63, 255.31, 6, 71.2),
+            quote("SAP.DE", "SAP SE", "EUR", 241.10, 238.20, 7, 62.0),
+        ).associateBy { it.symbol }
+        store.fx = FxRates(mapOf("USD" to 1.08, "CHF" to 0.94, "GBP" to 0.84))
+        store.positions = listOf(
+            Position("NVDA", 40.0, 98.20, "USD"), Position("MSFT", 12.0, 380.0, "USD"),
+            Position("SAP.DE", 25.0, 180.5, "EUR"), Position("AMD", 15.0, 455.0, "USD"),
+        )
+        store.transactions = listOf(
+            Transaction("t1", "2025-03-04", "NVDA", Transaction.BUY, 40.0, 98.20, 4.9, "USD"),
+            Transaction("t2", "2025-06-12", "MSFT", Transaction.BUY, 12.0, 380.0, 4.9, "USD"),
+            Transaction("t3", "2025-09-02", "SAP.DE", Transaction.BUY, 25.0, 180.5, 4.9, "EUR"),
+            Transaction("t4", "2026-02-20", "AMD", Transaction.BUY, 15.0, 455.0, 4.9, "USD"),
+            Transaction("t5", "2026-06-11", "MSFT", Transaction.DIVIDEND, 0.0, 9.96, 1.49, "USD"),
+        )
+        store.alerts = listOf(
+            Alert("a1", "NVDA", "<=", 125.0, "USD"),
+            Alert("a2", "MSFT", "RSI >=", 70.0, "USD", note = "Teilverkauf prüfen"),
+            Alert("a3", "AMD", "Tag% <=", -2.5, "USD", triggered = true, triggeredAt = System.currentTimeMillis() - 3_600_000),
+        )
+        store.cash = CashAccount(true, "EUR", listOf("t1", "t2", "t3", "t4", "t5"),
+            listOf(CashEntry("c1", "2026-01-02", CashAccount.START, 2500.0, "EUR"), CashEntry("c2", "2026-11-30", CashAccount.INTEREST, 4.12, "EUR")), false)
+        store.lastUpdate = System.currentTimeMillis()
+    }
+
+    private fun shell(name: String, vararg clicks: String) {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
+        clicks.forEach { compose.onNodeWithText(it).performClick(); compose.waitForIdle() }
+        compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Test fun watchlist() = shell("01-watchlist")
+    @Test fun depot() = shell("02-depot", "Depot")
+    @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
+    @Test fun cash() = shell("05-cash", "Depot", "Cash")
+    @Test fun alerts() = shell("06-alarme", "Alarme")
+    @Test fun settings() = shell("07-einstellungen", "Einstellungen")
+
+    private fun series(): ChartSeries {
+        val closes = walk(11, 160, 150.0, 0.018)
+        val t0 = now - 160 * 3600L * 7
+        val bars = closes.mapIndexed { i, c ->
+            val o = if (i == 0) c else closes[i - 1]
+            Bar(t0 + i * 3600L * 7, c, o, maxOf(o, c) * 1.004, minOf(o, c) * 0.996, 1e6 + (i % 13) * 3e5)
+        }
+        return ChartSeries("NVDA", "NVIDIA Corporation", "USD", "NasdaqGS", 129.54, 130.83, now, -18000, bars, 243.37, 124.5, tp())
+    }
+
+    private fun chart(name: String, options: ChartOptions) {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val chart = ChartState("NVDA", Timeframe.M1, series(), options = options)
+        compose.setContent {
+            TerminalTheme { ChartScreen(chart, vm.state.value, {}, {}, {}, {}, {}) }
+        }
+        compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Test fun chartLine() = chart("03a-chart-linie", ChartOptions())
+    @Test fun chartCandles() = chart("03b-chart-kerzen", ChartOptions(type = ChartType.CANDLE, showBollinger = true))
+}
