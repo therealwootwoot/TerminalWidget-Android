@@ -148,8 +148,8 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
             divYears.forEach { y ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text(y.year.toString(), color = TwColors.Muted, fontSize = 12.sp, modifier = Modifier.width(48.dp))
-                    Text("netto " + Fmt.money(y.net, base), fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("brutto " + Fmt.money(y.gross, base), color = TwColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    Text("netto " + Fmt.money(y.net, base), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("brutto " + Fmt.money(y.gross, base), color = TwColors.Muted, fontFamily = TwFonts.Num, fontSize = 12.sp)
                 }
             }
             if (proj.isNotEmpty()) {
@@ -157,8 +157,8 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
                     fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 proj.take(8).forEach { (t, v) ->
                     Row(Modifier.fillMaxWidth()) {
-                        Text(t, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Text(Fmt.money(v, base), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = TwColors.Muted)
+                        Text(t, fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(Fmt.money(v, base), fontFamily = TwFonts.Num, fontSize = 12.sp, color = TwColors.Muted)
                     }
                 }
             }
@@ -180,7 +180,7 @@ private fun Tiles(items: List<Triple<String, String, Double?>>) {
             row.forEach { (k, v, sign) ->
                 Column(Modifier.weight(1f).background(TwColors.Card, RoundedCornerShape(6.dp)).padding(10.dp)) {
                     Text(k, color = TwColors.Muted, fontSize = 11.sp)
-                    Text(v, color = sign?.let { TwColors.forChange(it) } ?: TwColors.Text, fontFamily = FontFamily.Monospace, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(v, color = sign?.let { TwColors.forChange(it) } ?: TwColors.Text, fontFamily = TwFonts.Num, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -193,11 +193,11 @@ private fun Bars(items: List<Pair<String, Double>>) {
     val max = items.maxOfOrNull { it.second } ?: 1.0
     items.forEach { (k, pct) ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(k, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.width(80.dp), maxLines = 1)
+            Text(k, fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.width(80.dp), maxLines = 1)
             Box(Modifier.weight(1f).height(10.dp)) {
                 Box(Modifier.fillMaxWidth((pct / max).toFloat().coerceIn(0.01f, 1f)).height(10.dp).background(TwColors.Accent.copy(alpha = 0.7f), RoundedCornerShape(2.dp)))
             }
-            Text(Fmt.number(pct, 1) + " %", fontFamily = FontFamily.Monospace, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
+            Text(Fmt.number(pct, 1) + " %", fontFamily = TwFonts.Num, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(60.dp))
         }
     }
 }
@@ -218,7 +218,7 @@ private fun MonthGrid(months: List<com.terminalwidget.core.MonthReturn>) {
                 val r = list.firstOrNull { it.month == m }
                 val c = r?.let { TwColors.forChange(it.pct).copy(alpha = (0.15 + minOf(abs(it.pct), 10.0) / 10 * 0.6).toFloat()) } ?: Color.Transparent
                 Box(Modifier.weight(1f).height(22.dp).padding(1.dp).background(c, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
-                    Text(r?.let { Fmt.number(it.pct, if (abs(it.pct) >= 10) 0 else 1) } ?: "", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                    Text(r?.let { Fmt.number(it.pct, if (abs(it.pct) >= 10) 0 else 1) } ?: "", fontSize = 9.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
                 }
             }
         }
@@ -229,7 +229,7 @@ private fun MonthGrid(months: List<com.terminalwidget.core.MonthReturn>) {
 @Composable
 private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>>, money: Boolean = false) {
     val tm = rememberTextMeasurer()
-    val axis = androidx.compose.ui.text.TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    val axis = androidx.compose.ui.text.TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
     Canvas(Modifier.fillMaxWidth().height(180.dp).background(TwColors.Panel, RoundedCornerShape(6.dp))) {
         val vals = series.flatMap { s -> s.first.filter { !it.isNaN() } }
         if (vals.isEmpty() || dates.size < 2) return@Canvas

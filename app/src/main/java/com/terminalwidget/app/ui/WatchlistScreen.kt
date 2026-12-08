@@ -48,29 +48,17 @@ import com.terminalwidget.app.AppViewModel
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Quote
 
-/** Column widths of the desktop watchlist grid (05-ChartViews.ps1), in dp. */
-private object Col {
-    val Sym = 72.dp
-    val Spark = 46.dp
-    val Price = 92.dp
-    val Day = 60.dp
-    val Ext = 56.dp
-    val Rsi = 38.dp
-    val Dist = 54.dp
-    val Market = 48.dp
-    val total = Sym + Spark + Price + Day + Ext + Rsi + Dist + Market + 12.dp
-}
+private val SORTS = listOf("" to "Eigene", "Tag %" to "Tag %", "Ticker" to "A–Z", "Kurs" to "Kurs", "Ext %" to "Ext %", "RSI" to "RSI", "52W-H" to "52W", "Markt" to "Markt")
 
 /**
- * The desktop watchlist: Ticker | 5D | Kurs | Tag % | Ext % | RSI | 52W-H | Markt,
- * same colours and formats. Swipe sideways when the screen is narrower than the grid.
+ * The desktop watchlist (Ticker | 5D | Kurs | Tag % | Ext % | RSI | 52W-H | Markt) laid out for a phone:
+ * one card row per value with the same data, colours and formats; sorting through the chips on top.
  */
 @Composable
 fun WatchlistScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val now = System.currentTimeMillis() / 1000
-    // header click sorts like the desktop: ascending, descending, back to the own order
     var sortCol by rememberSaveable { mutableStateOf("") }
-    var desc by rememberSaveable { mutableStateOf(false) }
+    var desc by rememberSaveable { mutableStateOf(true) }
     val list = remember(state.watchlist, state.quotes, sortCol, desc) {
         if (sortCol.isEmpty()) state.watchlist else {
             val key: (String) -> Comparable<*>? = { s ->
@@ -99,68 +87,38 @@ fun WatchlistScreen(state: AppState, vm: AppViewModel, onOpen: (String) -> Unit,
             state.watchlist.sortedWith(cmp)
         }
     }
-    val onSort: (String) -> Unit = { c ->
-        when {
-            sortCol != c -> { sortCol = c; desc = c != "Ticker" }
-            desc == (c != "Ticker") -> desc = !desc
-            else -> sortCol = ""
-        }
-    }
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val width = if (maxWidth > Col.total) maxWidth else Col.total
-        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
-            Column(Modifier.width(width)) {
-                HeaderRow(sortCol, desc, onSort)
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it }) { s ->
-                        WatchRow(
-                            symbol = s,
-                            quote = state.quotes[s],
-                            held = state.positions.any { it.ticker == s },
-                            nowSec = now,
-                            onClick = { onOpen(s) },
-                            onMove = if (sortCol.isEmpty()) ({ vm.moveSymbol(s, it) }) else null,
-                            onRemove = { vm.removeSymbol(s) },
-                        )
-                        HorizontalDivider(color = TwColors.Grid, thickness = 0.5.dp)
-                    }
-                    if (state.watchlist.isEmpty()) {
-                        item { Text("Watchlist ist leer. Mit + einen Wert hinzufügen.", color = TwColors.Muted, modifier = Modifier.padding(16.dp)) }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SORTS.forEach { (col, label) ->
+                    val on = sortCol == col
+                    ToolButton(label + if (on && col.isNotEmpty()) (if (desc) " ↓" else " ↑") else "", on) {
+                        if (on && col.isNotEmpty()) desc = !desc else { sortCol = col; desc = col != "Ticker" }
                     }
                 }
             }
         }
+        items(list, key = { it }) { s ->
+            WatchRow(
+                symbol = s,
+                quote = state.quotes[s],
+                held = state.positions.any { it.ticker == s },
+                nowSec = now,
+                onClick = { onOpen(s) },
+                onMove = if (sortCol.isEmpty()) ({ vm.moveSymbol(s, it) }) else null,
+                onRemove = { vm.removeSymbol(s) },
+            )
+        }
+        if (state.watchlist.isEmpty()) {
+            item { Text("Watchlist ist leer. Mit + einen Wert hinzufügen.", color = TwColors.Muted, modifier = Modifier.padding(16.dp)) }
+        }
     }
 }
 
-@Composable
-private fun HeaderRow(sortCol: String, desc: Boolean, onSort: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(TwColors.Header).padding(horizontal = 6.dp, vertical = 6.dp)) {
-        HCell("Ticker", Col.Sym, sortCol, desc, onSort, TextAlign.Start)
-        HCell("5D", Col.Spark, sortCol, desc, null, TextAlign.Center)
-        HCell("Kurs", Col.Price, sortCol, desc, onSort)
-        HCell("Tag %", Col.Day, sortCol, desc, onSort)
-        HCell("Ext %", Col.Ext, sortCol, desc, onSort)
-        HCell("RSI", Col.Rsi, sortCol, desc, onSort)
-        HCell("52W-H", Col.Dist, sortCol, desc, onSort)
-        HCell("Markt", Col.Market, sortCol, desc, onSort)
-    }
-}
-
-@Composable
-private fun HCell(t: String, w: androidx.compose.ui.unit.Dp, sortCol: String, desc: Boolean, onSort: ((String) -> Unit)?, align: TextAlign = TextAlign.End) {
-    val active = sortCol == t
-    Text(
-        t + if (active) (if (desc) "▼" else "▲") else "",
-        color = if (active) TwColors.Accent else TwColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = align, maxLines = 1,
-        modifier = Modifier.width(w).then(if (onSort != null) Modifier.clickable { onSort(t) } else Modifier),
-    )
-}
-
-@Composable
-private fun Cell(t: String, w: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = TwColors.Text, align: TextAlign = TextAlign.End) {
-    Text(t, color = color, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, textAlign = align, maxLines = 1, modifier = Modifier.width(w))
-}
+private fun signedPct(v: Double, d: Int = 2) = (if (v >= 0) "+" else "−") + Fmt.number(kotlin.math.abs(v), d) + " %"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -170,34 +128,56 @@ private fun WatchRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = quote?.changePct
-    Box {
-        Row(
-            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu = true })
-                .padding(horizontal = 6.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(Modifier.padding(horizontal = 10.dp, vertical = 3.dp)) {
+        Column(
+            Modifier.fillMaxWidth().background(TwColors.Card, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            Row(Modifier.width(Col.Sym), verticalAlignment = Alignment.CenterVertically) {
-                Text(symbol, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (held) Text(" ●", color = TwColors.Accent, fontSize = 8.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(symbol, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
+                        if (held) Text("  ●", color = TwColors.Accent, fontSize = 9.sp)
+                    }
+                    Text(quote?.name ?: "", color = TwColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.width(72.dp).height(30.dp).padding(horizontal = 6.dp)) {
+                    Sparkline(quote?.spark ?: emptyList(), TwColors.forChange(day), Modifier.fillMaxSize())
+                }
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(112.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(quote?.let { Fmt.price(it.price) } ?: "–", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(quote?.let { " " + it.currency } ?: "", color = TwColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 2.dp))
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        Modifier.background(TwColors.forChange(day).copy(alpha = if (day == null) 0.1f else 0.18f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        Text(day?.let { signedPct(it) } ?: "–", color = TwColors.forChange(day), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
-            Box(Modifier.width(Col.Spark).height(20.dp).padding(horizontal = 3.dp)) {
-                Sparkline(quote?.spark ?: emptyList(), TwColors.forChange(day), Modifier.fillMaxSize())
+            // the remaining desktop columns as one quiet line
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val ext = quote?.extPct
+                Metric("Ext", ext?.let { signedPct(it) } ?: "–", if (ext == null) TwColors.Muted else TwColors.forChange(ext))
+                val rsi = quote?.rsi
+                Metric("RSI", rsi?.let { Fmt.number(it, 0) } ?: "–", when {
+                    rsi == null -> TwColors.Muted
+                    rsi >= 70 -> TwColors.Down
+                    rsi <= 30 -> TwColors.Up
+                    else -> TwColors.Text
+                })
+                val dist = quote?.high52DistPct()
+                Metric("52W-H", dist?.let { Fmt.number(it, 1) + " %" } ?: "–", TwColors.Text)
+                Spacer(Modifier.weight(1f))
+                val ms = quote?.tp?.state(nowSec)
+                if (ms != null) MarketBadge(ms)
             }
-            Cell(quote?.let { Fmt.number(it.price, 2) + " " + it.currency } ?: "–", Col.Price)
-            Cell(day?.let { (if (it >= 0) "+" else "") + Fmt.number(it, 2) + "%" } ?: "–", Col.Day, TwColors.forChange(day))
-            val ext = quote?.extPct
-            Cell(ext?.let { (if (it >= 0) "+" else "") + Fmt.number(it, 2) + "%" } ?: "-", Col.Ext, if (ext == null) TwColors.Muted else TwColors.forChange(ext))
-            val rsi = quote?.rsi
-            Cell(rsi?.let { Fmt.number(it, 1) } ?: "-", Col.Rsi, when {
-                rsi == null -> TwColors.Muted
-                rsi >= 70 -> TwColors.Down
-                rsi <= 30 -> TwColors.Up
-                else -> TwColors.Text
-            })
-            Cell(quote?.high52DistPct()?.let { Fmt.number(it, 1) + "%" } ?: "-", Col.Dist)
-            val ms = quote?.tp?.state(nowSec)
-            Cell(ms?.short ?: "-", Col.Market, ms?.let { marketColor(it) } ?: TwColors.Muted)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             quote?.name?.let { DropdownMenuItem(text = { Text(it, color = TwColors.Muted) }, onClick = { menu = false; onClick() }) }
@@ -208,6 +188,12 @@ private fun WatchRow(
             DropdownMenuItem(text = { Text("Entfernen", color = TwColors.Down) }, onClick = { menu = false; onRemove() })
         }
     }
+}
+
+@Composable
+private fun Metric(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
+    Text(label, color = TwColors.Muted, fontSize = 11.sp)
+    Text(" $value", color = color, fontSize = 12.sp, modifier = Modifier.padding(end = 12.dp))
 }
 
 /** Symbol search with Yahoo suggestions; a typed symbol can also be added as is. */
@@ -226,7 +212,7 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                 LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(hits, key = { it.symbol }) { h ->
                         Column(Modifier.fillMaxWidth().clickable { onPick(h.symbol) }.padding(vertical = 6.dp)) {
-                            Text(h.symbol, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Text(h.symbol, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
                             Text("${h.name} · ${h.exchange}", color = TwColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }

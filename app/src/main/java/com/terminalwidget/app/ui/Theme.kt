@@ -5,6 +5,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 
 /**
  * The desktop widget's default look: theme "Dark", accent "Sky", up/down scheme
@@ -58,6 +61,19 @@ fun TerminalTheme(content: @Composable () -> Unit) {
         colorScheme = darkColorScheme(
             primary = TwColors.Accent,
             onPrimary = TwColors.Header,
+            primaryContainer = TwColors.Accent,
+            onPrimaryContainer = TwColors.Header,
+            secondary = TwColors.Accent,
+            onSecondary = TwColors.Header,
+            tertiary = TwColors.Accent,
+            tertiaryContainer = TwColors.Hover,
+            onTertiaryContainer = TwColors.Text,
+            surfaceContainerLow = TwColors.Panel,
+            surfaceContainerLowest = TwColors.Bg,
+            surfaceBright = TwColors.Input,
+            inverseSurface = TwColors.Input,
+            inverseOnSurface = TwColors.Text,
+            inversePrimary = TwColors.Accent,
             secondaryContainer = TwColors.Hover,
             onSecondaryContainer = TwColors.Text,
             background = TwColors.Bg,
@@ -73,7 +89,29 @@ fun TerminalTheme(content: @Composable () -> Unit) {
             outlineVariant = TwColors.Grid,
             error = TwColors.Down,
         ),
-        typography = Typography(),
+        typography = twTypography(),
         content = content,
+    )
+}
+
+/**
+ * Numbers use the normal system font with tabular figures ("tnum"), so columns line up
+ * without the wide, spaced-out look of Android's monospace font.
+ */
+object TwFonts {
+    val Num: FontFamily = FontFamily.Default
+    const val FEATURES = "tnum, lnum"
+}
+
+private fun TextStyle.tw() = copy(fontFeatureSettings = TwFonts.FEATURES, letterSpacing = 0.sp)
+
+private fun twTypography(): Typography {
+    val t = Typography()
+    return Typography(
+        displayLarge = t.displayLarge.tw(), displayMedium = t.displayMedium.tw(), displaySmall = t.displaySmall.tw(),
+        headlineLarge = t.headlineLarge.tw(), headlineMedium = t.headlineMedium.tw(), headlineSmall = t.headlineSmall.tw(),
+        titleLarge = t.titleLarge.tw(), titleMedium = t.titleMedium.tw(), titleSmall = t.titleSmall.tw(),
+        bodyLarge = t.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp).tw(), bodyMedium = t.bodyMedium.tw(), bodySmall = t.bodySmall.tw(),
+        labelLarge = t.labelLarge.tw(), labelMedium = t.labelMedium.tw(), labelSmall = t.labelSmall.tw(),
     )
 }

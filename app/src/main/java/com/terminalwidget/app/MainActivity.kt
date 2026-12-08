@@ -69,6 +69,7 @@ import com.terminalwidget.app.ui.CashView
 import com.terminalwidget.app.ui.IbkrSection
 import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TwColors
+import com.terminalwidget.app.ui.TwFonts
 import com.terminalwidget.app.ui.WatchlistScreen
 import com.terminalwidget.app.widget.RefreshWorker
 import com.terminalwidget.core.Alert
@@ -167,6 +168,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         topBar = {
             Column {
                 TopAppBar(
+                    expandedHeight = 52.dp,
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = TwColors.Header),
                     navigationIcon = {
                         if (detail != null) IconButton(onClick = { detail = null }) {
@@ -176,7 +178,7 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     title = {
                         Text(
                             detail ?: if (tab == Tab.Watchlist) "TERMINAL" else tab.title,
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                            fontFamily = TwFonts.Num, fontWeight = FontWeight.Bold, fontSize = 18.sp,
                             color = if (detail == null && tab == Tab.Watchlist) TwColors.Accent else TwColors.Text,
                         )
                     },
@@ -189,10 +191,10 @@ private fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         },
         bottomBar = {
             if (detail == null) NavigationBar(containerColor = TwColors.Header) {
-                NavigationBarItem(tab == Tab.Watchlist, { tab = Tab.Watchlist }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Watchlist") })
-                NavigationBarItem(tab == Tab.Depot, { tab = Tab.Depot }, { Icon(Icons.Filled.AccountBox, null) }, label = { Text("Depot") })
-                NavigationBarItem(tab == Tab.Alerts, { tab = Tab.Alerts }, { Icon(Icons.Filled.Notifications, null) }, label = { Text("Alarme") })
-                NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings }, { Icon(Icons.Filled.Settings, null) }, label = { Text("Einstellungen") })
+                NavigationBarItem(tab == Tab.Watchlist, { tab = Tab.Watchlist }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Watchlist", maxLines = 1, softWrap = false, fontSize = 12.sp) })
+                NavigationBarItem(tab == Tab.Depot, { tab = Tab.Depot }, { Icon(Icons.Filled.AccountBox, null) }, label = { Text("Depot", maxLines = 1, softWrap = false, fontSize = 12.sp) })
+                NavigationBarItem(tab == Tab.Alerts, { tab = Tab.Alerts }, { Icon(Icons.Filled.Notifications, null) }, label = { Text("Alarme", maxLines = 1, softWrap = false, fontSize = 12.sp) })
+                NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings }, { Icon(Icons.Filled.Settings, null) }, label = { Text("Einstellungen", maxLines = 1, softWrap = false, fontSize = 12.sp) })
             }
         },
         floatingActionButton = {

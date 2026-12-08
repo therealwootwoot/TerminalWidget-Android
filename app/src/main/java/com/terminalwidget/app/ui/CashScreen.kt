@@ -71,7 +71,7 @@ fun CashView(
                     Text("Aus. Einschalten, um den Kontostand aus Ein- und Auszahlungen, Zinsen und Gebühren mitzuführen.", color = TwColors.Muted, fontSize = 12.sp)
                 } else {
                     Text("Kontostand", color = TwColors.Muted, fontSize = 12.sp)
-                    Text(Fmt.money(info.balance, info.currency), fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    Text(Fmt.money(info.balance, info.currency), fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num,
                         color = if (info.balance < 0) TwColors.Down else TwColors.Text)
                     if (info.missing.isNotEmpty()) Text("Ohne ${info.missing.joinToString(", ")} (kein Wechselkurs)", color = TwColors.Warn, fontSize = 11.sp)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -103,11 +103,11 @@ fun CashView(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("${shortDate(m.date)}  ${m.kind}" + if (m.ticker.isNotEmpty()) "  ${m.ticker}" else "",
-                            color = if (m.fromTrade) TwColors.Muted else TwColors.Text, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                            color = if (m.fromTrade) TwColors.Muted else TwColors.Text, fontSize = 13.sp, fontFamily = TwFonts.Num)
                         val n = notes[m.id].orEmpty()
                         if (!m.fromTrade && n.isNotBlank()) Text(n, color = TwColors.Muted, fontSize = 11.sp, maxLines = 1)
                     }
-                    Text(Fmt.signedMoney(m.amount, m.currency), color = TwColors.forChange(m.amount), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                    Text(Fmt.signedMoney(m.amount, m.currency), color = TwColors.forChange(m.amount), fontFamily = TwFonts.Num, fontSize = 13.sp)
                 }
                 HorizontalDivider(color = TwColors.Grid)
             }

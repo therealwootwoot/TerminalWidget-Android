@@ -61,13 +61,13 @@ fun ChartScreen(
             Column(Modifier.weight(1f)) {
                 Text(quote?.name ?: s?.name ?: chart.symbol, color = TwColors.Muted, fontSize = 12.sp, maxLines = 1)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(price?.let { Fmt.price(it) } ?: "–", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text(price?.let { Fmt.price(it) } ?: "–", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
                     Text(" $cur", fontSize = 13.sp, color = TwColors.Muted, modifier = Modifier.padding(bottom = 4.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.padding(bottom = 2.dp)) {
                         Text(
                             (quote?.change?.let { (if (it >= 0) "+" else "") + Fmt.price(it) + "  " } ?: "") + (dayPct?.let { Fmt.pct(it) } ?: ""),
-                            color = TwColors.forChange(dayPct), fontFamily = FontFamily.Monospace, fontSize = 14.sp,
+                            color = TwColors.forChange(dayPct), fontFamily = TwFonts.Num, fontSize = 14.sp,
                         )
                     }
                 }
@@ -76,7 +76,7 @@ fun ChartScreen(
                     val ep = quote.extPct
                     Text(
                         (if (quote.extSession == "PRE") "Vorbörse " else "Nachbörse ") + Fmt.price(ext) + "  " + Fmt.pct(ep ?: 0.0),
-                        color = TwColors.forChange(ep), fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                        color = TwColors.forChange(ep), fontSize = 12.sp, fontFamily = TwFonts.Num,
                     )
                 }
             }
@@ -86,13 +86,23 @@ fun ChartScreen(
         Spacer(Modifier.height(6.dp))
 
         // timeframe buttons 1T..5J and chart options (desktop toolbar)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Timeframe.entries.forEach { tf -> ToolButton(tf.label, tf == chart.timeframe) { onTimeframe(tf) } }
-            Spacer(Modifier.width(6.dp))
-            ToolButton(o.type.label, true) { onOptions(o.copy(type = o.type.next())) }
+        // timeframes as one segmented bar across the full width
+        Row(Modifier.fillMaxWidth().border(1.dp, TwColors.Border, RoundedCornerShape(6.dp)).background(TwColors.Card, RoundedCornerShape(6.dp)).padding(2.dp)) {
+            Timeframe.entries.forEach { tf ->
+                val on = tf == chart.timeframe
+                Box(
+                    Modifier.weight(1f).background(if (on) TwColors.Accent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(4.dp))
+                        .clickable { onTimeframe(tf) }.padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(tf.label, color = if (on) TwColors.Accent else TwColors.Muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ToolButton(o.type.label, true) { onOptions(o.copy(type = o.type.next())) }
+            Spacer(Modifier.width(4.dp))
             ToolButton("SMA", o.showSma, TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
             ToolButton("VWAP", o.showVwap, TwColors.Vwap) { onOptions(o.copy(showVwap = !o.showVwap)) }
             ToolButton("BB", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
@@ -144,11 +154,12 @@ fun ChartScreen(
             )
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (chart.symbol !in app.watchlist) OutlinedButton(onClick = onAddToWatchlist) { Text("Zur Watchlist") }
-            OutlinedButton(onClick = onEditPosition) { Text(if (pos != null) "Position" else "Position anlegen") }
-            OutlinedButton(onClick = onAlert) { Text("Alarm") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (chart.symbol !in app.watchlist) OutlinedButton(onClick = onAddToWatchlist, modifier = Modifier.weight(1f)) { Text("Watchlist", maxLines = 1) }
+            OutlinedButton(onClick = onEditPosition, modifier = Modifier.weight(1f)) { Text("Position", maxLines = 1) }
+            OutlinedButton(onClick = onAlert, modifier = Modifier.weight(1f)) { Text("Alarm", maxLines = 1) }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -163,7 +174,7 @@ fun marketColor(ms: MarketState): Color = when (ms) {
 fun MarketBadge(ms: MarketState) {
     val c = marketColor(ms)
     Box(Modifier.background(c.copy(alpha = 0.15f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        Text(ms.short, color = c, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        Text(ms.short, color = c, fontSize = 12.sp, fontFamily = TwFonts.Num)
     }
 }
 
@@ -175,9 +186,9 @@ fun ToolButton(label: String, active: Boolean, activeColor: Color = TwColors.Acc
             .background(if (active) activeColor.copy(alpha = 0.16f) else TwColors.Card, RoundedCornerShape(4.dp))
             .border(1.dp, if (active) activeColor.copy(alpha = 0.7f) else TwColors.Border, RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Text(label, color = if (active) activeColor else TwColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        Text(label, color = if (active) activeColor else TwColors.Muted, fontSize = 13.sp, maxLines = 1)
     }
 }
 
@@ -186,12 +197,13 @@ fun InfoCard(rows: List<Pair<String, String>>, title: String? = null) {
     Card(colors = CardDefaults.cardColors(containerColor = TwColors.Card), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp)) {
             if (title != null) Text(title, color = TwColors.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            // label above value, two tiles per line: nothing wraps on a phone
             rows.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     pair.forEach { (k, v) ->
-                        Row(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(k, color = TwColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            Text(v, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(k, color = TwColors.Muted, fontSize = 11.sp, maxLines = 1)
+                            Text(v, fontSize = 14.sp, fontFamily = TwFonts.Num, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))

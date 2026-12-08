@@ -117,8 +117,8 @@ fun TerminalChart(
     }
 }
 
-private val axisStyle = TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-private val legendStyle = TextStyle(fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+private val axisStyle = TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+private val legendStyle = TextStyle(fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
 
 private fun DrawScope.drawTerminalChart(
     m: ChartModel, o: ChartOptions, tf: Timeframe, zone: ZoneId, tm: TextMeasurer, touchX: Float?,
@@ -182,12 +182,14 @@ private fun DrawScope.drawTerminalChart(
 
     // grid + price axis
     val gridEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 4f))
+    // axis labels that would sit under the last-price tag are left out
+    val tagY = y(bars.last().close)
     for (k in 0..4) {
         val v = lo + span * (k + 0.5) / 5
         val yy = y(v)
         drawLine(TwColors.GridSoft, Offset(left, yy), Offset(right, yy), 1f, pathEffect = gridEffect)
         val t = tm.measure(Fmt.price(v), axisStyle)
-        drawText(t, topLeft = Offset(right + 6.dp.toPx(), yy - t.size.height / 2))
+        if (kotlin.math.abs(yy - tagY) > t.size.height * 1.2f) drawText(t, topLeft = Offset(right + 6.dp.toPx(), yy - t.size.height / 2))
     }
 
     // volume (bottom 22 % of the price pane)

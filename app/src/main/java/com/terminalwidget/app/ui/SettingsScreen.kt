@@ -1,6 +1,11 @@
 package com.terminalwidget.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,46 +32,35 @@ fun SettingsScreen(
     onExport: () -> Unit = {},
     ibkr: @Composable () -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Section("Depotwährung")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Currency.BASE_CHOICES.forEach { c -> FilterChip(selected = state.base == c, onClick = { onBase(c) }, label = { Text(c) }) }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Group("Depotwährung") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Currency.BASE_CHOICES.forEach { c -> ToolButton(c, state.base == c) { onBase(c) } }
+            }
         }
-
-        Section("Vom Desktop übernehmen")
-        Text(
-            "Wähle portfolio.json (Depot), transactions.json (Buchungen), alerts.json (Alarme), cash.json (Cash-Konto) oder config.json (Watchlist) aus %LOCALAPPDATA%\\TerminalWidget, " +
-                "z. B. nachdem du sie per Cloud oder USB aufs Handy kopiert hast. Eine CSV-Datei vom Broker wird als Buchungen eingelesen, ein IBKR-Flex-Bericht (XML) wie unten beim Abruf. Bestehende Einträge bleiben.",
-            color = TwColors.Muted, fontSize = 13.sp,
-        )
-        Button(onClick = onImport) { Text("Datei wählen") }
-
-        Section("Datensicherung")
-        Text(
-            "Speichert Watchlist, Depot, Buchungen, Alarme, Cash-Konto und Einstellungen in einer Datei, z. B. für ein neues Handy. " +
-                "Laden über \"Datei wählen\" oben, die Sicherung ersetzt dann alle Daten. Der IBKR-Token ist nicht enthalten.",
-            color = TwColors.Muted, fontSize = 13.sp,
-        )
-        Button(onClick = onExport) { Text("Sicherung speichern") }
-
-        Section("IBKR (Interactive Brokers)")
-        ibkr()
-
-        Section("Homescreen-Widget")
-        Text(
-            "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Es zeigt die ersten ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist " +
-                "und aktualisiert sich etwa alle 15 Minuten (öfter erlaubt Android nicht). ⟳ im Widget lädt sofort neu.",
-            color = TwColors.Muted, fontSize = 13.sp,
-        )
-
-        Section("Daten")
+        Group("Daten übernehmen", "Dateien vom Desktop (portfolio, transactions, alerts, cash, config), eine Broker-CSV, ein IBKR-Bericht oder eine Sicherung. Vorhandenes bleibt, eine Sicherung ersetzt alles.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onImport) { Text("Datei wählen") }
+                OutlinedButton(onClick = onExport) { Text("Sicherung speichern") }
+            }
+        }
+        Group("IBKR (Interactive Brokers)") { ibkr() }
+        Group("Homescreen-Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt die ersten ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist und lädt etwa alle 15 Minuten neu.") {}
         val t = if (state.lastUpdate > 0) SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(state.lastUpdate)) else "noch nie"
-        Text("Kurse von Yahoo Finance, können verzögert sein. Zuletzt geladen: $t", color = TwColors.Muted, fontSize = 13.sp)
-        Text("Nur zur persönlichen Information, keine Anlage- oder Steuerberatung.", color = TwColors.Muted, fontSize = 12.sp)
+        Text("Kurse von Yahoo Finance, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
+            color = TwColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
     }
 }
 
+/** A settings block on a card, like the desktop option groups. */
 @Composable
-private fun Section(title: String) {
-    Text(title, color = TwColors.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+private fun Group(title: String, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(TwColors.Card, RoundedCornerShape(8.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, color = TwColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        if (hint != null) Text(hint, color = TwColors.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+        content()
+    }
 }

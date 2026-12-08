@@ -50,7 +50,7 @@ fun IbkrSection(ui: AppViewModel.IbkrUi, savedQuery: String, hasToken: Boolean, 
     var help by remember { mutableStateOf(false) }
     Text(
         "Liest Käufe, Verkäufe und Dividenden über einen Flex-Bericht. Der Zugang kann nur Berichte abrufen, nicht handeln.",
-        color = TwColors.Muted, fontSize = 13.sp,
+        color = TwColors.Muted, fontSize = 12.sp,
     )
     OutlinedTextField(
         token, { token = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -115,7 +115,7 @@ fun IbkrDialog(
                             ) {
                                 Checkbox(i in ui.use && enabled, { if (enabled) onToggle(i) }, enabled = enabled)
                                 Column(Modifier.weight(1f)) {
-                                    Text("${shortDate(t.date)}  ${t.type}  ${row.symbol.ifEmpty { t.ident + " ?" }}", fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1)
+                                    Text("${shortDate(t.date)}  ${t.type}  ${row.symbol.ifEmpty { t.ident + " ?" }}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                     Text(
                                         (if (t.type == Transaction.DIVIDEND) Fmt.money(t.price, t.currency) + (if (t.fee > 0) " − Steuer ${Fmt.number(t.fee, 2)}" else "")
                                         else "${Fmt.number(t.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(t.price)} ${t.currency}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")) +
@@ -142,7 +142,7 @@ fun IbkrDialog(
                                 ) {
                                     Checkbox(i in ui.cashUse && enabled, { if (enabled) onToggleCash(i) }, enabled = enabled)
                                     Column(Modifier.weight(1f)) {
-                                        Text("${shortDate(c.date)}  ${c.kind}  ${Fmt.signedMoney(c.amount, c.currency)}", fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1)
+                                        Text("${shortDate(c.date)}  ${c.kind}  ${Fmt.signedMoney(c.amount, c.currency)}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                         Text((c.text.ifBlank { "" } + "  · " + row.state.label).trim(' ', '·'), color = if (row.state == CashPlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp, maxLines = 2)
                                     }
                                 }
@@ -163,9 +163,9 @@ fun IbkrDialog(
                     LazyColumn(Modifier.heightIn(max = 300.dp)) {
                         itemsIndexed(checks) { _, c ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                                Text(c.ticker, fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1.4f), maxLines = 1)
-                                Text(Fmt.number(c.ibkr, 4), fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                Text(Fmt.number(c.app, 4), fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text(c.ticker, fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1.4f), maxLines = 1)
+                                Text(Fmt.number(c.ibkr, 4), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Text(Fmt.number(c.app, 4), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                 Text(if (c.ok) "✓" else "≠", color = if (c.ok) TwColors.Up else TwColors.Down, modifier = Modifier.width(24.dp))
                             }
                         }

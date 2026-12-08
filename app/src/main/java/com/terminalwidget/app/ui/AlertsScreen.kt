@@ -98,13 +98,13 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
         Row(Modifier.fillMaxWidth().clickable { menu = true }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (a.kind.portfolio) "Depot" else a.ticker, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text(if (a.kind.portfolio) "Depot" else a.ticker, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
                     Spacer(Modifier.padding(4.dp))
                     Box(Modifier.background(badge.copy(alpha = 0.18f)).padding(horizontal = 5.dp)) {
                         Text(status.label, color = badge, fontSize = 11.sp)
                     }
                 }
-                Text(Alerts.describe(a), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Text(Alerts.describe(a), fontSize = 13.sp, fontFamily = TwFonts.Num)
                 val sub = buildList {
                     if (ev.ok) add(ev.text) else add("wartet auf Kurse")
                     if (a.triggered && a.triggeredAt > 0) add("ausgelöst ${df.format(Date(a.triggeredAt))}")

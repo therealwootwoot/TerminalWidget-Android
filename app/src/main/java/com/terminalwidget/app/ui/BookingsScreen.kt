@@ -71,18 +71,18 @@ fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -
                 else -> TwColors.Accent
             }
             Row(Modifier.fillMaxWidth().clickable { onEdit(t) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(shortDate(t.date), color = TwColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(66.dp))
+                Text(shortDate(t.date), color = TwColors.Muted, fontSize = 12.sp, fontFamily = TwFonts.Num, modifier = Modifier.width(66.dp))
                 Column(Modifier.weight(1f)) {
                     Row {
                         Text(t.type, color = col, fontSize = 12.sp, modifier = Modifier.width(68.dp))
-                        Text(t.ticker, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                        Text(t.ticker, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num, fontSize = 13.sp)
                     }
                     val detail = if (t.type == Transaction.DIVIDEND) "brutto ${Fmt.money(t.price, t.currency)}" + (if (t.fee > 0) ", Steuer ${Fmt.money(t.fee, t.currency)}" else "")
                     else "${Fmt.number(t.shares, if (t.shares % 1.0 == 0.0) 0 else 4)} × ${Fmt.price(t.price)} ${t.currency}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")
                     Text(detail, color = TwColors.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(Fmt.signedMoney(t.cashAmount, t.currency), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    Text(Fmt.signedMoney(t.cashAmount, t.currency), fontFamily = TwFonts.Num, fontSize = 12.sp)
                     if (t.type == Transaction.SELL && t.realized != 0.0) {
                         Text("G/V " + Fmt.signedMoney(t.realized, t.currency), color = TwColors.forChange(t.realized), fontSize = 11.sp)
                     }
@@ -198,7 +198,7 @@ fun CsvReviewDialog(review: AppViewModel.CsvReview, cashOn: Boolean, onDismiss: 
                         Row(Modifier.fillMaxWidth().background(if (r.ok) TwColors.Card else TwColors.Down.copy(alpha = 0.08f)).padding(6.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("${shortDate(r.date)}  ${r.type.ifEmpty { "?" }}  ${review.symbols[r.ident] ?: r.ident}",
-                                    fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1)
+                                    fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                 Text(
                                     if (r.ok && r.cash) Fmt.signedMoney(r.amount, r.currency) + (if (withCash) "  · Cash-Konto" else "  · nicht übernommen")
                                     else if (r.ok) (if (r.type == Transaction.DIVIDEND) Fmt.money(r.price, r.currency) else "${Fmt.number(r.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(r.price)} ${r.currency}") +

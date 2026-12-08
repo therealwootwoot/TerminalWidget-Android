@@ -48,18 +48,18 @@ fun DepotScreen(state: AppState, onOpen: (String) -> Unit, onEdit: (Position) ->
             Card(colors = CardDefaults.cardColors(containerColor = TwColors.Card), modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Depotwert", color = TwColors.Muted, fontSize = 12.sp)
-                    Text(Fmt.money(sum.marketValue, sum.base), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text(Fmt.money(sum.marketValue, sum.base), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
                     Spacer(Modifier.height(6.dp))
                     Row {
                         Column(Modifier.weight(1f)) {
                             Text("Heute", color = TwColors.Muted, fontSize = 12.sp)
                             Text(Fmt.signedMoney(sum.dayPnl, sum.base) + (sum.dayPct?.let { "  " + Fmt.pct(it) } ?: ""),
-                                color = TwColors.forChange(sum.dayPnl), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                                color = TwColors.forChange(sum.dayPnl), fontFamily = TwFonts.Num, fontSize = 13.sp)
                         }
                         Column(Modifier.weight(1f)) {
                             Text("Gesamt G/V", color = TwColors.Muted, fontSize = 12.sp)
                             Text(Fmt.signedMoney(sum.pnl, sum.base) + (sum.pnlPct?.let { "  " + Fmt.pct(it) } ?: ""),
-                                color = TwColors.forChange(sum.pnl), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                                color = TwColors.forChange(sum.pnl), fontFamily = TwFonts.Num, fontSize = 13.sp)
                         }
                     }
                     state.cashInfo?.let { ci ->
@@ -68,11 +68,11 @@ fun DepotScreen(state: AppState, onOpen: (String) -> Unit, onEdit: (Position) ->
                         Row {
                             Column(Modifier.weight(1f)) {
                                 Text("Cash", color = TwColors.Muted, fontSize = 12.sp)
-                                Text(Fmt.money(ci.balance, ci.currency), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                                Text(Fmt.money(ci.balance, ci.currency), fontFamily = TwFonts.Num, fontSize = 13.sp)
                             }
                             if (inBase != null) Column(Modifier.weight(1f)) {
                                 Text("Depot + Cash", color = TwColors.Muted, fontSize = 12.sp)
-                                Text(Fmt.money(sum.marketValue + inBase, sum.base), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                                Text(Fmt.money(sum.marketValue + inBase, sum.base), fontFamily = TwFonts.Num, fontSize = 13.sp)
                             }
                         }
                     }
@@ -104,7 +104,7 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(p.ticker, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text(p.ticker, fontWeight = FontWeight.Bold, fontFamily = TwFonts.Num)
             Text(
                 "${Fmt.number(p.shares, if (p.shares % 1.0 == 0.0) 0 else 4)} Stk · Ø ${Fmt.money(p.avgPrice, p.currency)}",
                 color = TwColors.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -113,8 +113,8 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
             if (share != null) Text("${Fmt.number(share, 1)} % vom Depot", color = TwColors.Muted, fontSize = 11.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(v.marketValue?.let { Fmt.money(it, base) } ?: "–", fontFamily = FontFamily.Monospace, fontSize = 14.sp)
-            Text(v.pnl?.let { Fmt.signedMoney(it, base) } ?: "", color = TwColors.forChange(v.pnl), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(v.marketValue?.let { Fmt.money(it, base) } ?: "–", fontFamily = TwFonts.Num, fontSize = 14.sp)
+            Text(v.pnl?.let { Fmt.signedMoney(it, base) } ?: "", color = TwColors.forChange(v.pnl), fontSize = 12.sp, fontFamily = TwFonts.Num)
             Text(v.quote?.changePct?.let { "Heute " + Fmt.pct(it) } ?: "", color = TwColors.forChange(v.quote?.changePct), fontSize = 11.sp)
         }
         Spacer(Modifier.width(4.dp))
