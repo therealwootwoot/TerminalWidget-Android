@@ -2,6 +2,7 @@ package com.terminalwidget.app.ui
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +66,7 @@ fun WatchlistScreen(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     onDepot: (() -> Unit)? = null,
+    lists: ListActions? = null,
 ) {
     val now = System.currentTimeMillis() / 1000
     var sortCol by rememberSaveable { mutableStateOf("") }
@@ -99,8 +101,12 @@ fun WatchlistScreen(
         }
     }
     if (state.watchlist.isEmpty()) {
-        EmptyState(TwIcons.Watchlist, "Deine Watchlist ist leer", "Füge Aktien, ETFs, Indizes oder Kryptowährungen hinzu und verfolge sie live.",
-            modifier.padding(top = 60.dp), "Wert hinzufügen", onAdd)
+        Column(modifier.fillMaxSize()) {
+            if (lists != null) ListBar(state, lists, Modifier.padding(top = 4.dp))
+            val name = state.lists.firstOrNull { it.id == state.activeList }?.name ?: "Watchlist"
+            EmptyState(TwIcons.Watchlist, "„$name“ ist leer", "Füge Aktien, ETFs, Indizes oder Kryptowährungen hinzu und verfolge sie live.",
+                Modifier.padding(top = 40.dp), "Wert hinzufügen", onAdd)
+        }
         return
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -108,9 +114,10 @@ fun WatchlistScreen(
             DepotHeroCard(state, onDepot, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         }
         item(key = "movers") { MoversRow(state, onOpen) }
+        if (lists != null) item(key = "lists") { ListBar(state, lists, Modifier.padding(top = 18.dp)) }
         item(key = "head") {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = if (lists != null) 6.dp else 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
                 Box {
                     val label = SORTS.first { it.first == sortCol }.second + if (sortCol.isNotEmpty()) (if (desc) "  ↓" else "  ↑") else ""
                     Text(label, style = TwType.Label, color = TwColors.Accent,
@@ -140,6 +147,8 @@ fun WatchlistScreen(
                 onMove = if (sortCol.isEmpty()) ({ d -> onMove(s, d) }) else null,
                 onRemove = { onRemove(s) },
                 modifier = Modifier.background(TwColors.Bg),
+                others = if (lists != null) state.lists.filter { it.id != state.activeList } else emptyList(),
+                onCopy = { target, move -> lists?.copy?.invoke(s, target, move) },
             )
             }
         }
@@ -150,6 +159,8 @@ fun WatchlistScreen(
 private fun WatchRow(
     symbol: String, quote: Quote?, held: Boolean, nowSec: Long,
     onClick: () -> Unit, onMove: ((Int) -> Unit)?, onRemove: () -> Unit, modifier: Modifier = Modifier,
+    others: List<com.terminalwidget.app.data.WatchlistRef> = emptyList(),
+    onCopy: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = quote?.changePct
@@ -216,6 +227,10 @@ private fun WatchRow(
             if (onMove != null) {
                 DropdownMenuItem(text = { Text("Nach oben", style = TwType.Body) }, onClick = { menu = false; onMove(-1) })
                 DropdownMenuItem(text = { Text("Nach unten", style = TwType.Body) }, onClick = { menu = false; onMove(1) })
+            }
+            others.forEach { o ->
+                DropdownMenuItem(text = { Text("Nach „${o.name}“ verschieben", style = TwType.Body) }, onClick = { menu = false; onCopy(o.id, true) })
+                DropdownMenuItem(text = { Text("In „${o.name}“ kopieren", style = TwType.Body) }, onClick = { menu = false; onCopy(o.id, false) })
             }
             DropdownMenuItem(text = { Text("Entfernen", style = TwType.Body, color = TwColors.Down) }, onClick = { menu = false; onRemove() })
         }
@@ -301,4 +316,91 @@ fun SwipeToRemove(onRemove: () -> Unit, modifier: Modifier = Modifier, content: 
             }
         },
     ) { content() }
+}
+
+/** What the watchlist switcher can do. */
+class ListActions(
+    val switch: (String) -> Unit,
+    val create: (String) -> Unit,
+    val rename: (String, String) -> Unit,
+    val delete: (String) -> Unit,
+    val move: (String, Int) -> Unit,
+    val widget: (String) -> Unit,
+    val copy: (String, String, Boolean) -> Unit,
+)
+
+/** The watchlists as tabs: tap to switch, long press for rename / order / widget / delete, + for a new one. */
+@Composable
+fun ListBar(state: AppState, a: ListActions, modifier: Modifier = Modifier) {
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var nameAsk by remember { mutableStateOf<Pair<String?, String>?>(null) } // (id or null = new, current name)
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(state.lists, key = { it.id }) { w ->
+            val on = w.id == state.activeList
+            val n = state.listSymbols[w.id]?.size ?: 0
+            Box {
+                val bg by androidx.compose.animation.animateColorAsState(if (on) TwColors.Text else TwColors.Card, label = "lb")
+                val fg by androidx.compose.animation.animateColorAsState(if (on) TwColors.Bg else TwColors.Muted, label = "lf")
+                Row(
+                    Modifier.clip(PillShape).background(bg).pressable({ if (!on) a.switch(w.id) }, { menuFor = w.id })
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(w.name, style = TwType.Label, color = fg, maxLines = 1)
+                    Spacer(Modifier.width(6.dp))
+                    Text(n.toString(), style = TwType.Caption, color = fg.copy(alpha = 0.6f))
+                    if (w.id == state.widgetList && state.lists.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(TwIcons.Widget, "im Widget", tint = fg.copy(alpha = 0.6f), modifier = Modifier.size(12.dp))
+                    }
+                }
+                DropdownMenu(menuFor == w.id, { menuFor = null }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
+                    DropdownMenuItem(text = { Text("Umbenennen", style = TwType.Body) }, onClick = { menuFor = null; nameAsk = w.id to w.name })
+                    if (state.lists.size > 1) {
+                        DropdownMenuItem(text = { Text("Im Widget zeigen", style = TwType.Body) }, onClick = { menuFor = null; a.widget(w.id) })
+                        DropdownMenuItem(text = { Text("Nach links", style = TwType.Body) }, onClick = { menuFor = null; a.move(w.id, -1) })
+                        DropdownMenuItem(text = { Text("Nach rechts", style = TwType.Body) }, onClick = { menuFor = null; a.move(w.id, 1) })
+                        DropdownMenuItem(text = { Text("Löschen", style = TwType.Body, color = TwColors.Down) }, onClick = { menuFor = null; confirmDelete = w.id })
+                    }
+                }
+            }
+        }
+        item(key = "+") {
+            Box(
+                Modifier.size(36.dp).clip(PillShape).background(TwColors.Card).border(1.dp, TwColors.Stroke, PillShape).pressable({ nameAsk = null to "" }),
+                contentAlignment = Alignment.Center,
+            ) { Text("+", style = TwType.Headline, color = TwColors.Accent) }
+        }
+    }
+    nameAsk?.let { (id, current) ->
+        var t by remember(id) { mutableStateOf(current) }
+        TwSheet(
+            onDismissRequest = { nameAsk = null },
+            title = { Text(if (id == null) "Neue Watchlist" else "Watchlist umbenennen") },
+            text = {
+                OutlinedTextField(t, { t = it.take(30) }, singleLine = true, placeholder = { Text("z. B. Tech, Dividenden, Krypto", color = TwColors.Faint) },
+                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                TextButton(enabled = t.isNotBlank(), onClick = { if (id == null) a.create(t) else a.rename(id, t); nameAsk = null }) {
+                    Text(if (id == null) "Anlegen" else "Speichern")
+                }
+            },
+            dismissButton = { TextButton(onClick = { nameAsk = null }) { Text("Abbrechen", color = TwColors.Muted) } },
+        )
+    }
+    confirmDelete?.let { id ->
+        val w = state.lists.firstOrNull { it.id == id }
+        TwSheet(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("„${w?.name}“ löschen?") },
+            text = { Text("Die Watchlist mit ${state.listSymbols[id]?.size ?: 0} Werten wird gelöscht. Positionen und Alarme bleiben.") },
+            confirmButton = { TextButton(onClick = { a.delete(id); confirmDelete = null }) { Text("Löschen", color = TwColors.Down) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Abbrechen", color = TwColors.Muted) } },
+        )
+    }
 }

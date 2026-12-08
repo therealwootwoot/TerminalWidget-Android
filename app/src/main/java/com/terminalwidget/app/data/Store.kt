@@ -10,6 +10,8 @@ import com.terminalwidget.core.Position
 import com.terminalwidget.core.Quote
 import com.terminalwidget.core.StateCodec
 
+data class WatchlistRef(val id: String, val name: String)
+
 /** Persists the app state in SharedPreferences (JSON via :core StateCodec). */
 class Store(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
@@ -19,9 +21,38 @@ class Store(context: Context) {
         get() = prefs.getBoolean("onboarded", false) || prefs.contains(K_WATCHLIST) || prefs.contains(K_POSITIONS)
         set(v) = prefs.edit().putBoolean("onboarded", v).apply()
 
+    /** The active watchlist (the one the start screen shows). */
     var watchlist: List<String>
-        get() = StateCodec.decodeWatchlist(prefs.getString(K_WATCHLIST, null)) ?: DEFAULT_WATCHLIST
-        set(v) = prefs.edit().putString(K_WATCHLIST, StateCodec.encodeWatchlist(v)).apply()
+        get() = watchlistOf(activeWatchlist)
+        set(v) = setWatchlistOf(activeWatchlist, v)
+
+    /** All watchlists in display order; "main" is the original list under the old key. */
+    var watchlists: List<WatchlistRef>
+        get() = prefs.getString(K_LISTS, null)?.lines()?.mapNotNull { l ->
+            val i = l.indexOf('|'); if (i <= 0) null else WatchlistRef(l.substring(0, i), l.substring(i + 1))
+        }?.takeIf { it.isNotEmpty() } ?: listOf(WatchlistRef(MAIN, "Watchlist"))
+        set(v) = prefs.edit().putString(K_LISTS, v.joinToString("\n") { "${it.id}|${it.name.replace("\n", " ")}" }).apply()
+
+    var activeWatchlist: String
+        get() = prefs.getString("wl_active", null)?.takeIf { id -> watchlists.any { it.id == id } } ?: watchlists.first().id
+        set(v) = prefs.edit().putString("wl_active", v).apply()
+
+    /** Watchlist shown in the home screen widget. */
+    var widgetWatchlist: String
+        get() = prefs.getString("wl_widget", null)?.takeIf { id -> watchlists.any { it.id == id } } ?: activeWatchlist
+        set(v) = prefs.edit().putString("wl_widget", v).apply()
+
+    fun watchlistOf(id: String): List<String> =
+        StateCodec.decodeWatchlist(prefs.getString(key(id), null)) ?: if (id == MAIN) DEFAULT_WATCHLIST else emptyList()
+
+    fun setWatchlistOf(id: String, v: List<String>) = prefs.edit().putString(key(id), StateCodec.encodeWatchlist(v)).apply()
+
+    fun removeWatchlistData(id: String) = prefs.edit().remove(key(id)).apply()
+
+    /** Every symbol of every watchlist, for refreshing quotes. */
+    fun allWatchlistSymbols(): List<String> = watchlists.flatMap { watchlistOf(it.id) }.distinct()
+
+    private fun key(id: String) = if (id == MAIN) K_WATCHLIST else "$K_WATCHLIST:$id"
 
     var positions: List<Position>
         get() = StateCodec.decodePositions(prefs.getString(K_POSITIONS, null)) ?: emptyList()
@@ -101,6 +132,8 @@ class Store(context: Context) {
         // same start list as the desktop widget
         val DEFAULT_WATCHLIST = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN")
         private const val K_WATCHLIST = "watchlist"
+        private const val K_LISTS = "wl_lists"
+        const val MAIN = "main"
         private const val K_POSITIONS = "positions"
         private const val K_QUOTES = "quotes"
         private const val K_FX = "fx"

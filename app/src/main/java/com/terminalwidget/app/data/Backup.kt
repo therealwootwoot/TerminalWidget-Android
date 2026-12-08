@@ -32,6 +32,10 @@ object Backup {
             put(MARK, 1)
             put("Created", java.time.Instant.now().toString())
             put("Watchlist", el(StateCodec.encodeWatchlist(store.watchlist)))
+            put("Watchlists", kotlinx.serialization.json.JsonArray(store.watchlists.map { w ->
+                buildJsonObject { put("Id", w.id); put("Name", w.name); put("Symbols", el(StateCodec.encodeWatchlist(store.watchlistOf(w.id)))) }
+            }))
+            put("ActiveWatchlist", store.activeWatchlist)
             put("Portfolio", el(StateCodec.encodePositions(store.positions)))
             put("Transactions", el(StateCodec.encodeTransactions(store.transactions)))
             put("Alerts", el(StateCodec.encodeAlerts(store.alerts)))
@@ -59,7 +63,18 @@ object Backup {
         val tx = StateCodec.decodeTransactions(part("Transactions"))
         val al = StateCodec.decodeAlerts(part("Alerts"))
         val cash = StateCodec.decodeCash(part("Cash"))
-        wl?.let { store.watchlist = it }
+        val lists = (o["Watchlists"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { e ->
+            val w = e as? JsonObject ?: return@mapNotNull null
+            val id = (w["Id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            val name = (w["Name"] as? JsonPrimitive)?.content ?: id
+            Triple(id, name, StateCodec.decodeWatchlist(w["Symbols"]?.toString()) ?: emptyList())
+        }
+        if (!lists.isNullOrEmpty()) {
+            store.watchlists.forEach { store.removeWatchlistData(it.id) }
+            store.watchlists = lists.map { WatchlistRef(it.first, it.second) }
+            lists.forEach { store.setWatchlistOf(it.first, it.third) }
+            (o["ActiveWatchlist"] as? JsonPrimitive)?.content?.let { store.activeWatchlist = it }
+        } else wl?.let { store.watchlist = it }
         pos?.let { store.positions = it }
         tx?.let { store.transactions = it }
         al?.let { store.alerts = it }

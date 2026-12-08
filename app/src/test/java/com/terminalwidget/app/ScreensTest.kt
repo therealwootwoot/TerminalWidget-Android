@@ -64,6 +64,9 @@ class ScreensTest {
 
     @Before fun seed() {
         val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        store.watchlists = listOf(com.terminalwidget.app.data.WatchlistRef("main", "Favoriten"), com.terminalwidget.app.data.WatchlistRef("l2", "Dividenden"), com.terminalwidget.app.data.WatchlistRef("l3", "Tech"))
+        store.setWatchlistOf("l2", listOf("SAP.DE", "MSFT"))
+        store.setWatchlistOf("l3", listOf("NVDA", "AMD"))
         store.watchlist = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN", "SAP.DE")
         store.quotes = listOf(
             quote("NVDA", "NVIDIA Corporation", "USD", 129.54, 130.83, 1, 27.1, 130.2),

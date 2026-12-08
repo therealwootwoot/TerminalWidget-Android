@@ -48,14 +48,17 @@ class TickerWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val store = Store(context)
-        val symbols = store.watchlist.take(MAX_ROWS)
+        val listId = store.widgetWatchlist
+        val symbols = store.watchlistOf(listId).take(MAX_ROWS)
+        val title = store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
+        val many = store.watchlists.size > 1
         val quotes = store.quotes
         val updated = store.lastUpdate
-        provideContent { Content(symbols, quotes, updated) }
+        provideContent { Content(title, many, symbols, quotes, updated) }
     }
 
     @Composable
-    private fun Content(symbols: List<String>, quotes: Map<String, Quote>, updated: Long) {
+    private fun Content(title: String, many: Boolean, symbols: List<String>, quotes: Map<String, Quote>, updated: Long) {
         val size = androidx.glance.LocalSize.current
         val rows = ((size.height.value - 44f) / 30f).toInt().coerceIn(1, MAX_ROWS)
         val wide = size.width.value >= 200f
@@ -64,7 +67,12 @@ class TickerWidget : GlanceAppWidget() {
                 .clickable(actionStartActivity<MainActivity>()),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Watchlist", style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                // with several watchlists, tapping the title shows the next one
+                Text(
+                    title + if (many) "  ›" else "", maxLines = 1,
+                    style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    modifier = if (many) GlanceModifier.clickable(actionRunCallback<NextListAction>()) else GlanceModifier,
+                )
                 Spacer(GlanceModifier.defaultWeight())
                 val t = if (updated > 0) SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
                 Text(
@@ -135,5 +143,15 @@ class TickerWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         RefreshWorker.schedule(context)
+    }
+}
+
+class NextListAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val store = Store(context)
+        val lists = store.watchlists
+        val i = lists.indexOfFirst { it.id == store.widgetWatchlist }
+        store.widgetWatchlist = lists[(i + 1).mod(lists.size)].id
+        TickerWidget.updateAll(context)
     }
 }

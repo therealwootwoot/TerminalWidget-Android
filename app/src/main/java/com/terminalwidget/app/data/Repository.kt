@@ -35,7 +35,7 @@ object Repository {
         val positions = store.positions
         val alerts = store.alerts
         val alertTickers = alerts.filterNot { it.kind.portfolio }.map { it.ticker }
-        val symbols = (store.watchlist + positions.map { it.ticker } + alertTickers).distinct()
+        val symbols = (store.allWatchlistSymbols() + positions.map { it.ticker } + alertTickers).distinct()
         val old = store.quotes
         val failed = ArrayList<String>()
 

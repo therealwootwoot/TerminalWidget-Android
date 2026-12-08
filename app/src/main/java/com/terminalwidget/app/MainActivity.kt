@@ -283,7 +283,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 )
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
-                        WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true }, onDepot = { tab = Tab.Depot })
+                        WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true }, onDepot = { tab = Tab.Depot },
+                            lists = remember(vm) { com.terminalwidget.app.ui.ListActions(vm::switchList, vm::createList, vm::renameList, vm::deleteList, vm::moveList, vm::setWidgetList, vm::copyToList) })
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {
@@ -310,6 +311,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         }
                     }
                     Tab.Settings -> SettingsScreen(state, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) },
+                        onWidgetList = vm::setWidgetList,
                         onExport = { exporter.launch("terminalwidget-sicherung-${java.time.LocalDate.now()}.json") },
                         ibkr = {
                             IbkrSection(ibkr, vm.ibkrQuery, vm.ibkrHasToken, onFetch = vm::ibkrFetch,

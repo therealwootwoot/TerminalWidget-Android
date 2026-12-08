@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import java.util.Locale
 fun SettingsScreen(
     state: AppState, onBase: (String) -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier,
     onExport: () -> Unit = {},
+    onWidgetList: (String) -> Unit = {},
     ibkr: @Composable () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -56,7 +58,15 @@ fun SettingsScreen(
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
 
         SectionHeader("Homescreen")
-        Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt die ersten ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist und lädt etwa alle 15 Minuten neu.")
+        Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt bis zu ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte und lädt etwa alle 15 Minuten neu." +
+            if (state.lists.size > 1) " Ein Tipp auf den Titel im Widget zeigt die nächste Watchlist." else "") {
+            if (state.lists.size > 1) {
+                Text("Watchlist im Widget", style = TwType.Caption, color = TwColors.Muted)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.lists.forEach { w -> Chip(w.name, w.id == state.widgetList) { onWidgetList(w.id) } }
+                }
+            }
+        }
 
         val t = if (state.lastUpdate > 0) SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(state.lastUpdate)) else "noch nie"
         Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {

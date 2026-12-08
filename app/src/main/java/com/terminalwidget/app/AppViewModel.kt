@@ -73,6 +73,11 @@ data class AppState(
     /** last refresh reached no quote server */
     val offline: Boolean = false,
     val onboarded: Boolean = true,
+    val lists: List<com.terminalwidget.app.data.WatchlistRef> = emptyList(),
+    val activeList: String = com.terminalwidget.app.data.Store.MAIN,
+    val widgetList: String = com.terminalwidget.app.data.Store.MAIN,
+    /** symbols per other watchlist, for "in list X" hints */
+    val listSymbols: Map<String, List<String>> = emptyMap(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -130,6 +135,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         transactions = store.transactions,
         cash = store.cash,
         onboarded = store.onboarded,
+        lists = store.watchlists,
+        activeList = store.activeWatchlist,
+        widgetList = store.widgetWatchlist,
+        listSymbols = store.watchlists.associate { it.id to store.watchlistOf(it.id) },
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -182,6 +191,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _undo = MutableStateFlow<Undo?>(null)
     val undo: StateFlow<Undo?> = _undo.asStateFlow()
     fun clearUndo() { _undo.value = null }
+
+    // ---- Several watchlists ----
+    private fun listsChanged() {
+        _state.value = loadState().copy(refreshing = _state.value.refreshing, offline = _state.value.offline)
+        viewModelScope.launch { TickerWidget.updateAll(getApplication()) }
+    }
+
+    fun switchList(id: String) { store.activeWatchlist = id; listsChanged() }
+
+    fun createList(name: String) {
+        val n = name.trim().ifEmpty { return }
+        val id = "l" + System.currentTimeMillis().toString(36)
+        store.watchlists = store.watchlists + com.terminalwidget.app.data.WatchlistRef(id, n)
+        store.setWatchlistOf(id, emptyList())
+        store.activeWatchlist = id
+        listsChanged()
+    }
+
+    fun renameList(id: String, name: String) {
+        val n = name.trim().ifEmpty { return }
+        store.watchlists = store.watchlists.map { if (it.id == id) it.copy(name = n) else it }
+        listsChanged()
+    }
+
+    fun deleteList(id: String) {
+        val lists = store.watchlists
+        if (lists.size <= 1) return
+        val ref = lists.first { it.id == id }
+        val symbols = store.watchlistOf(id)
+        val wasActive = store.activeWatchlist == id
+        store.watchlists = lists.filterNot { it.id == id }
+        store.removeWatchlistData(id)
+        if (wasActive) store.activeWatchlist = store.watchlists.first().id
+        _undo.value = Undo("„${ref.name}“ gelöscht") {
+            store.watchlists = lists
+            store.setWatchlistOf(id, symbols)
+            if (wasActive) store.activeWatchlist = id
+            listsChanged()
+        }
+        listsChanged()
+    }
+
+    fun moveList(id: String, delta: Int) {
+        val l = store.watchlists.toMutableList()
+        val i = l.indexOfFirst { it.id == id }; val j = i + delta
+        if (i < 0 || j !in l.indices) return
+        l.add(j, l.removeAt(i)); store.watchlists = l; listsChanged()
+    }
+
+    /** Copies (or moves) a symbol from the active list into another one. */
+    fun copyToList(symbol: String, target: String, move: Boolean) {
+        val t = store.watchlistOf(target)
+        if (symbol !in t) store.setWatchlistOf(target, t + symbol)
+        if (move) store.watchlist = store.watchlist - symbol
+        val name = store.watchlists.firstOrNull { it.id == target }?.name ?: ""
+        listsChanged()
+        _state.update { it.copy(message = if (move) "$symbol nach „$name“ verschoben" else "$symbol in „$name“ kopiert") }
+    }
+
+    fun setWidgetList(id: String) { store.widgetWatchlist = id; listsChanged() }
 
     /** First run: start with the sample watchlist, or empty. */
     fun finishOnboarding(sample: Boolean) {
