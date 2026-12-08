@@ -99,7 +99,7 @@ private fun BookingRow(t: Transaction, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().pressable(onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(t.date.takeLast(2), style = TwType.Headline, color = TwColors.Text)
-            Text(t.type.take(4).uppercase(), style = TwType.Overline.copy(fontSize = 9.sp), color = col)
+            Text(when (t.type) { Transaction.BUY -> "KAUF"; Transaction.SELL -> "VERK."; Transaction.DIVIDEND -> "DIV."; else -> t.type.take(4).uppercase() }, style = TwType.Overline.copy(fontSize = 9.sp), color = col)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

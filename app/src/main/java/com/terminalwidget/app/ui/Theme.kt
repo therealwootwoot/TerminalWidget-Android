@@ -66,7 +66,7 @@ object TwColors {
     )
 
     fun forChange(v: Double?): Color = when {
-        v == null -> Muted
+        v == null || v == 0.0 -> Muted
         v >= 0 -> Up
         else -> Down
     }
