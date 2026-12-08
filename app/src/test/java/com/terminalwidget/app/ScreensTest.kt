@@ -121,12 +121,13 @@ class ScreensTest {
         shell("10-klein-grosse-schrift")
     }
 
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun addSheet() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
         compose.onAllNodesWithContentDescription("Hinzufügen", useUnmergedTree = true).onFirst().performClick()
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/screens/11-hinzufuegen.png")
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/11-hinzufuegen.png")
     }
     @Test fun depot() = shell("02-depot", "Depot")
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
