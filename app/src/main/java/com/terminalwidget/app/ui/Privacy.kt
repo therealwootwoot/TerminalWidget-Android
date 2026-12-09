@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.terminalwidget.core.Fmt
+import kotlinx.coroutines.launch
 
 /** "Beträge ausblenden": depot amounts show as •••• (prices and percentages stay visible). */
 object Privacy {
@@ -25,6 +26,8 @@ object Privacy {
     fun toggle(context: Context) {
         hidden = !hidden
         context.getSharedPreferences("tw_ui", 0).edit().putBoolean("hide_amounts", hidden).apply()
+        val app = context.applicationContext
+        kotlinx.coroutines.MainScope().launch { com.terminalwidget.app.widget.TickerWidget.updateAll(app) }
     }
 
     private val DIGITS = Regex("[0-9][0-9.,]*")

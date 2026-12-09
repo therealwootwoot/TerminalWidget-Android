@@ -3,4 +3,6 @@
     <string name="app_name">TerminalWidget</string>
     <string name="widget_name">Terminal Ticker</string>
     <string name="widget_description">Kurse deiner Watchlist mit Tagesänderung</string>
+    <string name="depot_widget_name">Terminal Depot</string>
+    <string name="depot_widget_description">Depotwert, Tagesänderung, G/V und größte Bewegungen</string>
 </resources>

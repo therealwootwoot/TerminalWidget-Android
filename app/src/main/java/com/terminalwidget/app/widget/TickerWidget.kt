@@ -129,6 +129,7 @@ class TickerWidget : GlanceAppWidget() {
 
         suspend fun updateAll(context: Context) {
             runCatching { TickerWidget().updateAll(context) }
+            runCatching { DepotWidget().updateAll(context) }
         }
     }
 }

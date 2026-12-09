@@ -92,7 +92,7 @@ fun ChartScreen(
 
         val model = chart.model
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TwColors.Panel)) {
-            if (model != null && s != null) {
+            if (model != null && s != null && model.bars.isNotEmpty()) {
                 TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = if (o.showRsi) 400.dp else 320.dp)
             } else if (chart.error != null) {
                 Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
@@ -128,7 +128,7 @@ fun ChartScreen(
             SecondaryButton("Alarm", onAlert, Modifier.weight(1f), icon = TwIcons.Bell)
         }
 
-        if (model != null && s != null) {
+        if (model != null && s != null && model.bars.isNotEmpty()) {
             val hi = model.bars.maxOf { it.high }
             val lo = model.bars.minOf { it.low }
             val periodPct = model.basePrice.takeIf { it > 0 }?.let { (model.bars.last().close - it) / it * 100 }

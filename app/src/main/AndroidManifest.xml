@@ -36,5 +36,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/ticker_widget_info" />
         </receiver>
+        <receiver
+            android:name=".widget.DepotWidgetReceiver"
+            android:exported="true"
+            android:label="@string/depot_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/depot_widget_info" />
+        </receiver>
     </application>
 </manifest>
