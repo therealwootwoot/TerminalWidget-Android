@@ -120,6 +120,14 @@ class Store(context: Context) {
         get() = Secret.unprotect(prefs.getString("ibkr_token", null))
         set(v) = prefs.edit().putString("ibkr_token", if (v.isBlank()) "" else Secret.protect(v.trim())).apply()
 
+    /** Depot report notifications (Mon–Fri), on by default. */
+    var reportMorning: Boolean
+        get() = prefs.getBoolean("report_morning", true)
+        set(v) = prefs.edit().putBoolean("report_morning", v).apply()
+    var reportEvening: Boolean
+        get() = prefs.getBoolean("report_evening", true)
+        set(v) = prefs.edit().putBoolean("report_evening", v).apply()
+
     /** Ask for fingerprint / face / screen lock when the app opens. */
     var appLock: Boolean
         get() = prefs.getBoolean("app_lock", false)

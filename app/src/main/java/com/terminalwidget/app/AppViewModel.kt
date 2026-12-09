@@ -763,6 +763,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Set once the app lock was passed in this process. */
     var unlocked = false
 
+    /** Morning / evening report switches. */
+    private val _report = MutableStateFlow(store.reportMorning to store.reportEvening)
+    val report: StateFlow<Pair<Boolean, Boolean>> = _report.asStateFlow()
+    fun setReport(morning: Boolean, evening: Boolean) {
+        store.reportMorning = morning; store.reportEvening = evening
+        _report.value = morning to evening
+        com.terminalwidget.app.data.ReportWorker.schedule(getApplication())
+    }
+    fun testReport() { viewModelScope.launch { com.terminalwidget.app.data.ReportWorker.test(getApplication()) } }
+
     private val _appLock = MutableStateFlow(store.appLock)
     val appLock: StateFlow<Boolean> = _appLock.asStateFlow()
 

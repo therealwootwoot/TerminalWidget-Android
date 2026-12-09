@@ -106,6 +106,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
         RefreshWorker.schedule(this)
+        com.terminalwidget.app.data.ReportWorker.schedule(this)
         com.terminalwidget.app.ui.Privacy.load(this)
         Notifier.ensureChannel(this)
         if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -393,6 +394,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             IbkrSection(ibkr, conn, onFetch = vm::ibkrFetch,
                                 onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) },
                                 onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
+                        },
+                        report = {
+                            val r by vm.report.collectAsState()
+                            com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm::setReport, onTest = vm::testReport)
                         },
                         appLock = vm.appLock.collectAsState().value,
                         onAppLock = vm::setAppLock,

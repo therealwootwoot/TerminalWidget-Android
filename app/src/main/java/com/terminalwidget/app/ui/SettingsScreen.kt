@@ -41,6 +41,7 @@ fun SettingsScreen(
     onWidgetList: (String) -> Unit = {},
     ibkr: @Composable () -> Unit = {},
     backup: @Composable () -> Unit = {},
+    report: @Composable () -> Unit = {},
     appLock: Boolean = false,
     onAppLock: (Boolean) -> Unit = {},
 ) {
@@ -61,6 +62,9 @@ fun SettingsScreen(
         backup()
         Spacer(Modifier.height(10.dp))
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
+
+        SectionHeader("Benachrichtigungen")
+        report()
 
         SectionHeader("Sicherheit")
         Group(TwIcons.Shield, "App-Sperre", "Beim Öffnen und nach 30 Sekunden im Hintergrund mit Fingerabdruck, Gesicht oder Displaysperre entsperren. Das Widget bleibt sichtbar.") {
@@ -136,5 +140,21 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
         }
+    }
+}
+
+/** Morning / evening depot report switches. */
+@Composable
+fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean) -> Unit, onTest: () -> Unit) {
+    Group(TwIcons.Bell, "Tagesbericht", "Montag bis Freitag als Benachrichtigung: Depot-Ergebnis, größte Bewegungen im Depot und in der Watchlist. Freitagabend mit Wochenergebnis.") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Morgens, 8:30", style = TwType.Label, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(morning, { onChange(it, evening) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Abends nach US-Schluss, 22:15", style = TwType.Label, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(evening, { onChange(morning, it) })
+        }
+        SecondaryButton("Jetzt Probe senden", onTest)
     }
 }
