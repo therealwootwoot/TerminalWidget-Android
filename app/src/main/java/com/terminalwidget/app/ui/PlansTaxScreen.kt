@@ -78,7 +78,7 @@ fun SavingsPlansView(
                     TickerAvatar(p.ticker, 36.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(p.ticker, style = TwType.BodyStrong, maxLines = 1)
+                        Text(p.ticker, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1)
                         Text(
                             "am ${p.day}. · " + (next?.let { "nächster Kauf ${deDate(it.toString())}" } ?: if (p.active) "–" else "pausiert") +
                                 (if (p.pause.isNotBlank()) " · Pause ${SavingsPlans.formatPause(SavingsPlans.pauseMonths(p.pause))}" else ""),
@@ -208,7 +208,7 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
             est.byTicker.forEach { (sym, n, r) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text(sym, style = TwType.Label, modifier = Modifier.weight(1f))
+                    Text(sym, style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
                     Text("$n Verk.", style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(end = 12.dp))
                     Text(pSignedMoney(r, base), style = TwType.Label, color = TwColors.forChange(r))
                 }
@@ -261,7 +261,7 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
 @Composable
 private fun HintRow(sym: String, what: String, effect: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(sym, style = TwType.Label, modifier = Modifier.width(84.dp), maxLines = 1)
+        Text(sym, style = TwType.Label, color = TwColors.Text, modifier = Modifier.width(84.dp), maxLines = 1)
         Text(what, style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.weight(1f))
         Text(effect, style = TwType.Label, color = TwColors.Up)
     }

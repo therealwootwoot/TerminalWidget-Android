@@ -96,7 +96,7 @@ private fun CalendarRow(e: CalendarEntry, state: AppState, held: Boolean, onClic
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.ticker, style = TwType.BodyStrong, maxLines = 1)
+                    Text(e.ticker, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1)
                     if (held) { Spacer(Modifier.width(6.dp)); Box(Modifier.size(6.dp).clip(CircleShape).background(TwColors.Accent)) }
                 }
                 Text(q?.name ?: "", style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

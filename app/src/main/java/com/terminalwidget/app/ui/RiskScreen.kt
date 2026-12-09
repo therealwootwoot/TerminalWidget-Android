@@ -99,14 +99,14 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
         TwCard {
             StatGrid(listOf(
                 Triple("Schwankung p.a.", pctOrDash(s.vol), TwColors.Text),
-                Triple("Rendite p.a. (heutige Gewichte)", if (s.annReturn.isNaN()) "–" else signedPct(s.annReturn, 1), if (s.annReturn.isNaN()) TwColors.Text else TwColors.forChange(s.annReturn)),
+                Triple("Rendite p.a.", if (s.annReturn.isNaN()) "–" else signedPct(s.annReturn, 1), if (s.annReturn.isNaN()) TwColors.Text else TwColors.forChange(s.annReturn)),
                 Triple("Schlechter Tag (VaR 95)", "−" + pctOrDash(s.var95, 2), TwColors.Down),
                 Triple("Sehr schlechter Tag (VaR 99)", "−" + pctOrDash(s.var99, 2), TwColors.Down),
-                Triple("Im Schnitt der 5 % schlechtesten Tage", "−" + pctOrDash(s.es95, 2), TwColors.Down),
-                Triple("Davon in " + base, if (s.var95.isNaN()) "–" else "−" + pMoney(s.var95 / 100 * total, base), TwColors.Down),
+                Triple("Ø schlechteste 5 %", "−" + pctOrDash(s.es95, 2), TwColors.Down),
+                Triple("VaR 95 in " + base, if (s.var95.isNaN()) "–" else "−" + pMoney(s.var95 / 100 * total, base), TwColors.Down),
                 Triple("Größter Rückgang", pctOrDash(s.maxDd), TwColors.Down),
                 Triple("Schlechtester Tag", pctOrDash(s.worstDay, 2), TwColors.Down),
-                Triple("Schlechtester Monat (21 Tage)", pctOrDash(s.worstMonth), TwColors.Down),
+                Triple("Schlechtester Monat", pctOrDash(s.worstMonth), TwColors.Down),
                 Triple("Bester Tag", "+" + pctOrDash(s.bestDay, 2), TwColors.Up),
                 Triple("Beta zum Vergleich", numOrDash(s.beta), TwColors.Text),
                 Triple("Mittlere Korrelation", numOrDash(s.avgCorr), TwColors.Text),
@@ -127,8 +127,8 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
             }
             s.rows.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.symbol, fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1.3f))
-                    Text(Fmt.number(r.weight, 1) + " %", fontFamily = TwFonts.Num, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    Text(r.symbol, fontFamily = TwFonts.Num, color = TwColors.Text, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1.3f))
+                    Text(Fmt.number(r.weight, 1) + " %", fontFamily = TwFonts.Num, color = TwColors.Text, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     Text(Fmt.number(r.vol, 0) + " %", fontFamily = TwFonts.Num, fontSize = 12.sp, color = TwColors.Muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     Text(Fmt.number(r.riskShare, 1) + " %", fontFamily = TwFonts.Num, fontSize = 12.sp,
                         color = if (r.riskShare > r.weight * 1.3) TwColors.Warn else TwColors.Text, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
@@ -147,7 +147,7 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
                     if (i > 0) Hairline(Modifier.padding(vertical = 6.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(r.name, fontSize = 13.sp)
+                            Text(r.name, color = TwColors.Text, fontSize = 13.sp)
                             Text(r.note, style = TwType.Caption, color = TwColors.Faint)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -176,7 +176,7 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
                             val col = if (v.isNaN() || i == j) Color.Transparent
                             else (if (v >= 0) TwColors.Warn else TwColors.Accent).copy(alpha = (0.1 + abs(v) * 0.6).toFloat())
                             Box(Modifier.weight(1f).height(24.dp).padding(1.5.dp).background(col, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-                                Text(if (i == j || v.isNaN()) "" else Fmt.number(v, 2), fontSize = 9.sp, fontFamily = TwFonts.Num)
+                                Text(if (i == j || v.isNaN()) "" else Fmt.number(v, 2), color = TwColors.Text, fontSize = 9.sp, fontFamily = TwFonts.Num)
                             }
                         }
                     }
@@ -259,7 +259,7 @@ fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, Stri
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(Fmt.number(e.depth, 1) + " %", fontFamily = TwFonts.Num, fontSize = 13.sp, color = TwColors.Down, modifier = Modifier.width(70.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("${deD(e.peakDate)} → ${deD(e.troughDate)}", fontSize = 12.sp, fontFamily = TwFonts.Num)
+                            Text("${deD(e.peakDate)} → ${deD(e.troughDate)}", color = TwColors.Text, fontSize = 12.sp, fontFamily = TwFonts.Num)
                             Text("${e.daysDown} Tage abwärts, " + if (e.open) "noch nicht aufgeholt" else "${e.daysRecover} Tage zurück bis ${deD(e.recoverDate)}",
                                 style = TwType.Caption, color = if (e.open) TwColors.Warn else TwColors.Muted)
                         }
@@ -277,6 +277,6 @@ fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, Stri
 private fun MonthCell(v: Double, modifier: Modifier) {
     val col = if (v.isNaN()) Color.Transparent else TwColors.forChange(v).copy(alpha = (0.15 + minOf(abs(v), 10.0) / 10 * 0.6).toFloat())
     Box(modifier.height(22.dp).padding(1.dp).background(col, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-        Text(if (v.isNaN()) "" else Fmt.number(v, if (abs(v) >= 10) 0 else 1), fontSize = 8.sp, fontFamily = TwFonts.Num, maxLines = 1)
+        Text(if (v.isNaN()) "" else Fmt.number(v, if (abs(v) >= 10) 0 else 1), color = TwColors.Text, fontSize = 8.sp, fontFamily = TwFonts.Num, maxLines = 1)
     }
 }
