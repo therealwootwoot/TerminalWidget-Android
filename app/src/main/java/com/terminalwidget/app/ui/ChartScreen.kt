@@ -1,6 +1,7 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -256,7 +257,7 @@ fun FullscreenChart(
         Modifier.fillMaxSize().background(TwColors.Bg)
             // swallow touches so nothing underneath reacts
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout)
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.displayCutout)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
