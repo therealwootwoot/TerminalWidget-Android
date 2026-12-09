@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed (Material You) icon: same mark in a single colour -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:strokeColor="#FF000000" android:strokeWidth="5.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M30,36L40,44L30,52M46,52H57" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="5.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M28,72L40,64L50,67L62,56L70,59L80,47" />
+    <path android:fillColor="#FF000000" android:pathData="M80,47m-4.5,0a4.5,4.5 0 1 1 9,0a4.5,4.5 0 1 1 -9,0" />
+</vector>
