@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the launcher's widget picker (Android 12+): a static look-alike of the widget -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_preview_bg"
+    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="12dp" android:paddingBottom="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Watchlist" android:textColor="#FFEEF3F9" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="17:35  ↻" android:textColor="#FF94A3B8" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="NVDA" android:textColor="#FFEEF3F9" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="129,54" android:textColor="#FFEEF3F9" android:textSize="14sp" android:layout_marginEnd="8dp" />
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:gravity="end" android:background="@drawable/widget_preview_pill_up" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="+1,24 %" android:textColor="#FF10B981" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="MSFT" android:textColor="#FFEEF3F9" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="467,32" android:textColor="#FFEEF3F9" android:textSize="14sp" android:layout_marginEnd="8dp" />
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:gravity="end" android:background="@drawable/widget_preview_pill_up" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="+0,87 %" android:textColor="#FF10B981" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="SAP.DE" android:textColor="#FFEEF3F9" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="241,10" android:textColor="#FFEEF3F9" android:textSize="14sp" android:layout_marginEnd="8dp" />
+        <TextView android:layout_width="70dp" android:layout_height="wrap_content" android:gravity="end" android:background="@drawable/widget_preview_pill_down" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:text="−0,42 %" android:textColor="#FFF43F5E" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

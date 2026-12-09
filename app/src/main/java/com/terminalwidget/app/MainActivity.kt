@@ -175,6 +175,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val requestedTab by openTab.collectAsState()
     LaunchedEffect(requestedTab) {
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
+        requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
         if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; detail = null; vm.ibkrOpenPending() }
         vm.ibkrConnRefresh()
         openTab.value = null

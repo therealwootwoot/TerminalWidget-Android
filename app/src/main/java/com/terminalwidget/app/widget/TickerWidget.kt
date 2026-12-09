@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -97,7 +98,9 @@ class TickerWidget : GlanceAppWidget() {
             pct > 0 -> UP
             else -> DOWN
         }
-        Row(modifier = GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        // a tap on a row opens that symbol's chart in the app
+        val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "chart:$symbol"))
+        Row(modifier = GlanceModifier.fillMaxWidth().height(30.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
             Text(symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             Spacer(GlanceModifier.defaultWeight())
             if (wide) {
