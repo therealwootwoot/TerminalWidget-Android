@@ -191,6 +191,17 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/screens/17-vollbild.png")
     }
 
+    @Test fun market() {
+        val rnd = java.util.Random(7)
+        val quotes = com.terminalwidget.app.ui.Markets.symbols.associateWith { sym ->
+            val p = 50.0 + rnd.nextInt(20000) / 10.0
+            val chg = (rnd.nextDouble() - 0.45) * 0.05
+            com.terminalwidget.core.Quote(sym, sym, "USD", p, p / (1 + chg), spark = List(40) { i -> p * (1 + 0.02 * kotlin.math.sin(i / 5.0 + rnd.nextDouble())) })
+        }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.MarketScreen(quotes, false, System.currentTimeMillis(), {}) } }
+        compose.onRoot().captureRoboImage("build/screens/18-markt.png")
+    }
+
     @Test fun chartLine() = chart("03a-chart-linie", ChartOptions())
     @Test fun chartCandles() = chart("03b-chart-kerzen", ChartOptions(type = ChartType.CANDLE, showBollinger = true))
 }

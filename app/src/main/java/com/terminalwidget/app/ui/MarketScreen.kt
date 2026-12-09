@@ -1,0 +1,177 @@
+package com.terminalwidget.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.terminalwidget.core.Fmt
+import com.terminalwidget.core.Quote
+
+/** What the market tab shows: symbol and a German short name, grouped. */
+object Markets {
+    data class Item(val symbol: String, val name: String)
+    data class Group(val title: String, val items: List<Item>, val style: Style)
+    enum class Style { CARDS, TILES, ROWS }
+
+    val groups = listOf(
+        Group("Indizes", listOf(
+            Item("^GDAXI", "DAX"), Item("^ATX", "ATX"), Item("^STOXX50E", "Euro Stoxx 50"), Item("^SSMI", "SMI"),
+            Item("^GSPC", "S&P 500"), Item("^NDX", "Nasdaq 100"), Item("^DJI", "Dow Jones"), Item("^N225", "Nikkei 225"),
+        ), Style.CARDS),
+        Group("Sektoren USA", listOf(
+            Item("XLK", "Technologie"), Item("XLC", "Kommunikation"), Item("XLY", "Zykl. Konsum"), Item("XLF", "Finanzen"),
+            Item("XLV", "Gesundheit"), Item("XLI", "Industrie"), Item("XLE", "Energie"), Item("XLP", "Basiskonsum"),
+            Item("XLU", "Versorger"), Item("XLB", "Rohstoffe"), Item("XLRE", "Immobilien"), Item("SMH", "Halbleiter"),
+        ), Style.TILES),
+        Group("Währungen", listOf(
+            Item("EURUSD=X", "EUR/USD"), Item("EURCHF=X", "EUR/CHF"), Item("EURGBP=X", "EUR/GBP"), Item("USDJPY=X", "USD/JPY"),
+        ), Style.ROWS),
+        Group("Rohstoffe", listOf(
+            Item("GC=F", "Gold"), Item("SI=F", "Silber"), Item("BZ=F", "Öl Brent"), Item("NG=F", "Erdgas"), Item("HG=F", "Kupfer"),
+        ), Style.ROWS),
+        Group("Krypto", listOf(Item("BTC-USD", "Bitcoin"), Item("ETH-USD", "Ethereum"), Item("SOL-USD", "Solana")), Style.ROWS),
+        Group("Anleihen & Volatilität", listOf(Item("^TNX", "US 10J Rendite"), Item("^VIX", "VIX")), Style.ROWS),
+    )
+    val symbols = groups.flatMap { g -> g.items.map { it.symbol } }
+    val names = groups.flatMap { it.items }.associate { it.symbol to it.name }
+}
+
+@Composable
+fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+        item { MarketSummary(quotes) }
+        Markets.groups.forEach { g ->
+            item(key = "h" + g.title) { SectionHeader(g.title) }
+            when (g.style) {
+                Markets.Style.CARDS -> items(g.items.chunked(2), key = { "c" + it.first().symbol }) { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { IndexCard(it, quotes[it.symbol], Modifier.weight(1f)) { onOpen(it.symbol) } }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Markets.Style.TILES -> items(g.items.chunked(3), key = { "t" + it.first().symbol }) { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { SectorTile(it, quotes[it.symbol], Modifier.weight(1f)) { onOpen(it.symbol) } }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Markets.Style.ROWS -> item(key = "r" + g.title) {
+                    TwCard(padding = 0.dp) {
+                        g.items.forEachIndexed { i, it ->
+                            if (i > 0) Hairline(start = 16.dp)
+                            MarketRow(it, quotes[it.symbol]) { onOpen(it.symbol) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text(
+                if (loading) "Lade Marktdaten …" else "Kurse von Yahoo Finance, teils verzögert. Sektoren über die SPDR-Sektor-ETFs.",
+                style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** One line on the mood: how many of the indices and sectors are up today. */
+@Composable
+private fun MarketSummary(quotes: Map<String, Quote>) {
+    val all = Markets.groups.take(2).flatMap { it.items }.mapNotNull { quotes[it.symbol]?.changePct }
+    if (all.isEmpty()) {
+        Skeleton(Modifier.fillMaxWidth().height(64.dp).padding(top = 8.dp))
+        return
+    }
+    val up = all.count { it > 0 }
+    val avg = all.average()
+    val mood = when {
+        avg > 0.8 -> "Starker Tag"
+        avg > 0.15 -> "Freundlich"
+        avg < -0.8 -> "Schwacher Tag"
+        avg < -0.15 -> "Etwas leichter"
+        else -> "Seitwärts"
+    }
+    TwCard(Modifier.padding(top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MARKTSTIMMUNG", style = TwType.Overline, color = TwColors.Muted)
+                Spacer(Modifier.height(4.dp))
+                Text(mood, style = TwType.Title, color = TwColors.forChange(avg))
+                Text("$up von ${all.size} Indizes und Sektoren im Plus", style = TwType.Caption, color = TwColors.Muted)
+            }
+            ChangePill(avg)
+        }
+        Spacer(Modifier.height(12.dp))
+        StackBar(listOf(TwColors.Up to up.toDouble(), TwColors.Down to (all.size - up).toDouble()))
+    }
+}
+
+@Composable
+private fun IndexCard(it: Markets.Item, q: Quote?, modifier: Modifier, onClick: () -> Unit) {
+    val pct = q?.changePct
+    TwCard(modifier, onClick = onClick) {
+        Text(it.name, style = TwType.Label, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        if (q == null) Skeleton(Modifier.width(90.dp).height(18.dp))
+        else Text(Fmt.price(q.price), style = TwType.Num.copy(fontSize = 18.sp), color = TwColors.Text, maxLines = 1)
+        Spacer(Modifier.height(6.dp))
+        val spark = q?.spark.orEmpty()
+        if (spark.size > 1) Sparkline(spark, TwColors.forChange(pct ?: 0.0).let { c -> if (c == TwColors.Muted) TwColors.Accent else c }, Modifier.fillMaxWidth().height(32.dp))
+        else Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(6.dp))
+        ChangePill(pct, style = TwType.Caption)
+    }
+}
+
+@Composable
+private fun SectorTile(it: Markets.Item, q: Quote?, modifier: Modifier, onClick: () -> Unit) {
+    val pct = q?.changePct
+    val base = when { pct == null || pct == 0.0 -> TwColors.Muted; pct > 0 -> TwColors.Up; else -> TwColors.Down }
+    val strength = ((kotlin.math.abs(pct ?: 0.0) / 2.0).coerceIn(0.0, 1.0) * 0.55 + 0.12).toFloat()
+    Column(
+        modifier.height(70.dp).clip(RoundedCornerShape(14.dp)).background(base.copy(alpha = strength)).pressable(onClick).padding(10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(it.name, style = TwType.Label, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(pct?.let { signedPct(it) } ?: "–", style = TwType.Num.copy(fontSize = 15.sp), color = TwColors.Text, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MarketRow(it: Markets.Item, q: Quote?, onClick: () -> Unit) {
+    val pct = q?.changePct
+    Row(Modifier.fillMaxWidth().pressable(onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(it.name, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1)
+            Text(it.symbol, style = TwType.Caption, color = TwColors.Faint, maxLines = 1)
+        }
+        val spark = q?.spark.orEmpty()
+        if (spark.size > 1) Sparkline(spark, TwColors.forChange(pct ?: 0.0).let { c -> if (c == TwColors.Muted) TwColors.Accent else c }, Modifier.width(64.dp).height(26.dp), fill = false)
+        Spacer(Modifier.width(12.dp))
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(96.dp)) {
+            if (q == null) Skeleton(Modifier.width(70.dp).height(14.dp))
+            else Text(Fmt.price(q.price), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.Text, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            ChangePill(pct, style = TwType.Caption)
+        }
+    }
+}

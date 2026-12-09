@@ -731,6 +731,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Market tab: quotes of indices, sectors, FX, commodities and crypto (own cache, not in the store). */
+    data class MarketData(val loading: Boolean = false, val quotes: Map<String, Quote> = emptyMap(), val loadedAt: Long = 0)
+    private val _market = MutableStateFlow(MarketData())
+    val market: StateFlow<MarketData> = _market.asStateFlow()
+    private var marketJob: Job? = null
+
+    fun loadMarket(force: Boolean = false) {
+        val cur = _market.value
+        if (cur.loading || (!force && System.currentTimeMillis() - cur.loadedAt < 3 * 60_000)) return
+        marketJob?.cancel()
+        _market.update { it.copy(loading = true) }
+        marketJob = viewModelScope.launch {
+            val sem = kotlinx.coroutines.sync.Semaphore(6)
+            val got = kotlinx.coroutines.coroutineScope {
+                com.terminalwidget.app.ui.Markets.symbols.map { s ->
+                    async { sem.withPermit { s to runCatching { com.terminalwidget.app.data.YahooClient.quote(s) }.getOrNull() } }
+                }.awaitAll()
+            }
+            val quotes = HashMap(_market.value.quotes)
+            got.forEach { (s, q) -> if (q != null) quotes[s] = q.copy(symbol = s) }
+            _market.value = MarketData(false, quotes, System.currentTimeMillis())
+        }
+    }
+
     /** Chart over the whole screen (landscape, system bars hidden). */
     private val _chartFull = MutableStateFlow(false)
     val chartFull: StateFlow<Boolean> = _chartFull.asStateFlow()

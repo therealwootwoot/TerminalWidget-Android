@@ -189,11 +189,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 private val NavItems = listOf(
     "Watchlist" to com.terminalwidget.app.ui.TwIcons.Watchlist,
     "Depot" to com.terminalwidget.app.ui.TwIcons.Depot,
+    "Markt" to com.terminalwidget.app.ui.TwIcons.Globe,
     "Alarme" to com.terminalwidget.app.ui.TwIcons.Bell,
     "Mehr" to com.terminalwidget.app.ui.TwIcons.More,
 )
 
-internal enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Alerts("Alarme"), Settings("Einstellungen") }
+internal enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Market("Märkte"), Alerts("Alarme"), Settings("Einstellungen") }
 
 /** Sections of the depot tab. */
 private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Bookings("Buchungen"), Cash("Cash"), Years("Jahre") }
@@ -274,7 +275,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val fabVisible = detail == null && when (tab) {
         Tab.Watchlist, Tab.Alerts -> true
         Tab.Depot -> depotSection == DepotSection.Positions || depotSection == DepotSection.Bookings || depotSection == DepotSection.Years
-        Tab.Settings -> false
+        Tab.Settings, Tab.Market -> false
     }
     val updated = remember(state.lastUpdate) {
         if (state.lastUpdate > 0) "Stand " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(state.lastUpdate)) else ""
@@ -291,12 +292,12 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         topBar = { Column {
             val d = detail
             TopBar(
-                title = d?.let { state.quotes[it]?.name ?: it } ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
+                title = d?.let { state.quotes[it]?.name ?: com.terminalwidget.app.ui.Markets.names[it] ?: it } ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
                 subtitle = if (d != null) listOfNotNull(d, state.quotes[d]?.exchange?.takeIf { it.isNotBlank() }).joinToString("  ·  ") else if (tab == Tab.Watchlist) listOf(com.terminalwidget.app.ui.todayLabel(), updated).filter { it.isNotEmpty() }.joinToString("  ·  ") else if (tab == Tab.Depot) updated else "",
                 brand = false,
                 onBack = if (d != null) ({ detail = null }) else null,
                 refreshing = state.refreshing || (d != null && chart.loading),
-                onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) } },
+                onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) }; if (tab == Tab.Market) vm.loadMarket(true) },
             )
             AnimatedVisibility(state.offline, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
                 com.terminalwidget.app.ui.OfflineBanner(updated) { vm.refresh() }
@@ -352,6 +353,13 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             onReorder = vm::reorderWatchlist,
                             onAlert = { alertEdit = AlertTarget(null, it) },
                             onPosition = { sym -> editing = EditTarget(state.positions.firstOrNull { it.ticker == sym }, sym) })
+                    }
+                    Tab.Market -> {
+                        val mk by vm.market.collectAsState()
+                        LaunchedEffect(Unit) { vm.loadMarket() }
+                        Refreshable(mk.loading, { vm.loadMarket(true) }) {
+                            com.terminalwidget.app.ui.MarketScreen(mk.quotes, mk.loading, mk.loadedAt, onOpen = { detail = it })
+                        }
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {
