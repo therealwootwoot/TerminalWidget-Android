@@ -319,6 +319,21 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = TwColors.Border, focusedBorderColor = TwColors.Accent, unfocusedContainerColor = TwColors.Card, focusedContainerColor = TwColors.Card),
                 )
                 Spacer(Modifier.height(10.dp))
+                val have = remember { vm.state.value.watchlist.toSet() }
+                if (q.isBlank()) {
+                    // quick picks while the search is empty
+                    SUGGESTIONS.forEach { (title, picks) ->
+                        val left = picks.filter { it.first !in have }
+                        if (left.isNotEmpty()) {
+                            Text(title.uppercase(), style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 8.dp))
+                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                left.forEach { (sym, label) -> Chip(label, false) { onPick(sym) } }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
                 LazyColumn(Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(hits, key = { it.symbol }) { h ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable({ onPick(h.symbol) }).padding(vertical = 8.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -328,6 +343,7 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                                 Text(h.symbol, style = TwType.BodyStrong)
                                 Text("${h.name} · ${h.exchange}", style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            if (h.symbol in have) Text("in Liste", style = TwType.Caption, color = TwColors.Faint)
                         }
                     }
                 }
@@ -337,6 +353,11 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
     )
 }
+
+private val SUGGESTIONS = listOf(
+    "Beliebt" to listOf("NVDA" to "NVDA", "AAPL" to "AAPL", "MSFT" to "MSFT", "AMZN" to "AMZN", "GOOGL" to "GOOGL", "TSLA" to "TSLA", "SAP.DE" to "SAP", "ASML.AS" to "ASML"),
+    "Indizes, Krypto, Rohstoffe" to listOf("^GDAXI" to "DAX", "^GSPC" to "S&P 500", "^NDX" to "Nasdaq 100", "^ATX" to "ATX", "BTC-USD" to "Bitcoin", "EURUSD=X" to "EUR/USD", "GC=F" to "Gold"),
+)
 
 /** Swipe a row to the left to remove it (undo comes from the snackbar). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
