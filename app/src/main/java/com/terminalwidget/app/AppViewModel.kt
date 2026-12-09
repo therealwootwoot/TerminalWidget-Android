@@ -438,6 +438,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(positions = list, message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet") }
     }
 
+    // ---- Dividend center ----
+    data class DividendState(val loading: Boolean = false, val center: com.terminalwidget.core.Dividends.Center? = null, val loadedAt: Long = 0, val failed: Boolean = false)
+
+    private val _dividends = MutableStateFlow(DividendState())
+    val dividends: StateFlow<DividendState> = _dividends.asStateFlow()
+
+    fun loadDividends(force: Boolean = false) {
+        val cur = _dividends.value
+        if (cur.loading) return
+        if (!force && cur.center != null && System.currentTimeMillis() - cur.loadedAt < 60 * 60_000) return
+        _dividends.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            val c = runCatching { com.terminalwidget.app.data.DividendData.center(store) }.getOrNull()
+            _dividends.value = if (c != null) DividendState(false, c, System.currentTimeMillis()) else cur.copy(loading = false, failed = true)
+        }
+    }
+
     // ---- Analysis ----
     data class AnalysisData(
         val loading: Boolean = false,
@@ -771,6 +788,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _report.value = morning to evening
         com.terminalwidget.app.data.ReportWorker.schedule(getApplication())
     }
+    private val _exDays = MutableStateFlow(store.dividendReminder)
+    val exDays: StateFlow<Boolean> = _exDays.asStateFlow()
+    fun setExDays(on: Boolean) { store.dividendReminder = on; _exDays.value = on }
     fun testReport() { viewModelScope.launch { com.terminalwidget.app.data.ReportWorker.test(getApplication()) } }
 
     private val _appLock = MutableStateFlow(store.appLock)

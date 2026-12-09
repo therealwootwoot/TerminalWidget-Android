@@ -198,7 +198,7 @@ private val NavItems = listOf(
 internal enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Market("Märkte"), Alerts("Alarme"), Settings("Einstellungen") }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Bookings("Buchungen"), Cash("Cash"), Years("Jahre") }
+private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Dividends("Dividenden"), Bookings("Buchungen"), Cash("Cash"), Years("Jahre") }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -375,6 +375,13 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
                                     onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
                                 DepotSection.Years -> YearsView(state)
+                                DepotSection.Dividends -> {
+                                    val dv by vm.dividends.collectAsState()
+                                    LaunchedEffect(state.positions.size) { vm.loadDividends() }
+                                    Refreshable(dv.loading, { vm.loadDividends(true) }) {
+                                        com.terminalwidget.app.ui.DividendsView(state, dv, onOpen = { detail = it })
+                                    }
+                                }
                                 DepotSection.Cash -> CashView(
                                     state, onSwitch = vm::cashSwitch, onCurrency = vm::cashSetCurrency, onFromTrades = vm::cashSetFromTrades,
                                     onAdd = vm::cashAdd, onSetBalance = vm::cashSetBalance, onDelete = vm::cashDelete,
@@ -397,7 +404,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         },
                         report = {
                             val r by vm.report.collectAsState()
-                            com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm::setReport, onTest = vm::testReport)
+                            com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm::setReport, onTest = vm::testReport, exDays = vm.exDays.collectAsState().value, onExDays = vm::setExDays)
                         },
                         appLock = vm.appLock.collectAsState().value,
                         onAppLock = vm::setAppLock,

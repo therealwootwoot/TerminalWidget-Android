@@ -202,6 +202,22 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/screens/18-markt.png")
     }
 
+    @Test fun dividends() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        val t = java.time.LocalDate.now()
+        fun d(m: Long) = t.minusMonths(m).minusDays(3).toString()
+        fun h(cur: String, vararg x: Pair<String, Double>) = com.terminalwidget.core.DailyHistory(listOf(t.toString()), listOf(1.0), cur, dividends = x.toList())
+        val hist = mapOf(
+            "MSFT" to h("USD", d(1) to 0.83, d(4) to 0.83, d(7) to 0.83, d(10) to 0.75),
+            "NVDA" to h("USD", d(0) to 0.01, d(3) to 0.01, d(6) to 0.01, d(9) to 0.01),
+            "SAP.DE" to h("EUR", d(7) to 2.35),
+        )
+        val c = com.terminalwidget.core.Dividends.build(store.positions, hist, store.quotes, store.fx, "EUR", store.transactions, t)
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.value, AppViewModel.DividendState(false, c, 1), {}) } }
+        compose.onRoot().captureRoboImage("build/screens/19-dividenden.png")
+    }
+
     @Test fun chartLine() = chart("03a-chart-linie", ChartOptions())
     @Test fun chartCandles() = chart("03b-chart-kerzen", ChartOptions(type = ChartType.CANDLE, showBollinger = true))
 }

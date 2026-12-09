@@ -145,7 +145,7 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
 
 /** Morning / evening depot report switches. */
 @Composable
-fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean) -> Unit, onTest: () -> Unit) {
+fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean) -> Unit, onTest: () -> Unit, exDays: Boolean = true, onExDays: (Boolean) -> Unit = {}) {
     Group(TwIcons.Bell, "Tagesbericht", "Montag bis Freitag als Benachrichtigung: Depot-Ergebnis, größte Bewegungen im Depot und in der Watchlist. Freitagabend mit Wochenergebnis.") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Morgens, 8:30", style = TwType.Label, modifier = Modifier.weight(1f))
@@ -154,6 +154,10 @@ fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Abends nach US-Schluss, 22:15", style = TwType.Label, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(evening, { onChange(morning, it) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ex-Tage der nächsten 3 Tage im Morgenbericht", style = TwType.Label, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(exDays, onExDays)
         }
         SecondaryButton("Jetzt Probe senden", onTest)
     }

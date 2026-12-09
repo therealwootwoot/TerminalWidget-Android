@@ -48,7 +48,14 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             ?.let { (it.last() / it.first() - 1) * 100 } else null
         val hide = applicationContext.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
         val watch = store.allWatchlistSymbols().mapNotNull { quotes[it] }
-        val text = DailyReport.build(sum, watch, evening, week, hide) ?: return Result.success()
+        var text = DailyReport.build(sum, watch, evening, week, hide) ?: return Result.success()
+        if (!evening && store.dividendReminder) {
+            val soon = runCatching { com.terminalwidget.core.Dividends.exSoon(DividendData.center(store)) }.getOrNull().orEmpty()
+            if (soon.isNotEmpty()) {
+                val f = java.time.format.DateTimeFormatter.ofPattern("dd.MM.")
+                text = text.copy(body = text.body + "\nEx-Tag voraussichtlich: " + soon.distinctBy { it.ticker }.joinToString(", ") { "${it.ticker} ${it.exDate.format(f)}" })
+            }
+        }
         notify(applicationContext, text, evening)
         return Result.success()
     }

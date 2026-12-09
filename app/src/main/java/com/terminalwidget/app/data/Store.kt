@@ -124,6 +124,10 @@ class Store(context: Context) {
     var reportMorning: Boolean
         get() = prefs.getBoolean("report_morning", true)
         set(v) = prefs.edit().putBoolean("report_morning", v).apply()
+    /** Morning report mentions expected ex-dividend dates of the next three days. */
+    var dividendReminder: Boolean
+        get() = prefs.getBoolean("dividend_reminder", true)
+        set(v) = prefs.edit().putBoolean("dividend_reminder", v).apply()
     var reportEvening: Boolean
         get() = prefs.getBoolean("report_evening", true)
         set(v) = prefs.edit().putBoolean("report_evening", v).apply()
