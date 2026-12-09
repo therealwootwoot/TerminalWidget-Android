@@ -168,6 +168,12 @@ object Ibkr {
         return true // only ambiguous dates: the European order, flagged in the report's warnings
     }
 
+    /** Main exchange per currency, for reports without the listing exchange (EUR is ambiguous: none). */
+    private val HOME = mapOf(
+        "USD" to "NASDAQ", "CHF" to "EBS", "GBP" to "LSE", "CAD" to "TSE", "HKD" to "SEHK", "AUD" to "ASX",
+        "JPY" to "TSEJ", "SEK" to "SFB", "DKK" to "CPH", "NOK" to "OSE",
+    )
+
     private val US = setOf("NASDAQ", "NYSE", "ARCA", "AMEX", "BATS", "IEX", "PINK")
     private val SUFFIX = mapOf(
         "IBIS" to ".DE", "IBIS2" to ".DE", "FWB" to ".F", "FWB2" to ".F", "SWB" to ".SG", "SWB2" to ".SG", "GETTEX" to ".MU", "GETTEX2" to ".MU", "VSE" to ".VI", "EBS" to ".SW",
@@ -176,10 +182,12 @@ object Ibkr {
     )
 
     /** IBKR symbol + listing exchange -> Yahoo symbol; "" when the exchange is unknown. */
-    fun symbol(symbol: String, exchange: String): String {
+    fun symbol(symbol: String, exchange: String, currency: String = ""): String {
         val s = symbol.trim()
-        val x = exchange.trim().uppercase()
+        var x = exchange.trim().uppercase()
         if (s.isEmpty()) return ""
+        // queries without the "Listing Exchange" field: the trading currency names the home market
+        if (x.isEmpty()) x = HOME[currency.trim().uppercase()] ?: return ""
         if (x in US) return s.uppercase().replace(Regex("[ .]"), "-")
         val suf = SUFFIX[x] ?: return ""
         var r = s.trimEnd('.').uppercase().replace(Regex("[ .]"), "-")
@@ -406,7 +414,7 @@ object Ibkr {
     fun plan(report: FlexReport, existing: List<Transaction>, symbols: Map<String, String>): List<PlanRow> {
         val manual = existing.filterNot { it.note.contains("IBKR #") }
         return report.trades.map { t ->
-            val sym = symbols[key(t)]?.takeIf { it.isNotBlank() } ?: symbol(t.ident, t.exchange)
+            val sym = symbols[key(t)]?.takeIf { it.isNotBlank() } ?: symbol(t.ident, t.exchange, t.currency)
             val state = when {
                 t.known -> PlanState.KNOWN
                 sym.isEmpty() -> PlanState.NOSYM
@@ -427,7 +435,7 @@ object Ibkr {
         val skipped = ArrayList<String>()
         for (p in positions) {
             if (abs(p.shares) < 1e-9) continue
-            val sym = (symbols[key(p)]?.takeIf { it.isNotBlank() } ?: symbol(p.ident, p.exchange)).uppercase()
+            val sym = (symbols[key(p)]?.takeIf { it.isNotBlank() } ?: symbol(p.ident, p.exchange, p.currency)).uppercase()
             if (sym.isEmpty()) { skipped.add("${p.ident}: kein Symbol"); continue }
             val e = sum.getOrPut(sym) { Acc(p.currency) }
             if (e.currency != p.currency) e.bad = "zwei Währungen"

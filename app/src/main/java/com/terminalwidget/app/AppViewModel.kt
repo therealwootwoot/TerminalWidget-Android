@@ -777,8 +777,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val symbols = HashMap(store.ibkrSymbols)
         // unknown exchanges: look the ISIN up once
         val need = HashMap<String, String>()
-        r.trades.forEach { t -> val k = Ibkr.key(t); if (k !in symbols && Ibkr.symbol(t.ident, t.exchange).isEmpty() && CsvImport.isIsin(t.isin)) need[k] = t.isin }
-        r.positions.forEach { p -> val k = Ibkr.key(p); if (k !in symbols && Ibkr.symbol(p.ident, p.exchange).isEmpty() && CsvImport.isIsin(p.isin)) need[k] = p.isin }
+        // no exchange and no ISIN (e.g. EUR without "Listing Exchange"): search the ticker itself
+        r.trades.forEach { t -> val k = Ibkr.key(t); if (k !in symbols && Ibkr.symbol(t.ident, t.exchange, t.currency).isEmpty()) need[k] = if (CsvImport.isIsin(t.isin)) t.isin else t.ident }
+        r.positions.forEach { p -> val k = Ibkr.key(p); if (k !in symbols && Ibkr.symbol(p.ident, p.exchange, p.currency).isEmpty()) need[k] = if (CsvImport.isIsin(p.isin)) p.isin else p.ident }
         for ((k, isin) in need) runCatching { YahooClient.search(isin) }.getOrNull()?.firstOrNull()?.let { symbols[k] = it.symbol }
         val plan = Ibkr.plan(r, store.transactions, symbols)
         val withCash = store.cash.enabled
@@ -853,7 +854,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // positions of the touched tickers from the bookings
         var list = store.positions.filterNot { it.ticker in syms }
         Bookings.positions(all).filter { it.ticker in syms }.forEach { list = Portfolio.upsert(list, it) }
-        val symbolOf: (FlexPosition) -> String = { p -> map[Ibkr.key(p)] ?: Ibkr.symbol(p.ident, p.exchange) }
+        val symbolOf: (FlexPosition) -> String = { p -> map[Ibkr.key(p)] ?: Ibkr.symbol(p.ident, p.exchange, p.currency) }
         val checks = if (r.hasPositions) Ibkr.compare(r.positions, all, symbolOf) else null
         val notes = ArrayList<String>()
         var applied = false
