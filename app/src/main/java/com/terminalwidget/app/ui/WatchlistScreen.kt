@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -154,7 +155,7 @@ fun WatchlistScreen(
             }
         }
         if (editing) items(order, key = { it }) { s ->
-            sh.calvin.reorderable.ReorderableItem(reorder, key = s) { dragging ->
+            ReorderableItem(reorder, key = s) { dragging ->
                 val lift by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 0.dp, label = "lift")
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
