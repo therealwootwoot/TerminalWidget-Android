@@ -132,6 +132,23 @@ class ScreensTest {
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/11-hinzufuegen.png")
     }
+    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "<scroll>", "Bearbeiten")
+
+    @Test fun lockScreen() {
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.LockScreen(onUnlock = {}) } }
+        compose.onRoot().captureRoboImage("build/screens/13-sperre.png")
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test fun positionSheet() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("chart:NVDA")) } }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Position").onFirst().performClick()
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/14-position.png")
+    }
+
     @Test fun depot() = shell("02-depot", "Depot")
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
     @Test fun cash() = shell("05-cash", "Depot", "Cash")
