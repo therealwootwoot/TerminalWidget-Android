@@ -340,7 +340,9 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
                         WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true }, onDepot = { tab = Tab.Depot },
                             lists = remember(vm) { com.terminalwidget.app.ui.ListActions(vm::switchList, vm::createList, vm::renameList, vm::deleteList, vm::moveList, vm::setWidgetList, vm::copyToList) },
-                            onReorder = vm::reorderWatchlist)
+                            onReorder = vm::reorderWatchlist,
+                            onAlert = { alertEdit = AlertTarget(null, it) },
+                            onPosition = { sym -> editing = EditTarget(state.positions.firstOrNull { it.ticker == sym }, sym) })
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {

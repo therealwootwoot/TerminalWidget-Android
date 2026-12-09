@@ -70,6 +70,8 @@ fun WatchlistScreen(
     onDepot: (() -> Unit)? = null,
     lists: ListActions? = null,
     onReorder: ((List<String>) -> Unit)? = null,
+    onAlert: ((String) -> Unit)? = null,
+    onPosition: ((String) -> Unit)? = null,
 ) {
     val now = System.currentTimeMillis() / 1000
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -194,6 +196,8 @@ fun WatchlistScreen(
                 modifier = Modifier.background(TwColors.Bg),
                 others = if (lists != null) state.lists.filter { it.id != state.activeList } else emptyList(),
                 onCopy = { target, move -> lists?.copy?.invoke(s, target, move) },
+                onAlert = onAlert?.let { f -> { f(s) } },
+                onPosition = onPosition?.let { f -> { f(s) } },
             )
             }
         }
@@ -206,6 +210,8 @@ private fun WatchRow(
     onClick: () -> Unit, onMove: ((Int) -> Unit)?, onRemove: () -> Unit, modifier: Modifier = Modifier,
     others: List<com.terminalwidget.app.data.WatchlistRef> = emptyList(),
     onCopy: (String, Boolean) -> Unit = { _, _ -> },
+    onAlert: (() -> Unit)? = null,
+    onPosition: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = quote?.changePct
@@ -269,6 +275,8 @@ private fun WatchRow(
         Hairline(Modifier.align(Alignment.BottomStart), start = 72.dp)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
             DropdownMenuItem(text = { Text("Chart öffnen", style = TwType.Body) }, onClick = { menu = false; onClick() })
+            if (onAlert != null) DropdownMenuItem(text = { Text("Alarm anlegen", style = TwType.Body) }, onClick = { menu = false; onAlert() })
+            if (onPosition != null) DropdownMenuItem(text = { Text(if (held) "Position bearbeiten" else "Position anlegen", style = TwType.Body) }, onClick = { menu = false; onPosition() })
             if (onMove != null) {
                 DropdownMenuItem(text = { Text("Nach oben", style = TwType.Body) }, onClick = { menu = false; onMove(-1) })
                 DropdownMenuItem(text = { Text("Nach unten", style = TwType.Body) }, onClick = { menu = false; onMove(1) })
