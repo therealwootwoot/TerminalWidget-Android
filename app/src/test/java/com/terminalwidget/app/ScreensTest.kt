@@ -1,5 +1,8 @@
 package com.terminalwidget.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -134,6 +137,11 @@ class ScreensTest {
     }
     @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "<scroll>", "Bearbeiten")
 
+    @Test fun iconPicker() {
+        compose.setContent { TerminalTheme { IconPreviewBox() } }
+        compose.onRoot().captureRoboImage("build/screens/15-icons.png")
+    }
+
     @Test fun lockScreen() {
         compose.setContent { TerminalTheme { com.terminalwidget.app.ui.LockScreen(onUnlock = {}) } }
         compose.onRoot().captureRoboImage("build/screens/13-sperre.png")
@@ -178,4 +186,11 @@ class ScreensTest {
 
     @Test fun chartLine() = chart("03a-chart-linie", ChartOptions())
     @Test fun chartCandles() = chart("03b-chart-kerzen", ChartOptions(type = ChartType.CANDLE, showBollinger = true))
+}
+
+@androidx.compose.runtime.Composable
+private fun IconPreviewBox() {
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.background(com.terminalwidget.app.ui.TwColors.Bg).padding(16.dp),
+    ) { com.terminalwidget.app.ui.AppIconPicker() }
 }
