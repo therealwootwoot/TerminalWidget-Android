@@ -139,6 +139,25 @@ object Bookings {
             )
         }.sortedByDescending { it.year }
 
+    /** Net dividends (gross minus withholding tax) per calendar month of [year], in [base]. */
+    fun monthlyDividends(all: List<Transaction>, fx: FxRates, base: String, year: Int): DoubleArray {
+        val out = DoubleArray(12)
+        all.filter { it.type == Transaction.DIVIDEND && it.date.take(4).toIntOrNull() == year }.forEach { t ->
+            val m = t.date.substring(5, 7).toIntOrNull() ?: return@forEach
+            if (m in 1..12) out[m - 1] += (fx.convert(t.price - t.fee, t.currency, base) ?: 0.0)
+        }
+        return out
+    }
+
+    /** Largest net dividend payers of [year], biggest first. */
+    fun topPayers(all: List<Transaction>, fx: FxRates, base: String, year: Int, n: Int = 3): List<Pair<String, Double>> =
+        all.filter { it.type == Transaction.DIVIDEND && it.date.take(4).toIntOrNull() == year }
+            .groupBy { it.ticker }
+            .map { (k, l) -> k to l.sumOf { fx.convert(it.price - it.fee, it.currency, base) ?: 0.0 } }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(n)
+
     private val DATE_FORMATS = listOf("dd.MM.yyyy", "d.M.yyyy", "dd.MM.yy", "d.M.yy", "yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy", "yyyyMMdd", "yyyy/MM/dd", "dd-MM-yyyy")
         .map { DateTimeFormatter.ofPattern(it) }
 

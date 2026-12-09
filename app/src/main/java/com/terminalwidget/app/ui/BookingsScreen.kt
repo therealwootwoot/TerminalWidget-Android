@@ -166,11 +166,53 @@ fun YearsView(state: AppState, modifier: Modifier = Modifier) {
                         Triple("Gebühren", Fmt.money(y.fees, state.base), TwColors.Text),
                     ),
                 )
+                if (y.dividendsGross > 0) {
+                    val months = remember(state.transactions, state.fx, state.base, y.year) { Bookings.monthlyDividends(state.transactions, state.fx, state.base, y.year) }
+                    val top = remember(state.transactions, state.fx, state.base, y.year) { Bookings.topPayers(state.transactions, state.fx, state.base, y.year) }
+                    Spacer(Modifier.height(18.dp))
+                    Hairline()
+                    Spacer(Modifier.height(14.dp))
+                    Text("DIVIDENDEN PRO MONAT", style = TwType.Overline, color = TwColors.Muted)
+                    Spacer(Modifier.height(10.dp))
+                    DividendBars(months)
+                    if (top.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        top.forEach { (sym, v) ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TickerAvatar(sym, 26.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(sym, style = TwType.Label, modifier = Modifier.weight(1f))
+                                Text(Fmt.money(v, state.base), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.Up)
+                            }
+                        }
+                    }
+                }
             }
         }
         Text("Hilfsrechnung zu heutigen Wechselkursen. Maßgeblich sind die Abrechnungen von Bank oder Broker.", style = TwType.Caption, color = TwColors.Faint,
             modifier = Modifier.padding(vertical = 16.dp))
         Spacer(Modifier.height(80.dp))
+    }
+}
+
+/** Twelve slim month bars (Jan–Dec), the highest month labelled. */
+@Composable
+private fun DividendBars(months: DoubleArray) {
+    val max = months.maxOrNull()?.takeIf { it > 0 } ?: return
+    val labels = "JFMAMJJASOND"
+    Row(Modifier.fillMaxWidth().height(86.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        months.forEachIndexed { i, v ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val h = (v / max * 60).toFloat().coerceAtLeast(if (v > 0) 3f else 2f)
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxWidth().height(h.dp)
+                        .background(if (v > 0) TwColors.Up.copy(alpha = if (v == max) 1f else 0.55f) else TwColors.Stroke,
+                            androidx.compose.foundation.shape.RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)),
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(labels[i].toString(), style = TwType.Caption.copy(fontSize = 10.sp), color = if (v > 0) TwColors.Muted else TwColors.Faint)
+            }
+        }
     }
 }
 

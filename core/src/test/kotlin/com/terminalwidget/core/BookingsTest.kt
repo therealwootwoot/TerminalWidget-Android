@@ -56,6 +56,23 @@ class BookingsTest {
         assertEquals(7.0 / 1.25, y.fees, 1e-9)
     }
 
+    @Test fun monthlyDividendsAndPayers() {
+        val fx = FxRates(mapOf("USD" to 1.25))
+        val l = listOf(
+            tx("2025-08-01", "Dividende", 0.0, 10.0, 1.5),
+            tx("2025-08-20", "Dividende", 0.0, 5.0, 0.0),
+            tx("2025-11-03", "Dividende", 0.0, 2.5, 0.0).copy(ticker = "MSFT"),
+            tx("2024-08-01", "Dividende", 0.0, 99.0, 0.0),
+        )
+        val m = Bookings.monthlyDividends(l, fx, "EUR", 2025)
+        assertEquals(13.5 / 1.25, m[7], 1e-9)
+        assertEquals(2.5 / 1.25, m[10], 1e-9)
+        assertEquals(0.0, m[0], 1e-9)
+        val top = Bookings.topPayers(l, fx, "EUR", 2025)
+        assertEquals(2, top.size)
+        assertEquals("MSFT", top[1].first)
+    }
+
     @Test fun dates() {
         assertEquals("2025-11-24", Bookings.isoDate("24.11.2025"))
         assertEquals("2025-11-24", Bookings.isoDate("24.11.25"))
