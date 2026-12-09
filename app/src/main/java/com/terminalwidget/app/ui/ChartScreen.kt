@@ -263,9 +263,9 @@ fun FullscreenChart(
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             TickerAvatar(chart.symbol, 28.dp)
             Spacer(Modifier.width(10.dp))
-            Text(quote?.name ?: chart.symbol, style = TwType.BodyStrong, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(quote?.name ?: chart.symbol, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(12.dp))
-            Text((price?.let { Fmt.price(it) } ?: "–") + " " + (quote?.currency ?: s?.currency ?: ""), style = TwType.Num, maxLines = 1)
+            Text((price?.let { Fmt.price(it) } ?: "–") + " " + (quote?.currency ?: s?.currency ?: ""), style = TwType.Num, color = TwColors.Text, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             ChangePill(quote?.changePct)
             Spacer(Modifier.weight(1f))
