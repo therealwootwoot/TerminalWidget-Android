@@ -271,6 +271,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { TickerWidget.updateAll(getApplication()) }
     }
 
+    /** New order of the active watchlist (drag and drop). */
+    fun reorderWatchlist(list: List<String>) {
+        if (list.toSet() != store.watchlist.toSet()) return
+        store.watchlist = list
+        _state.update { it.copy(watchlist = list) }
+        viewModelScope.launch { TickerWidget.updateAll(getApplication()) }
+    }
+
     fun moveSymbol(symbol: String, delta: Int) {
         val l = store.watchlist.toMutableList()
         val i = l.indexOf(symbol)

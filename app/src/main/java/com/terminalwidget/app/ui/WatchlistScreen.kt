@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,8 +68,20 @@ fun WatchlistScreen(
     modifier: Modifier = Modifier,
     onDepot: (() -> Unit)? = null,
     lists: ListActions? = null,
+    onReorder: ((List<String>) -> Unit)? = null,
 ) {
     val now = System.currentTimeMillis() / 1000
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var order by remember(state.watchlist) { mutableStateOf(state.watchlist) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
+        val a = order.indexOf(from.key as? String); val b = order.indexOf(to.key as? String)
+        if (a >= 0 && b >= 0) {
+            order = order.toMutableList().apply { add(b, removeAt(a)) }
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+    }
     var sortCol by rememberSaveable { mutableStateOf("") }
     var desc by rememberSaveable { mutableStateOf(true) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -109,7 +122,7 @@ fun WatchlistScreen(
         }
         return
     }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
         if (state.positions.isNotEmpty() && onDepot != null) item(key = "hero") {
             DepotHeroCard(state, onDepot, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         }
@@ -118,7 +131,11 @@ fun WatchlistScreen(
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = if (lists != null) 6.dp else 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
-                Box {
+                if (onReorder != null && (sortCol.isEmpty() || editing)) {
+                    Text(if (editing) "Fertig" else "Bearbeiten", style = TwType.Label, color = if (editing) TwColors.Accent else TwColors.Muted,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ editing = !editing; sortCol = "" }).padding(horizontal = 10.dp, vertical = 6.dp))
+                }
+                if (!editing) Box {
                     val label = SORTS.first { it.first == sortCol }.second + if (sortCol.isNotEmpty()) (if (desc) "  ↓" else "  ↑") else ""
                     Text(label, style = TwType.Label, color = TwColors.Accent,
                         modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ sortMenu = true }).padding(horizontal = 10.dp, vertical = 6.dp))
@@ -136,7 +153,34 @@ fun WatchlistScreen(
                 }
             }
         }
-        items(list, key = { it }) { s ->
+        if (editing) items(order, key = { it }) { s ->
+            sh.calvin.reorderable.ReorderableItem(reorder, key = s) { dragging ->
+                val lift by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 0.dp, label = "lift")
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+                        .shadow(lift, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                        .background(if (dragging) TwColors.Elevated else TwColors.Card).padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(26.dp).clip(CircleShape).background(TwColors.Down.copy(alpha = 0.16f)).pressable({ onRemove(s) }),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("−", style = TwType.Headline, color = TwColors.Down) }
+                    Spacer(Modifier.width(12.dp))
+                    TickerAvatar(s, 34.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s, style = TwType.BodyStrong, maxLines = 1)
+                        Text(state.quotes[s]?.name ?: "", style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    // drag handle: three bars
+                    Column(
+                        Modifier.draggableHandle(onDragStopped = { onReorder?.invoke(order) }).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) { repeat(3) { Box(Modifier.width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(TwColors.Faint)) } }
+                }
+            }
+        } else items(list, key = { it }) { s ->
             SwipeToRemove(onRemove = { onRemove(s) }, modifier = Modifier.animateItem()) {
             WatchRow(
                 symbol = s,

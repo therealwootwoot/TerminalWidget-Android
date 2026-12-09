@@ -230,8 +230,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         topBar = { Column {
             val d = detail
             TopBar(
-                title = d ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
-                subtitle = if (d != null) (state.quotes[d]?.name ?: "") else if (tab == Tab.Watchlist) listOf(com.terminalwidget.app.ui.todayLabel(), updated).filter { it.isNotEmpty() }.joinToString("  ·  ") else if (tab == Tab.Depot) updated else "",
+                title = d?.let { state.quotes[it]?.name ?: it } ?: if (tab == Tab.Watchlist) com.terminalwidget.app.ui.greeting() else tab.title,
+                subtitle = if (d != null) listOfNotNull(d, state.quotes[d]?.exchange?.takeIf { it.isNotBlank() }).joinToString("  ·  ") else if (tab == Tab.Watchlist) listOf(com.terminalwidget.app.ui.todayLabel(), updated).filter { it.isNotEmpty() }.joinToString("  ·  ") else if (tab == Tab.Depot) updated else "",
                 brand = false,
                 onBack = if (d != null) ({ detail = null }) else null,
                 refreshing = state.refreshing || (d != null && chart.loading),
@@ -286,7 +286,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
                         WatchlistScreen(state, onOpen = { detail = it }, onMove = vm::moveSymbol, onRemove = vm::removeSymbol, onAdd = { adding = true }, onDepot = { tab = Tab.Depot },
-                            lists = remember(vm) { com.terminalwidget.app.ui.ListActions(vm::switchList, vm::createList, vm::renameList, vm::deleteList, vm::moveList, vm::setWidgetList, vm::copyToList) })
+                            lists = remember(vm) { com.terminalwidget.app.ui.ListActions(vm::switchList, vm::createList, vm::renameList, vm::deleteList, vm::moveList, vm::setWidgetList, vm::copyToList) },
+                            onReorder = vm::reorderWatchlist)
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                     Tab.Depot -> Column(Modifier.fillMaxSize()) {
