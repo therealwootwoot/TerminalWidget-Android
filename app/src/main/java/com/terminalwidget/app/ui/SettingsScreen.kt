@@ -41,6 +41,8 @@ fun SettingsScreen(
     onWidgetList: (String) -> Unit = {},
     ibkr: @Composable () -> Unit = {},
     backup: @Composable () -> Unit = {},
+    appLock: Boolean = false,
+    onAppLock: (Boolean) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         SectionHeader("Depot", Modifier.padding(top = 0.dp))
@@ -59,6 +61,14 @@ fun SettingsScreen(
         backup()
         Spacer(Modifier.height(10.dp))
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
+
+        SectionHeader("Sicherheit")
+        Group(TwIcons.Shield, "App-Sperre", "Beim Öffnen und nach 30 Sekunden im Hintergrund mit Fingerabdruck, Gesicht oder Displaysperre entsperren. Das Widget bleibt sichtbar.") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (appLock) "An" else "Aus", style = TwType.Label, color = if (appLock) TwColors.Text else TwColors.Muted, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(appLock, onAppLock)
+            }
+        }
 
         SectionHeader("Homescreen")
         Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt bis zu ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte und lädt etwa alle 15 Minuten neu." +

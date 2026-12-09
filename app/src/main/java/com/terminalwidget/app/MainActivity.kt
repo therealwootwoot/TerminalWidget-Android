@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -85,10 +86,13 @@ import com.terminalwidget.core.Position
 import com.terminalwidget.core.Transaction
 import kotlinx.coroutines.flow.MutableStateFlow
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val vm: AppViewModel by viewModels()
     /** Tab requested by a notification tap. */
     private val openTab = MutableStateFlow<String?>(null)
+    /** App lock: true while the lock screen is shown. */
+    private val locked = MutableStateFlow(false)
+    private var backgroundAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setOnExitAnimationListener { sp ->
@@ -109,7 +113,19 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         openTab.value = intent?.getStringExtra(EXTRA_TAB)
-        setContent { TerminalTheme { App(vm, openTab) } }
+        if (savedInstanceState == null) locked.value = vm.appLock.value
+        setContent {
+            TerminalTheme {
+                val isLocked by locked.collectAsState()
+                Box(Modifier.fillMaxSize()) {
+                    App(vm, openTab)
+                    androidx.compose.animation.AnimatedVisibility(isLocked, enter = fadeIn(), exit = fadeOut()) {
+                        com.terminalwidget.app.ui.LockScreen(onUnlock = ::unlock)
+                    }
+                }
+                LaunchedEffect(isLocked) { if (isLocked) unlock() }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -121,12 +137,41 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TAB = "tab"
     }
 
+    private var prompting = false
+
+    /** Fingerprint, face or the screen lock; the system dialog handles everything else. */
+    private fun unlock() {
+        if (prompting || !locked.value) return
+        val auth = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (androidx.biometric.BiometricManager.from(this).canAuthenticate(auth) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            locked.value = false // lock removed on the phone: don't lock the person out
+            return
+        }
+        prompting = true
+        val prompt = androidx.biometric.BiometricPrompt(this, androidx.core.content.ContextCompat.getMainExecutor(this),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                    prompting = false; locked.value = false
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { prompting = false }
+            })
+        prompt.authenticate(
+            androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                .setTitle("TerminalWidget entsperren")
+                .setAllowedAuthenticators(auth)
+                .build(),
+        )
+    }
+
     override fun onStart() {
         super.onStart()
+        // lock again after more than 30 s in the background
+        if (vm.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) locked.value = true
         vm.startAutoRefresh()
     }
 
     override fun onStop() {
+        backgroundAt = System.currentTimeMillis()
         vm.stopAutoRefresh()
         super.onStop()
     }
@@ -328,6 +373,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) },
                                 onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
                         },
+                        appLock = vm.appLock.collectAsState().value,
+                        onAppLock = vm::setAppLock,
                         backup = {
                             val b by vm.backupConn.collectAsState()
                             AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff)

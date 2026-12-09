@@ -724,6 +724,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private val _appLock = MutableStateFlow(store.appLock)
+    val appLock: StateFlow<Boolean> = _appLock.asStateFlow()
+
+    /** Turns the app lock on only when the phone has a fingerprint, face or screen lock set up. */
+    fun setAppLock(on: Boolean) {
+        if (on) {
+            val bm = androidx.biometric.BiometricManager.from(getApplication())
+            val r = bm.canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            if (r != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+                _state.update { it.copy(message = "Auf dem Handy ist keine Displaysperre oder kein Fingerabdruck eingerichtet") }
+                return
+            }
+        }
+        store.appLock = on
+        _appLock.value = on
+    }
+
     /** Automatic daily backup: folder label ("" = off), last run, last error. */
     data class BackupConn(val folder: String = "", val last: Long = 0, val error: String = "")
     private val _backupConn = MutableStateFlow(BackupConn())

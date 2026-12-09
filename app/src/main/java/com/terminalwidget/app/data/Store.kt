@@ -120,6 +120,11 @@ class Store(context: Context) {
         get() = Secret.unprotect(prefs.getString("ibkr_token", null))
         set(v) = prefs.edit().putString("ibkr_token", if (v.isBlank()) "" else Secret.protect(v.trim())).apply()
 
+    /** Ask for fingerprint / face / screen lock when the app opens. */
+    var appLock: Boolean
+        get() = prefs.getBoolean("app_lock", false)
+        set(v) = prefs.edit().putBoolean("app_lock", v).apply()
+
     /** Automatic daily backup into a folder the user picked (SAF tree uri, "" = off). */
     var autoBackupDir: String
         get() = prefs.getString("backup_dir", "") ?: ""
