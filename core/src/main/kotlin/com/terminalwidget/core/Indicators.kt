@@ -50,4 +50,30 @@ object Indicators {
     }
 
     fun lastValid(a: DoubleArray): Double? = a.lastOrNull { !it.isNaN() }
+
+    /** Where the fast average sits against the slow one and when they crossed last (Get-SmaCrossInfo). */
+    data class Cross(val spread: Double, val goldenDays: Int?, val deathDays: Int?, val above: Boolean)
+
+    /** Daily closes -> SMA[fast] vs SMA[slow]; days since the last cross within [lookback] bars (0 = on the last bar). */
+    fun smaCross(closes: List<Double>, fast: Int = 50, slow: Int = 200, lookback: Int = 20): Cross? {
+        val n = closes.size
+        if (fast < 2 || slow <= fast || n < slow + 1) return null
+        val cs = DoubleArray(n + 1)
+        for (i in 0 until n) cs[i + 1] = cs[i] + closes[i]
+        fun diff(i: Int) = (cs[i + 1] - cs[i + 1 - fast]) / fast - (cs[i + 1] - cs[i + 1 - slow]) / slow
+        val slowLast = (cs[n] - cs[n - slow]) / slow
+        if (slowLast <= 0) return null
+        val fastLast = (cs[n] - cs[n - fast]) / fast
+        var golden: Int? = null
+        var death: Int? = null
+        for (d in 0..lookback) {
+            val i = n - 1 - d
+            if (i < slow) break
+            val now = diff(i)
+            val prev = diff(i - 1)
+            if (golden == null && prev <= 0 && now > 0) golden = d
+            if (death == null && prev >= 0 && now < 0) death = d
+        }
+        return Cross((fastLast / slowLast - 1) * 100, golden, death, fastLast > slowLast)
+    }
 }

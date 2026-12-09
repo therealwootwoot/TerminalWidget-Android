@@ -78,6 +78,11 @@ data class AppState(
     val widgetList: String = com.terminalwidget.app.data.Store.MAIN,
     /** symbols per other watchlist, for "in list X" hints */
     val listSymbols: Map<String, List<String>> = emptyMap(),
+    val targets: Map<String, com.terminalwidget.core.OwnTarget> = emptyMap(),
+    val notes: Map<String, com.terminalwidget.core.TickerNote> = emptyMap(),
+    val cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
+    val events: Map<String, com.terminalwidget.core.TickerEvents> = emptyMap(),
+    val plans: List<com.terminalwidget.core.SavingsPlan> = emptyList(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -90,7 +95,7 @@ data class AppState(
     /** Current state of an alert for display, from the cached quotes. */
     fun evaluate(a: Alert): AlertEval {
         val s = summary
-        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() })
+        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() }, cross)
             ?: return AlertEval(false)
         return Alerts.evaluate(a, ctx)
     }
@@ -103,9 +108,14 @@ data class ChartState(
     val loading: Boolean = false,
     val error: String? = null,
     val options: ChartOptions = ChartOptions(),
+    /** comparison tickers and their series for this timeframe */
+    val compareList: List<String> = emptyList(),
+    val compare: Map<String, ChartSeries> = emptyMap(),
 ) {
     /** shown window + indicators, computed once per series / option change */
-    val model: ChartModel? by lazy { series?.let { Charts.build(it, timeframe, options) } }
+    val model: ChartModel? by lazy {
+        series?.let { s -> Charts.build(s, timeframe, options, compareList.mapNotNull { c -> compare[c]?.takeIf { c != s.symbol && c != symbol } }) }
+    }
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -113,7 +123,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
-    private val _chart = MutableStateFlow(ChartState(timeframe = store.timeframe, options = store.chartOptions))
+    private val _chart = MutableStateFlow(ChartState(timeframe = store.timeframe, options = store.chartOptions, compareList = store.compare))
     val chart: StateFlow<ChartState> = _chart.asStateFlow()
 
     private val _search = MutableStateFlow<List<SearchHit>>(emptyList())
@@ -139,6 +149,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         activeList = store.activeWatchlist,
         widgetList = store.widgetWatchlist,
         listSymbols = store.watchlists.associate { it.id to store.watchlistOf(it.id) },
+        targets = store.targets,
+        notes = store.notes,
+        cross = Repository.crossMap(store.crossCache),
+        events = store.events,
+        plans = store.savingsPlans,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -176,6 +191,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
+
+    /** Loads the earnings and dividend dates again (pull to refresh in the calendar). */
+    fun refreshEvents() {
+        if (_state.value.refreshing) return
+        _state.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val ok = runCatching { com.terminalwidget.app.data.EventsData.refresh(store, (store.allWatchlistSymbols() + store.positions.map { it.ticker }).distinct(), force = true) }.getOrDefault(false)
+            _state.value = loadState().copy(message = if (ok) null else "Termine konnten nicht geladen werden (Yahoo)")
+        }
+    }
 
     // ---- Watchlist ----
     fun addSymbol(raw: String) {
@@ -299,6 +324,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Savings plans (desktop Sparpläne) ----
+    fun savePlan(p: com.terminalwidget.core.SavingsPlan) {
+        val l = store.savingsPlans
+        val i = l.indexOfFirst { it.id == p.id }
+        store.savingsPlans = if (i < 0) l + p else l.toMutableList().also { it[i] = p }
+        _state.update { it.copy(plans = store.savingsPlans) }
+    }
+
+    fun deletePlan(id: String) {
+        val before = store.savingsPlans
+        store.savingsPlans = before.filterNot { it.id == id }
+        _state.update { it.copy(plans = store.savingsPlans) }
+        _undo.value = Undo("Sparplan gelöscht") { store.savingsPlans = before; _state.update { it.copy(plans = before) } }
+    }
+
+    /** Books due plan buys now ("Jetzt prüfen"). */
+    fun runPlans() {
+        viewModelScope.launch {
+            val n = runCatching { com.terminalwidget.app.data.SavingsData.run(getApplication()) }.getOrDefault(-1)
+            _state.value = loadState().copy(message = when {
+                n < 0 -> "Sparpläne konnten nicht geprüft werden"
+                n == 0 -> "Keine fälligen Sparplan-Käufe"
+                else -> "$n Sparplan-Kauf/Käufe gebucht"
+            })
+            if (n > 0) refresh()
+        }
+    }
+
+    // ---- Own price target and note per ticker (desktop OwnTargets / notes.json) ----
+    /** [price] <= 0 removes the target. */
+    fun setTarget(symbol: String, price: Double, currency: String) {
+        val m = store.targets.toMutableMap()
+        if (price > 0) m[symbol] = com.terminalwidget.core.OwnTarget(price, currency) else m.remove(symbol)
+        store.targets = m
+        _state.update { it.copy(targets = m) }
+    }
+
+    /** Blank text removes the note. */
+    fun setNote(symbol: String, text: String) {
+        val m = store.notes.toMutableMap()
+        val t = text.trim()
+        if (t.isNotEmpty()) m[symbol] = com.terminalwidget.core.TickerNote(t, java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
+        else m.remove(symbol)
+        store.notes = m
+        _state.update { it.copy(notes = m) }
+    }
+
     // ---- Depot ----
     fun savePosition(pos: Position, oldTicker: String?) {
         var list = store.positions
@@ -400,26 +472,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val booked = Bookings.withRealized(all, t)
         setTransactions(all + booked)
         if (applyToPosition && t.isTrade) {
-            val list = store.positions
-            val old = list.firstOrNull { it.ticker == t.ticker }
-            val pos = if (t.type == Transaction.BUY) {
-                if (old == null || old.shares <= 0) {
-                    val (n, a) = Bookings.buy(0.0, 0.0, t.shares, t.price, t.fee)
-                    Position(t.ticker, n, a, t.currency)
-                } else {
-                    val price = if (old.currency == t.currency) t.price else _state.value.fx.convert(t.price, t.currency, old.currency) ?: t.price
-                    val fee = if (old.currency == t.currency) t.fee else _state.value.fx.convert(t.fee, t.currency, old.currency) ?: t.fee
-                    val (n, a) = Bookings.buy(old.shares, old.avgPrice, t.shares, price, fee)
-                    old.copy(shares = n, avgPrice = a)
-                }
-            } else old?.let {
-                val (n, a, _) = Bookings.sell(it.shares, it.avgPrice, minOf(t.shares, it.shares), t.price, t.fee)
-                if (n <= 0) null else it.copy(shares = n, avgPrice = a)
-            }
-            store.positions = when {
-                pos != null -> Portfolio.upsert(list, pos)
-                else -> list.filterNot { it.ticker == t.ticker }
-            }
+            store.positions = Bookings.applyToPositions(store.positions, t, _state.value.fx)
             _state.update { it.copy(positions = store.positions) }
             refresh()
         }
@@ -628,17 +681,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.timeframe = tf
         val keep = if (_chart.value.symbol == symbol && _chart.value.timeframe == tf) _chart.value.series else null
         val opts = _chart.value.options
-        _chart.value = ChartState(symbol, tf, keep, loading = true, options = opts)
+        val cmpList = store.compare
+        val keepCmp = if (_chart.value.timeframe == tf) _chart.value.compare else emptyMap()
+        _chart.value = ChartState(symbol, tf, keep, loading = true, options = opts, compareList = cmpList, compare = keepCmp)
         chartJob = viewModelScope.launch {
-            val r = runCatching { YahooClient.chart(symbol, tf, opts.showExtended) }
+            val main = async { runCatching { YahooClient.chart(symbol, tf, opts.showExtended) } }
+            val cmp = cmpList.filter { it != symbol }.map { c -> async { c to runCatching { YahooClient.chart(c, tf, false) }.getOrNull() } }
+            val r = main.await()
+            val got = cmp.awaitAll().mapNotNull { (c, s) -> s?.let { c to it } }.toMap()
             _chart.update {
                 it.copy(
                     series = r.getOrNull() ?: it.series,
                     loading = false,
                     error = if (r.getOrNull() == null) "Chart konnte nicht geladen werden" else null,
+                    compare = it.compare + got,
                 )
             }
         }
+    }
+
+    /** Adds or removes a comparison ticker (at most 3); "" removes all. */
+    fun toggleCompare(symbol: String) {
+        val list = if (symbol.isBlank()) emptyList() else Charts.toggleCompare(store.compare, symbol)
+        if (list.size == store.compare.size && symbol.isNotBlank() && Yahoo.cleanSymbol(symbol) !in store.compare) {
+            _state.update { it.copy(message = "Höchstens 3 Vergleichswerte") }
+            return
+        }
+        store.compare = list
+        _chart.update { it.copy(compareList = list) }
+        if (_chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol)
     }
 
 

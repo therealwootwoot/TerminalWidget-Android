@@ -198,7 +198,7 @@ private val NavItems = listOf(
 internal enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Market("Märkte"), Alerts("Alarme"), Settings("Einstellungen") }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Dividends("Dividenden"), Bookings("Buchungen"), Cash("Cash"), Years("Jahre") }
+private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Dividends("Dividenden"), Bookings("Buchungen"), Plans("Sparpläne"), Cash("Cash"), Years("Jahre & Steuer") }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -227,6 +227,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     var alertEdit by remember { mutableStateOf<AlertTarget?>(null) }
     var depotSection by rememberSaveable { mutableStateOf(DepotSection.Positions) }
     var txEdit by remember { mutableStateOf<TxTarget?>(null) }
+    var metaEdit by remember { mutableStateOf<String?>(null) }
     val csvReview by vm.csv.collectAsState()
     val ibkr by vm.ibkr.collectAsState()
     val requestedTab by openTab.collectAsState()
@@ -346,6 +347,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     onEditPosition = { editing = EditTarget(state.positions.firstOrNull { it.ticker == sc.symbol }, sc.symbol) },
                     onAlert = { alertEdit = AlertTarget(null, sc.symbol) },
                     onFullscreen = { vm.setChartFull(true) },
+                    onMeta = { metaEdit = sc.symbol },
+                    onCompare = vm::toggleCompare,
                 )
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
@@ -353,13 +356,26 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             lists = remember(vm) { com.terminalwidget.app.ui.ListActions(vm::switchList, vm::createList, vm::renameList, vm::deleteList, vm::moveList, vm::setWidgetList, vm::copyToList) },
                             onReorder = vm::reorderWatchlist,
                             onAlert = { alertEdit = AlertTarget(null, it) },
-                            onPosition = { sym -> editing = EditTarget(state.positions.firstOrNull { it.ticker == sym }, sym) })
+                            onPosition = { sym -> editing = EditTarget(state.positions.firstOrNull { it.ticker == sym }, sym) },
+                            onMeta = { metaEdit = it })
                     }
-                    Tab.Market -> {
-                        val mk by vm.market.collectAsState()
-                        LaunchedEffect(Unit) { vm.loadMarket() }
-                        Refreshable(mk.loading, { vm.loadMarket(true) }) {
-                            com.terminalwidget.app.ui.MarketScreen(mk.quotes, mk.loading, mk.loadedAt, onOpen = { detail = it })
+                    Tab.Market -> Column(Modifier.fillMaxSize()) {
+                        var page by rememberSaveable { mutableStateOf(0) }
+                        com.terminalwidget.app.ui.TabStrip(listOf("Märkte", "Termine"), page, { page = it })
+                        Spacer(Modifier.height(10.dp))
+                        if (page == 0) {
+                            val mk by vm.market.collectAsState()
+                            LaunchedEffect(Unit) { vm.loadMarket() }
+                            Refreshable(mk.loading, { vm.loadMarket(true) }) {
+                                com.terminalwidget.app.ui.MarketScreen(mk.quotes, mk.loading, mk.loadedAt, onOpen = { detail = it })
+                            }
+                        } else {
+                            val dv by vm.dividends.collectAsState()
+                            LaunchedEffect(state.positions.size) { vm.loadDividends() }
+                            val est = remember(dv.center) { dv.center?.upcoming?.map { it.ticker to it.exDate }.orEmpty() }
+                            Refreshable(state.refreshing, { vm.refreshEvents() }) {
+                                com.terminalwidget.app.ui.CalendarView(state, est, onOpen = { detail = it })
+                            }
                         }
                     }
                     Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
@@ -374,7 +390,13 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 }
                                 DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
                                     onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
-                                DepotSection.Years -> YearsView(state)
+                                DepotSection.Years -> {
+                                    val an by vm.analysis.collectAsState()
+                                    LaunchedEffect(state.transactions.size) { if (state.transactions.isNotEmpty()) vm.loadAnalysis() }
+                                    YearsView(state, fxh = an.fx)
+                                }
+                                DepotSection.Plans -> com.terminalwidget.app.ui.SavingsPlansView(state, onSave = vm::savePlan, onDelete = vm::deletePlan,
+                                    onRun = vm::runPlans, onOpen = { detail = it })
                                 DepotSection.Dividends -> {
                                     val dv by vm.dividends.collectAsState()
                                     LaunchedEffect(state.positions.size) { vm.loadDividends() }
@@ -437,6 +459,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(true) }) { Text("Ersetzen") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(false) }) { Text("Abbrechen") } },
         )
+    }
+    metaEdit?.let { sym ->
+        com.terminalwidget.app.ui.TickerMetaSheet(sym, state, onDismiss = { metaEdit = null }) { price, cur, note ->
+            vm.setTarget(sym, price, cur); vm.setNote(sym, note); metaEdit = null
+        }
     }
     alertEdit?.let { t ->
         AlertEditDialog(t.alert, t.presetTicker, state, onDismiss = { alertEdit = null }, onSave = { vm.saveAlert(it); alertEdit = null })

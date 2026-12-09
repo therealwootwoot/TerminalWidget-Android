@@ -54,7 +54,7 @@ import com.terminalwidget.app.AppViewModel
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Quote
 
-private val SORTS = listOf("" to "Eigene Reihenfolge", "Tag %" to "Tagesänderung", "Ticker" to "Name A–Z", "Kurs" to "Kurs", "Ext %" to "Vor-/Nachbörse", "RSI" to "RSI", "52W-H" to "Abstand 52W-Hoch", "Markt" to "Marktstatus")
+private val SORTS = listOf("" to "Eigene Reihenfolge", "Tag %" to "Tagesänderung", "Ticker" to "Name A–Z", "Kurs" to "Kurs", "Ext %" to "Vor-/Nachbörse", "RSI" to "RSI", "52W-H" to "Abstand 52W-Hoch", "Markt" to "Marktstatus", "Ziel" to "Abstand Zielkurs", "Gap" to "Eröffnungslücke")
 
 /**
  * The desktop watchlist (Ticker | 5D | Kurs | Tag % | Ext % | RSI | 52W-H | Markt) for a phone:
@@ -73,6 +73,7 @@ fun WatchlistScreen(
     onReorder: ((List<String>) -> Unit)? = null,
     onAlert: ((String) -> Unit)? = null,
     onPosition: ((String) -> Unit)? = null,
+    onMeta: ((String) -> Unit)? = null,
 ) {
     val now = System.currentTimeMillis() / 1000
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -103,6 +104,8 @@ fun WatchlistScreen(
                     "RSI" -> q?.rsi
                     "52W-H" -> q?.high52DistPct()
                     "Markt" -> q?.tp?.state(now)?.ordinal
+                    "Ziel" -> state.targets[s]?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, q, state.fx) }
+                    "Gap" -> q?.gapPct
                     else -> null
                 }
             }
@@ -210,6 +213,10 @@ fun WatchlistScreen(
                 onCopy = { target, move -> lists?.copy?.invoke(s, target, move) },
                 onAlert = onAlert?.let { f -> { f(s) } },
                 onPosition = onPosition?.let { f -> { f(s) } },
+                targetPct = state.targets[s]?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, state.quotes[s], state.fx) },
+                target = state.targets[s],
+                note = state.notes[s]?.text,
+                onMeta = onMeta?.let { f -> { f(s) } },
             )
             }
         }
@@ -224,6 +231,10 @@ private fun WatchRow(
     onCopy: (String, Boolean) -> Unit = { _, _ -> },
     onAlert: (() -> Unit)? = null,
     onPosition: (() -> Unit)? = null,
+    targetPct: Double? = null,
+    target: com.terminalwidget.core.OwnTarget? = null,
+    note: String? = null,
+    onMeta: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = quote?.changePct
@@ -278,10 +289,16 @@ private fun WatchRow(
                         rsi <= 30 -> TwColors.Up
                         else -> TwColors.Muted
                     })
-                    if (!compact) quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
+                    if (target != null) Metric("Ziel", Fmt.price(target.price) + (targetPct?.let { " (" + signedPct(it, 1) + ")" } ?: ""),
+                        if (targetPct != null && kotlin.math.abs(targetPct) <= 2) TwColors.Warn else TwColors.Accent)
+                    else if (!compact) quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
                     Spacer(Modifier.weight(1f))
                     quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
+            }
+            if (!note.isNullOrBlank()) {
+                Text("✎ " + com.terminalwidget.core.TickerMeta.snippet(note, 70), style = TwType.Caption, color = TwColors.Muted, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 52.dp, top = 4.dp))
             }
         }
         Hairline(Modifier.align(Alignment.BottomStart), start = 72.dp)
@@ -289,6 +306,7 @@ private fun WatchRow(
             DropdownMenuItem(text = { Text("Chart öffnen", style = TwType.Body) }, onClick = { menu = false; onClick() })
             if (onAlert != null) DropdownMenuItem(text = { Text("Alarm anlegen", style = TwType.Body) }, onClick = { menu = false; onAlert() })
             if (onPosition != null) DropdownMenuItem(text = { Text(if (held) "Position bearbeiten" else "Position anlegen", style = TwType.Body) }, onClick = { menu = false; onPosition() })
+            if (onMeta != null) DropdownMenuItem(text = { Text("Zielkurs und Notiz", style = TwType.Body) }, onClick = { menu = false; onMeta() })
             if (onMove != null) {
                 DropdownMenuItem(text = { Text("Nach oben", style = TwType.Body) }, onClick = { menu = false; onMove(-1) })
                 DropdownMenuItem(text = { Text("Nach unten", style = TwType.Body) }, onClick = { menu = false; onMove(1) })

@@ -52,6 +52,27 @@ data class BookedPosition(
 )
 
 object Bookings {
+    /** The position list after booking [t] (buy: new average price, sell: fewer shares); dividends change nothing. */
+    fun applyToPositions(list: List<Position>, t: Transaction, fx: FxRates): List<Position> {
+        if (!t.isTrade) return list
+        val old = list.firstOrNull { it.ticker == t.ticker }
+        val pos = if (t.type == Transaction.BUY) {
+            if (old == null || old.shares <= 0) {
+                val (n, a) = buy(0.0, 0.0, t.shares, t.price, t.fee)
+                Position(t.ticker, n, a, t.currency)
+            } else {
+                val price = if (old.currency == t.currency) t.price else fx.convert(t.price, t.currency, old.currency) ?: t.price
+                val fee = if (old.currency == t.currency) t.fee else fx.convert(t.fee, t.currency, old.currency) ?: t.fee
+                val (n, a) = buy(old.shares, old.avgPrice, t.shares, price, fee)
+                old.copy(shares = n, avgPrice = a)
+            }
+        } else old?.let {
+            val (n, a, _) = sell(it.shares, it.avgPrice, minOf(t.shares, it.shares), t.price, t.fee)
+            if (n <= 0) null else it.copy(shares = n, avgPrice = a)
+        }
+        return if (pos != null) Portfolio.upsert(list, pos) else list.filterNot { it.ticker == t.ticker }
+    }
+
     /** Average price after a buy; the fee goes into the cost (Get-BuyResult). */
     fun buy(oldShares: Double, oldAvg: Double, shares: Double, price: Double, fee: Double): Pair<Double, Double> {
         val n = oldShares + shares

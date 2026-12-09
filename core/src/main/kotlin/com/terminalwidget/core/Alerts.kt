@@ -34,7 +34,7 @@ data class Alert(
 }
 
 enum class AlertKind(val portfolio: Boolean = false) {
-    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, PFVAL(true), PFPCT(true);
+    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, PFVAL(true), PFPCT(true);
 
     companion object {
         /** Order matters: "Depot Tag% >=" is a portfolio alert, "Tag% >=" a ticker alert. */
@@ -50,6 +50,8 @@ enum class AlertKind(val portfolio: Boolean = false) {
             c == "52W Tief" -> LOW52
             c.startsWith("Volumen") -> VOL
             c.startsWith("Trend") -> TREND
+            c.startsWith("Gap%") -> GAP      // 28.0: opening gap against the previous close
+            c.endsWith("Cross") -> CROSS     // 28.0: SMA50 / SMA200 cross (daily bars)
             else -> PRICE
         }
     }
@@ -69,6 +71,12 @@ data class AlertContext(
     val pfDayPct: Double? = null,
     val rsiPeriod: Int = 14,
     val smaPeriod: Int = 20,
+    /** today's regular open against the previous close, in % */
+    val gapPct: Double? = null,
+    /** SMA50 / SMA200 - 1 in % and days since the last golden / death cross (null = none in 20 days) */
+    val crossSpread: Double? = null,
+    val crossGoldenDays: Int? = null,
+    val crossDeathDays: Int? = null,
 )
 
 data class AlertEval(val ok: Boolean, val value: Double = Double.NaN, val met: Boolean = false, val text: String = "", val peak: Double = Double.NaN)
@@ -82,6 +90,7 @@ object Alerts {
     val CONDITIONS = listOf(
         ">=", "<=", "Tag% >=", "Tag% <=", "RSI >=", "RSI <=", "> SMA", "< SMA",
         "Trailing %", "EK% >=", "EK% <=", "52W Hoch", "52W Tief",
+        "Gap% >=", "Gap% <=", "Golden Cross", "Death Cross",
         "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
     )
 
@@ -96,6 +105,8 @@ object Alerts {
         AlertKind.VOL -> "Vielfaches des normalen Volumens, z. B. 2"
         AlertKind.PFVAL -> "Depotwert in der Alarmwährung"
         AlertKind.PFPCT -> "Tagesänderung des Depots in %"
+        AlertKind.GAP -> "Eröffnungslücke zum Vortagesschluss in %, z. B. 3 oder -3"
+        AlertKind.CROSS -> "Wie viele Tage die Kreuzung höchstens zurückliegen darf (1-20), z. B. 5"
         else -> "Kurs in der gewählten Währung"
     }
 
@@ -177,6 +188,21 @@ object Alerts {
             AlertKind.PFPCT -> ctx.pfDayPct?.let { v ->
                 AlertEval(true, v, cmp(v, condition, t), "Depot heute ${sgn(v)} (Ziel ${condition.substring(10).trim()} ${n2(t)} %)")
             } ?: no
+            AlertKind.GAP -> ctx.gapPct?.let { v ->
+                AlertEval(true, v, cmp(v, condition, t), "Eröffnungslücke ${sgn(v)} (Ziel ${condition.substring(4).trim()} ${n2(t)} %)")
+            } ?: no
+            AlertKind.CROSS -> ctx.crossSpread?.let { sp ->
+                val golden = condition.startsWith("Golden")
+                val days = if (golden) ctx.crossGoldenDays else ctx.crossDeathDays
+                val limit = maxOf(1.0, Math.round(t).toDouble()).toInt()
+                val what = if (golden) "Golden Cross" else "Death Cross"
+                val whenTxt = when {
+                    days == null -> "keine Kreuzung in den letzten 20 Tagen"
+                    days < 1 -> "Kreuzung heute"
+                    else -> "Kreuzung vor $days Tag(en)"
+                }
+                AlertEval(true, sp, days != null && days <= limit, "$what: SMA50 ${sgn(sp)} zur SMA200, $whenTxt (Ziel: höchstens $limit Tage her)")
+            } ?: no
             AlertKind.VOL, AlertKind.TREND -> no
             AlertKind.PRICE -> ctx.price?.let { v ->
                 AlertEval(true, v, cmp(v, condition, t), "Kurs ${n2(v)} $currency (Ziel $condition ${n2(t)})")
@@ -243,6 +269,8 @@ object Alerts {
             AlertKind.HIGH52 -> if (t > 0) "52W-Hoch −${n1(t)} %" else "52W-Hoch"
             AlertKind.LOW52 -> if (t > 0) "52W-Tief +${n1(t)} %" else "52W-Tief"
             AlertKind.VOL -> "Vol >= ${n1(t)}x"
+            AlertKind.GAP -> "${a.condition} ${n2(t)} %"
+            AlertKind.CROSS -> "${a.condition} (≤ ${Fmt.number(maxOf(1.0, t), 0)} T)"
             AlertKind.PFVAL -> "${a.condition} ${Fmt.number(t, 0)} ${a.currency}"
             else -> "${a.condition} ${n2(t)} ${a.currency}"
         }

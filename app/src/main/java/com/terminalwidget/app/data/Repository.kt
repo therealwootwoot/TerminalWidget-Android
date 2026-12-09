@@ -32,6 +32,10 @@ object Repository {
 
     suspend fun refresh(context: Context): Result = mutex.withLock {
         val store = Store(context)
+        // savings plans: due buys once a day, before the quotes so the new shares count
+        if (store.plansChecked != java.time.LocalDate.now().toString() && store.savingsPlans.any { it.active }) {
+            runCatching { SavingsData.run(context) }
+        }
         val positions = store.positions
         val alerts = store.alerts
         val alertTickers = alerts.filterNot { it.kind.portfolio }.map { it.ticker }
@@ -62,12 +66,36 @@ object Repository {
         store.fx = fx
         if (live.isNotEmpty()) store.lastUpdate = System.currentTimeMillis()
 
+        // earnings and dividend dates, about once a day (needs the Yahoo crumb)
+        runCatching { EventsData.refresh(store, symbols) }
+
+        // Golden / Death Cross: daily closes, once a day per symbol
+        val today = java.time.LocalDate.now().toString()
+        val crossOld = store.crossCache
+        val crossSyms = alerts.filter { it.kind == AlertKind.CROSS || AlertKind.of(it.condition2 ?: "") == AlertKind.CROSS }.map { it.ticker }.distinct()
+        val crossNew = HashMap<String, String>()
+        coroutineScope {
+            crossSyms.map { s ->
+                async {
+                    crossOld[s]?.takeIf { it.startsWith("$today|") }?.let { return@async s to it }
+                    val c = parallel.withPermit {
+                        runCatching { YahooClient.get(com.terminalwidget.core.Yahoo.chartUrl(s, "2y", "1d")) }.getOrNull()
+                            ?.let { com.terminalwidget.core.Yahoo.parseChart(it) }
+                            ?.let { cs -> com.terminalwidget.core.Indicators.smaCross(cs.bars.map { it.close }) }
+                    }
+                    s to (c?.let { "$today|${it.spread}|${it.goldenDays ?: ""}|${it.deathDays ?: ""}" } ?: crossOld[s])
+                }
+            }.awaitAll()
+        }.forEach { (s, v) -> if (v != null) crossNew[s] = v }
+        if (crossNew != crossOld) store.crossCache = crossNew
+        val cross = crossMap(crossNew)
+
         // alerts: never fire on a cached quote from an earlier round
         val now = System.currentTimeMillis()
         val summary = Portfolio.summarize(positions, quotes, fx, store.baseCurrency)
         val pfLive = positions.isNotEmpty() && positions.all { it.ticker in live } && summary.incomplete == 0
         val (updated, hits) = Alerts.check(alerts, now) { a ->
-            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null)
+            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null, cross)
         }
         if (updated != alerts) store.alerts = updated
         if (hits.isNotEmpty()) {
@@ -84,6 +112,7 @@ object Repository {
         fx: FxRates,
         positions: List<com.terminalwidget.core.Position>,
         summary: com.terminalwidget.core.PortfolioSummary?,
+        cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
     ): AlertContext? {
         val cur = a.currency.uppercase()
         if (a.kind.portfolio) {
@@ -104,6 +133,17 @@ object Repository {
             avgCost = pos?.let { fx.convert(it.avgPrice, it.currency, cur) },
             rsiPeriod = RSI_PERIOD,
             smaPeriod = SMA_PERIOD,
+            gapPct = q.gapPct,
+            crossSpread = cross[a.ticker]?.spread,
+            crossGoldenDays = cross[a.ticker]?.goldenDays,
+            crossDeathDays = cross[a.ticker]?.deathDays,
         )
     }
+
+    /** "date|spread|golden|death" lines from [Store.crossCache] -> cross info. */
+    fun crossMap(m: Map<String, String>): Map<String, com.terminalwidget.core.Indicators.Cross> = m.mapNotNull { (k, v) ->
+        val p = v.split('|')
+        val sp = p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
+        k to com.terminalwidget.core.Indicators.Cross(sp, p.getOrNull(2)?.toIntOrNull(), p.getOrNull(3)?.toIntOrNull(), sp > 0)
+    }.toMap()
 }

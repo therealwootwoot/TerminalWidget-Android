@@ -22,7 +22,14 @@ data class ChartOptions(
     val rsiPeriod: Int = 14,
     val rsiOverbought: Double = 70.0,
     val rsiOversold: Double = 30.0,
+    /** logarithmic price axis (desktop v4.8) */
+    val logScale: Boolean = false,
+    /** ex-dividend markers and the next earnings date in the chart */
+    val showEvents: Boolean = true,
 )
+
+/** A comparison ticker's closes aligned to the chart bars (NaN = no value yet). */
+data class CompareLine(val symbol: String, val closes: DoubleArray)
 
 /** Everything the chart draws, aligned to [bars] (NaN = no value). */
 data class ChartModel(
@@ -38,6 +45,9 @@ data class ChartModel(
     val prevClose: Double?,
     /** price the line colour compares against: previous close for 1T, else the first bar */
     val basePrice: Double,
+    val compare: List<CompareLine> = emptyList(),
+    /** ex-dividend events (epoch seconds, amount) of the whole series */
+    val dividends: List<Pair<Long, Double>> = emptyList(),
 ) {
     val isPositive: Boolean get() = bars.isNotEmpty() && bars.last().close >= basePrice
 
@@ -50,11 +60,65 @@ data class ChartModel(
         return copy(
             bars = bars.subList(a, b), candles = if (candles.size >= b) candles.subList(a, b) else candles,
             smaFast = smaFast.cut(), smaSlow = smaSlow.cut(), vwap = vwap.cut(), bbUpper = bbUpper.cut(), bbLower = bbLower.cut(), rsi = rsi.cut(),
+            compare = compare.map { it.copy(closes = it.closes.cut()) },
         )
+    }
+
+    /**
+     * Comparison lines rebased to the first shown bar where both have data, in price space
+     * ("Kursentwicklung in % ab Chartbeginn"): symbol, values, percent change.
+     */
+    fun rebasedCompare(): List<Triple<String, DoubleArray, DoubleArray>> = compare.mapNotNull { c ->
+        val n = minOf(bars.size, c.closes.size)
+        val b = (0 until n).firstOrNull { !c.closes[it].isNaN() && c.closes[it] > 0 && bars[it].close > 0 } ?: return@mapNotNull null
+        val bc = c.closes[b]
+        val bp = bars[b].close
+        val vals = DoubleArray(bars.size) { Double.NaN }
+        val pct = DoubleArray(bars.size) { Double.NaN }
+        for (i in b until n) {
+            val v = c.closes[i]
+            if (v.isNaN() || v <= 0) continue
+            vals[i] = bp * v / bc
+            pct[i] = (v / bc - 1) * 100
+        }
+        Triple(c.symbol, vals, pct)
+    }
+
+    /** Bar index of each dividend event among the shown bars (nearest bar, at most 1.5 bar spacings away). */
+    fun dividendBars(): List<Pair<Int, Double>> {
+        if (bars.size < 2 || dividends.isEmpty()) return emptyList()
+        val gap = maxOf(3600L, ((bars.last().time - bars.first().time) / (bars.size - 1).toDouble() * 1.5).toLong())
+        return dividends.mapNotNull { (t, a) ->
+            var best = -1
+            var bd = Long.MAX_VALUE
+            for (i in bars.indices) { val d = kotlin.math.abs(bars[i].time - t); if (d < bd) { bd = d; best = i } }
+            if (best < 0 || bd > gap) null else best to a
+        }
     }
 }
 
 object Charts {
+    /** v5.0: up to 3 comparison tickers; adding one that is already in the list removes it (Set-CompareList). */
+    fun toggleCompare(current: List<String>, symbol: String, max: Int = 3): List<String> {
+        val s = Yahoo.cleanSymbol(symbol)
+        if (s.isEmpty()) return emptyList()
+        if (s in current) return current - s
+        if (current.size >= max) return current
+        return current + s
+    }
+
+    /** 0..1 position of [v] between [lo] and [hi], linear or logarithmic (Get-PriceFrac). */
+    fun frac(v: Double, lo: Double, hi: Double, log: Boolean): Double {
+        if (hi == lo) return 0.5
+        if (!log || lo <= 0 || hi <= 0) return (v - lo) / (hi - lo)
+        if (v <= 0) return -0.05
+        return (kotlin.math.ln(v) - kotlin.math.ln(lo)) / (kotlin.math.ln(hi) - kotlin.math.ln(lo))
+    }
+
+    /** Inverse of [frac] (Get-PriceFromFrac). */
+    fun fromFrac(f: Double, lo: Double, hi: Double, log: Boolean): Double =
+        if (!log || lo <= 0 || hi <= 0) lo + f * (hi - lo) else kotlin.math.exp(kotlin.math.ln(lo) + f * (kotlin.math.ln(hi) - kotlin.math.ln(lo)))
+
     /**
      * First index of the shown window inside the warm-up series: the last N exchange
      * days for 1T/5T, otherwise the last [Timeframe.days] calendar days.
@@ -122,7 +186,37 @@ object Charts {
      * Builds the shown window with indicators computed over the full warm-up series,
      * so SMA / RSI / Bollinger are filled from the first shown bar on.
      */
-    fun build(s: ChartSeries, tf: Timeframe, o: ChartOptions): ChartModel {
+    /**
+     * Aligns another series' closes to [bars] (Build-CompareSeries): last known close at or
+     * before each bar; daily and weekly charts are matched by calendar day.
+     */
+    fun alignCompare(bars: List<Bar>, other: ChartSeries, byDay: Boolean, offsetMain: Int): DoubleArray {
+        val out = DoubleArray(bars.size) { Double.NaN }
+        val ob = other.bars.filterNot { it.ext }
+        if (ob.isEmpty()) return out
+        if (byDay) {
+            val map = HashMap<Long, Double>()
+            ob.forEach { map[Math.floorDiv(it.time + other.gmtOffset, 86_400L)] = it.close }
+            val days = map.keys.sorted()
+            var last = Double.NaN
+            var j = 0
+            for (i in bars.indices) {
+                val d = Math.floorDiv(bars[i].time + offsetMain, 86_400L)
+                while (j < days.size && days[j] <= d) { last = map.getValue(days[j]); j++ }
+                out[i] = last
+            }
+        } else {
+            var j = 0
+            var last = Double.NaN
+            for (i in bars.indices) {
+                while (j < ob.size && ob[j].time <= bars[i].time) { last = ob[j].close; j++ }
+                out[i] = last
+            }
+        }
+        return out
+    }
+
+    fun build(s: ChartSeries, tf: Timeframe, o: ChartOptions, compare: List<ChartSeries> = emptyList()): ChartModel {
         val all = if (o.showExtended) s.bars else s.bars.filterNot { it.ext }
         val src = s.copy(bars = all)
         val start = windowStart(src, tf)
@@ -149,6 +243,8 @@ object Charts {
             bbUpper = bbU.win(), bbLower = bbL.win(), rsi = rsi.win(),
             prevClose = prev?.takeIf { o.showPrevClose },
             basePrice = base,
+            compare = compare.map { c -> CompareLine(c.symbol, alignCompare(shown, c, !tf.intraday, s.gmtOffset)) },
+            dividends = if (o.showEvents) s.dividends else emptyList(),
         )
     }
 }

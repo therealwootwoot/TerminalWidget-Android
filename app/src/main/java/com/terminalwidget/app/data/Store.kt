@@ -98,10 +98,47 @@ class Store(context: Context) {
             showBollinger = prefs.getBoolean("c_bb", false),
             showExtended = prefs.getBoolean("c_ext", true),
             showPrevClose = prefs.getBoolean("c_prev", true),
+            logScale = prefs.getBoolean("c_log", false),
+            showEvents = prefs.getBoolean("c_events", true),
         )
         set(v) = prefs.edit().putString("c_type", v.type.name).putBoolean("c_vol", v.showVolume).putBoolean("c_rsi", v.showRsi)
             .putBoolean("c_sma", v.showSma).putBoolean("c_vwap", v.showVwap).putBoolean("c_bb", v.showBollinger)
-            .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose).apply()
+            .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose)
+            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents).apply()
+
+    /** Own price targets and notes per ticker (desktop OwnTargets / notes.json). */
+    var targets: Map<String, com.terminalwidget.core.OwnTarget>
+        get() = com.terminalwidget.core.TickerMeta.decodeTargets(prefs.getString("targets", null)) ?: emptyMap()
+        set(v) = prefs.edit().putString("targets", com.terminalwidget.core.TickerMeta.encodeTargets(v)).apply()
+    var notes: Map<String, com.terminalwidget.core.TickerNote>
+        get() = com.terminalwidget.core.TickerMeta.decodeNotes(prefs.getString("notes", null)) ?: emptyMap()
+        set(v) = prefs.edit().putString("notes", com.terminalwidget.core.TickerMeta.encodeNotes(v)).apply()
+
+    /** SMA50/200 cross per symbol from daily closes, refreshed once a day: "SYM" -> "date|spread|golden|death". */
+    var crossCache: Map<String, String>
+        get() = prefs.getString("cross_cache", "")!!.lines().mapNotNull { l -> l.indexOf('=').takeIf { it > 0 }?.let { l.substring(0, it) to l.substring(it + 1) } }.toMap()
+        set(v) = prefs.edit().putString("cross_cache", v.entries.joinToString("\n") { "${it.key}=${it.value}" }).apply()
+
+    /** Comparison tickers in the chart (desktop CompareTicker + CompareMore, at most 3). */
+    var compare: List<String>
+        get() = prefs.getString("c_cmp", "")!!.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("c_cmp", v.joinToString(",")).apply()
+
+    /** Earnings and dividend dates per symbol (desktop events.json). */
+    var events: Map<String, com.terminalwidget.core.TickerEvents>
+        get() = com.terminalwidget.core.Events.decode(prefs.getString("events", null)) ?: emptyMap()
+        set(v) = prefs.edit().putString("events", com.terminalwidget.core.Events.encode(v)).apply()
+    var eventsTry: Long
+        get() = prefs.getLong("events_try", 0)
+        set(v) = prefs.edit().putLong("events_try", v).apply()
+
+    /** Savings plans (desktop savingsplans.json) and the day they were last checked. */
+    var savingsPlans: List<com.terminalwidget.core.SavingsPlan>
+        get() = com.terminalwidget.core.SavingsPlans.decode(prefs.getString("plans", null)) ?: emptyList()
+        set(v) = prefs.edit().putString("plans", com.terminalwidget.core.SavingsPlans.encode(v)).apply()
+    var plansChecked: String
+        get() = prefs.getString("plans_checked", "") ?: ""
+        set(v) = prefs.edit().putString("plans_checked", v).apply()
 
     var lastUpdate: Long
         get() = prefs.getLong(K_UPDATED, 0L)
