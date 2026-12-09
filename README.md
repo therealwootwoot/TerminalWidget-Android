@@ -24,7 +24,7 @@ Bewusst nicht dabei: News.
 
 Die neueste APK liegt immer unter der Vorabversion **[android-preview](https://github.com/therealwootwoot/TerminalWidget-Android/releases/tag/android-preview)**: auf dem Handy `TerminalWidget.apk` herunterladen, öffnen und installieren (einmalig "Unbekannte Apps installieren" für den Browser erlauben). Jeder Push baut sie neu.
 
-Versionierte Stände (zuletzt **1.1.0-rc16**) stehen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) mit Release-Notes aus `release-notes/`. Ein neuer `twVersionName` in `gradle.properties` und ein Commit mit `[release]` in der Nachricht veröffentlichen die nächste Version.
+Versionierte Stände (zuletzt **1.1.0-rc17**) stehen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) mit Release-Notes aus `release-notes/`. Ein neuer `twVersionName` in `gradle.properties` und ein Commit mit `[release]` in der Nachricht veröffentlichen die nächste Version.
 
 Alle Builds tragen dieselbe Signatur, darum lässt sich eine neue Version einfach über die alte installieren; die Daten bleiben. Signiert wird mit einem festen Debug-Schlüssel aus dem Repo (`app/debug.keystore`, Passwort `android`), das reicht für den eigenen Gebrauch. Für einen privaten Schlüssel die Umgebungsvariablen `TW_KEYSTORE`, `TW_KEYSTORE_PASSWORD`, `TW_KEY_ALIAS` und `TW_KEY_PASSWORD` setzen; dann lässt sich die neue Version aber nicht über eine mit dem Debug-Schlüssel signierte installieren.
 
