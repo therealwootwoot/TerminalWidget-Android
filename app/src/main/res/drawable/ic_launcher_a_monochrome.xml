@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+<group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88">
+<path android:pathData="M36,46V76" android:strokeColor="#FF000000" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<path android:pathData="M32.5,52h7.0a2.5,2.5 0 0 1 2.5,2.5v13.0a2.5,2.5 0 0 1 -2.5,2.5h-7.0a2.5,2.5 0 0 1 -2.5,-2.5v-13.0a2.5,2.5 0 0 1 2.5,-2.5z" android:fillColor="#FF000000"/>
+<path android:pathData="M54,34V70" android:strokeColor="#FF000000" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<path android:pathData="M50.5,40h7.0a2.5,2.5 0 0 1 2.5,2.5v17.0a2.5,2.5 0 0 1 -2.5,2.5h-7.0a2.5,2.5 0 0 1 -2.5,-2.5v-17.0a2.5,2.5 0 0 1 2.5,-2.5z" android:fillColor="#FF000000"/>
+<path android:pathData="M72,24V62" android:strokeColor="#FF000000" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<path android:pathData="M68.5,29h7.0a2.5,2.5 0 0 1 2.5,2.5v20.0a2.5,2.5 0 0 1 -2.5,2.5h-7.0a2.5,2.5 0 0 1 -2.5,-2.5v-20.0a2.5,2.5 0 0 1 2.5,-2.5z" android:fillColor="#FF000000"/>
+</group>
+</vector>

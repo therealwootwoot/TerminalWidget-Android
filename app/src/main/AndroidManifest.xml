@@ -19,12 +19,85 @@
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.TerminalWidget.Starting"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+        <!-- launcher icon "E": exactly one alias is enabled, switched under Mehr → App-Icon -->
+        <activity-alias
+            android:name=".IconE"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <!-- launcher icon "A": exactly one alias is enabled, switched under Mehr → App-Icon -->
+        <activity-alias
+            android:name=".IconA"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_a"
+            android:roundIcon="@mipmap/ic_launcher_a"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- launcher icon "B": exactly one alias is enabled, switched under Mehr → App-Icon -->
+        <activity-alias
+            android:name=".IconB"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_b"
+            android:roundIcon="@mipmap/ic_launcher_b"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- launcher icon "C": exactly one alias is enabled, switched under Mehr → App-Icon -->
+        <activity-alias
+            android:name=".IconC"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_c"
+            android:roundIcon="@mipmap/ic_launcher_c"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- launcher icon "D": exactly one alias is enabled, switched under Mehr → App-Icon -->
+        <activity-alias
+            android:name=".IconD"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_d"
+            android:roundIcon="@mipmap/ic_launcher_d"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- launcher icon "F": exactly one alias is enabled, switched under Mehr → App-Icon -->
+        <activity-alias
+            android:name=".IconF"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_f"
+            android:roundIcon="@mipmap/ic_launcher_f"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".widget.TickerWidgetReceiver"
