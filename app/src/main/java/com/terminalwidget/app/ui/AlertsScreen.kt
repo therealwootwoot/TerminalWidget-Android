@@ -135,6 +135,20 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
                     if (a.note.isNotBlank()) add(a.note)
                 }
                 Text(prettyOps(sub.joinToString(" · ")), style = TwType.Caption, color = TwColors.Muted)
+                // how close a price / depot-value alert is to its target
+                val near = a.kind in setOf(com.terminalwidget.core.AlertKind.PRICE, com.terminalwidget.core.AlertKind.PFVAL)
+                if (near && status == AlertStatus.Active && ev.ok && !ev.met && ev.value.isFinite() && ev.value > 0 && a.target > 0) {
+                    val dist = kotlin.math.abs(a.target - ev.value) / ev.value * 100
+                    val close = (1 - dist / 10).coerceIn(0.04, 1.0).toFloat()
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(90.dp).height(4.dp).clip(PillShape).background(TwColors.Stroke)) {
+                            Box(Modifier.fillMaxWidth(close).height(4.dp).clip(PillShape).background(if (dist < 2) TwColors.Warn else TwColors.Accent))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("noch ${com.terminalwidget.core.Fmt.number(dist, 1)} %", style = TwType.Caption, color = if (dist < 2) TwColors.Warn else TwColors.Muted)
+                    }
+                }
             }
             if (ev.ok && ev.met && status == AlertStatus.Active) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(TwColors.Up))
