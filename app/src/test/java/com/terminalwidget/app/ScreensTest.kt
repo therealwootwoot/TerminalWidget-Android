@@ -162,7 +162,7 @@ class ScreensTest {
     @Test fun alerts() = shell("06-alarme", "Alarme")
     @Test fun settings() = shell("07-einstellungen", "Mehr")
     @Test fun analysis() = shell("08-analyse", "Depot", "Analyse")
-    @Test fun years() = shell("09-jahre", "Depot", "Jahre")
+    @Test fun years() = shell("09-jahre", "Depot", "Jahre & Steuer")
 
     private fun series(): ChartSeries {
         val closes = walk(11, 160, 150.0, 0.018)
@@ -220,4 +220,73 @@ class ScreensTest {
 
     @Test fun chartLine() = chart("03a-chart-linie", ChartOptions())
     @Test fun chartCandles() = chart("03b-chart-kerzen", ChartOptions(type = ChartType.CANDLE, showBollinger = true))
+
+    // ---- ported desktop features (Dez. 2026) ----
+    private fun dailyHist(seed: Int, vol: Double, drift: Double = 0.0004): com.terminalwidget.core.DailyHistory {
+        val r = java.util.Random(seed.toLong()); val common = java.util.Random(99)
+        val d = ArrayList<String>(); val c = ArrayList<Double>()
+        var day = java.time.LocalDate.now().minusYears(3); var p = 100.0
+        while (!day.isAfter(java.time.LocalDate.now())) {
+            if (day.dayOfWeek.value <= 5) { p *= 1 + drift + vol * (0.6 * common.nextGaussian() + 0.8 * r.nextGaussian()); d += day.toString(); c += p }
+            day = day.plusDays(1)
+        }
+        return com.terminalwidget.core.DailyHistory(d, c, "USD")
+    }
+
+    private fun riskData() = AppViewModel.RiskData(false, 3, "URTH",
+        mapOf("NVDA" to dailyHist(1, 0.028), "MSFT" to dailyHist(2, 0.015), "SAP.DE" to dailyHist(3, 0.014), "AMD" to dailyHist(4, 0.03)),
+        dailyHist(5, 0.009), 1, listOf("AMD", "MSFT", "NVDA", "SAP.DE"))
+
+    @Test fun risk() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.RiskView(vm.state.value, riskData(), { _, _, _ -> }) } }
+        compose.onRoot().captureRoboImage("build/screens/20-risiko.png")
+    }
+
+    @Test fun history() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.HistoryView(vm.state.value, riskData(), { _, _, _ -> }) } }
+        compose.onRoot().captureRoboImage("build/screens/21-rueckblick.png")
+    }
+
+    @Test fun plans() {
+        Store(ApplicationProvider.getApplicationContext<Application>()).savingsPlans = listOf(
+            com.terminalwidget.core.SavingsPlan("p1", "SAP.DE", 150.0, "EUR", 1.5, 15, "2025-01-15", "", true),
+            com.terminalwidget.core.SavingsPlan("p2", "MSFT", 100.0, "EUR", 0.0, 1, "2026-03-01", "", true))
+        shell("22-sparplaene", "Depot", "Sparpläne")
+    }
+
+    @Test fun calendar() {
+        val t = java.time.LocalDate.now()
+        Store(ApplicationProvider.getApplicationContext<Application>()).events = mapOf(
+            "NVDA" to com.terminalwidget.core.TickerEvents(earningsDate = t.plusDays(3).toString()),
+            "MSFT" to com.terminalwidget.core.TickerEvents(earningsDate = t.plusDays(12).toString(), exDividendDate = t.plusDays(5).toString(), dividendRate = 3.32),
+            "SAP.DE" to com.terminalwidget.core.TickerEvents(earningsDate = t.plusDays(30).toString()),
+        )
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.CalendarView(vm.state.value, emptyList(), {}) } }
+        compose.onRoot().captureRoboImage("build/screens/23-termine.png")
+    }
+
+    @Test fun chartCompare() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val s = series()
+        val other = s.copy(symbol = "AMD", bars = s.bars.mapIndexed { i, b -> val f = 1 + 0.002 * i; b.copy(close = b.close * f, open = b.open * f, high = b.high * f, low = b.low * f) })
+        val chart = ChartState("NVDA", Timeframe.M1, s, options = ChartOptions(logScale = true), compareList = listOf("AMD"), compare = mapOf("AMD" to other))
+        compose.setContent { TerminalTheme { ChartScreen(chart, vm.state.value, {}, {}, {}, {}, {}) } }
+        compose.onRoot().captureRoboImage("build/screens/24-chart-vergleich.png")
+    }
+
+    @Test fun syncReview() {
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        val b = com.terminalwidget.core.DesktopSync.Bundle("TerminalWidget_Sicherung_BUERO-PC_20261209_071500.zip", "20261209_071500",
+            listOf("NVDA", "MSFT", "SAP.DE", "ASML"), store.positions + Position("ASML", 3.0, 640.0, "EUR"), store.transactions, store.alerts,
+            store.cash, emptyList(), null, mapOf("NVDA" to com.terminalwidget.core.OwnTarget(160.0, "USD")), null)
+        val parts = com.terminalwidget.core.DesktopSync.parts(b, com.terminalwidget.core.DesktopSync.Current(store.watchlist, store.positions,
+            store.transactions, store.alerts, store.cash, emptyList(), emptyMap(), emptyMap()))
+        val r = AppViewModel.SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.SyncReviewSheet(r, {}, {}) } }
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/25-desktop-sync.png")
+    }
 }

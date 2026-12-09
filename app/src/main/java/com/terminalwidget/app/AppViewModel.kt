@@ -394,12 +394,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Imports a desktop portfolio.json or config.json (watchlist). */
     fun importDesktopFile(uri: Uri) {
         viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
-                }.getOrNull()
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
             }
-            if (text == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
+            if (bytes == null) { _state.update { it.copy(message = "Datei konnte nicht gelesen werden") }; return@launch }
+            // desktop mirror ZIP (KOPIE): same review as the sync folder
+            if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+                val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Sicherung.zip"
+                val files = withContext(Dispatchers.Default) { runCatching { com.terminalwidget.core.DesktopSync.unzip(bytes) }.getOrNull() }
+                if (files.isNullOrEmpty()) { _state.update { it.copy(message = "Im ZIP sind keine Desktop-Daten") }; return@launch }
+                openSyncReview(files, name, com.terminalwidget.core.DesktopSync.stampOf(name) ?: "", manual = true)
+                return@launch
+            }
+            val text = bytes.toString(Charsets.UTF_8)
             if (Backup.isBackup(text)) {
                 _pendingBackup.value = text
                 return@launch
@@ -571,6 +578,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else tx
             _analysis.value = AnalysisData(false, prices, FxHistory(fxh, store.fx), bench, benchSymbol, synthetic, bookings,
                 System.currentTimeMillis(), tx.size, positions.size)
+        }
+    }
+
+    // ---- Risiko / Rückblick (desktop Labor > Risiko, 28.3 Rückblick) ----
+    data class RiskData(
+        val loading: Boolean = false,
+        val years: Int = 3,
+        val benchSymbol: String = "URTH",
+        val prices: Map<String, DailyHistory> = emptyMap(),
+        val bench: DailyHistory? = null,
+        val loadedAt: Long = 0,
+        val symbols: List<String> = emptyList(),
+    )
+
+    private val _risk = MutableStateFlow(RiskData())
+    val risk: StateFlow<RiskData> = _risk.asStateFlow()
+    private var riskJob: Job? = null
+
+    /** Daily histories of today's positions (and the benchmark) over [years]: the risk view works on today's weights. */
+    fun loadRisk(years: Int = _risk.value.years, benchSymbol: String = _risk.value.benchSymbol, force: Boolean = false) {
+        val cur = _risk.value
+        val syms = store.positions.filter { it.shares > 0 }.map { it.ticker }.distinct().sorted()
+        val fresh = cur.loadedAt > 0 && cur.years == years && cur.benchSymbol == benchSymbol && cur.symbols == syms &&
+            System.currentTimeMillis() - cur.loadedAt < 30 * 60_000
+        if (!force && (fresh || (cur.loading && cur.years == years && cur.benchSymbol == benchSymbol))) return
+        riskJob?.cancel()
+        _risk.update { it.copy(loading = true, years = years, benchSymbol = benchSymbol) }
+        riskJob = viewModelScope.launch {
+            val p2 = System.currentTimeMillis() / 1000 + 86_400
+            val p1 = java.time.LocalDate.now().minusYears(years.toLong()).minusDays(10).atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
+            val sem = kotlinx.coroutines.sync.Semaphore(6)
+            suspend fun hist(sym: String): DailyHistory? = sem.withPermit {
+                runCatching { History.parseDaily(YahooClient.get(History.dailyUrl(sym, p1, p2))) }.getOrNull()
+            }
+            val all = kotlinx.coroutines.coroutineScope {
+                (syms + listOf(benchSymbol).filter { it.isNotEmpty() && it !in syms }).distinct().map { s -> async { s to hist(s) } }.awaitAll()
+            }.mapNotNull { (s, h) -> h?.let { s to it } }.toMap()
+            _risk.value = RiskData(false, years, benchSymbol, all.filterKeys { it in syms }, all[benchSymbol], System.currentTimeMillis(), syms)
         }
     }
 
@@ -918,6 +963,123 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.autoBackupDir = ""; store.autoBackupError = ""
         com.terminalwidget.app.data.AutoBackup.schedule(app, false)
         backupConnRefresh()
+    }
+
+    // ---- Desktop sync (folder with the desktop's mirror ZIP) ----
+    data class SyncConn(val folder: String = "", val seen: String = "", val last: Long = 0, val error: String = "", val auto: Boolean = true, val busy: Boolean = false)
+    data class SyncReview(val bundle: com.terminalwidget.core.DesktopSync.Bundle, val parts: List<com.terminalwidget.core.DesktopSync.Part>, val use: Set<String>)
+
+    private val _syncConn = MutableStateFlow(SyncConn())
+    val syncConn: StateFlow<SyncConn> = _syncConn.asStateFlow()
+    private val _syncReview = MutableStateFlow<SyncReview?>(null)
+    val syncReview: StateFlow<SyncReview?> = _syncReview.asStateFlow()
+    private var syncStartChecked = false
+
+    fun syncConnRefresh(busy: Boolean = false) {
+        val d = store.syncDir
+        _syncConn.value = SyncConn(if (d.isEmpty()) "" else com.terminalwidget.app.data.DesktopSyncData.folderLabel(d), store.syncSeen, store.syncLast, store.syncError, store.syncAuto, busy)
+    }
+
+    fun syncFolder(uri: Uri) {
+        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        store.syncDir = uri.toString(); store.syncSeen = ""; store.syncError = ""
+        syncCheck(true)
+    }
+
+    fun syncOff() {
+        val d = store.syncDir
+        if (d.isNotEmpty() && d != store.autoBackupDir) runCatching {
+            getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(d), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        store.syncDir = ""; store.syncError = ""
+        syncConnRefresh()
+    }
+
+    fun syncSetAuto(on: Boolean) { store.syncAuto = on; syncConnRefresh() }
+
+    /** Once per app start: a newer desktop state in the folder opens the review. */
+    fun syncOnStart() {
+        if (syncStartChecked) return
+        syncStartChecked = true
+        syncConnRefresh()
+        if (store.syncDir.isNotEmpty() && store.syncAuto) syncCheck(false)
+    }
+
+    fun syncCheck(manual: Boolean) {
+        if (store.syncDir.isEmpty() || _syncConn.value.busy) return
+        syncConnRefresh(busy = true)
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                runCatching { com.terminalwidget.app.data.DesktopSyncData.find(getApplication(), store.syncDir) }
+            }
+            found.exceptionOrNull()?.let { e ->
+                store.syncError = e.message ?: "Ordner nicht lesbar"
+                syncConnRefresh()
+                if (manual) _state.update { it.copy(message = "Desktop-Sync: ${store.syncError}") }
+                return@launch
+            }
+            store.syncError = ""
+            val f = found.getOrNull()
+            if (f == null) {
+                syncConnRefresh()
+                if (manual) _state.update { it.copy(message = "Im Ordner liegt keine Desktop-Sicherung (TerminalWidget_Sicherung_….zip)") }
+                return@launch
+            }
+            if (!manual && f.stamp <= store.syncSeen) { syncConnRefresh(); return@launch }
+            openSyncReview(f.files, f.name, f.stamp, manual)
+            syncConnRefresh()
+        }
+    }
+
+    private fun openSyncReview(files: Map<String, String>, name: String, stamp: String, manual: Boolean) {
+        val b = com.terminalwidget.core.DesktopSync.read(files, name, stamp, store.baseCurrency)
+        if (b.empty) { if (manual) _state.update { it.copy(message = "In $name sind keine Desktop-Daten") }; return }
+        val parts = com.terminalwidget.core.DesktopSync.parts(b, com.terminalwidget.core.DesktopSync.Current(
+            store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets))
+        if (parts.none { it.changed && it.key != "events" }) {
+            b.events?.let { ev -> store.events = store.events + ev; _state.update { it.copy(events = store.events) } }
+            store.syncSeen = maxOf(store.syncSeen, stamp)
+            if (manual) _state.update { it.copy(message = "Schon auf dem Stand vom Desktop (" + com.terminalwidget.core.DesktopSync.stampLabel(stamp) + ")") }
+            return
+        }
+        _syncReview.value = SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
+    }
+
+    fun syncToggle(key: String) {
+        _syncReview.update { r -> r?.copy(use = if (key in r.use) r.use - key else r.use + key) }
+    }
+
+    /** [ok] false: skip this desktop state (asks again only for a newer one). */
+    fun syncApply(ok: Boolean) {
+        val r = _syncReview.value ?: return
+        _syncReview.value = null
+        val b = r.bundle
+        if (b.stamp > store.syncSeen) store.syncSeen = b.stamp
+        if (!ok || r.use.isEmpty()) { syncConnRefresh(); return }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { java.io.File(getApplication<Application>().filesDir, "vor-desktop-sync.json").writeText(Backup.encode(store)) } }
+            val done = ArrayList<String>()
+            fun on(k: String) = k in r.use
+            if (on("positions")) b.positions?.let { store.positions = it; done += "Depot" }
+            if (on("transactions")) b.transactions?.let { store.transactions = it.sortedWith(compareBy({ t -> t.date }, { t -> t.id })); done += "Buchungen" }
+            if (on("cash")) b.cash?.let { store.cash = it; done += "Cash" }
+            if (on("plans")) b.plans?.let { store.savingsPlans = it; done += "Sparpläne" }
+            if (on("alerts")) b.alerts?.let { list ->
+                // keep the phone's trigger state for alerts that are the same
+                val mine = store.alerts.associateBy { it.id }
+                store.alerts = list.map { a -> mine[a.id]?.takeIf { it.condition == a.condition && it.target == a.target }
+                    ?.let { m -> a.copy(triggered = m.triggered, triggeredAt = m.triggeredAt, snoozeUntil = m.snoozeUntil, peak = maxOf(m.peak, a.peak)) } ?: a }
+                done += "Alarme"
+            }
+            if (on("watchlist")) b.watchlist?.let { store.watchlist = it; done += "Watchlist" }
+            if (on("targets")) b.targets?.let { store.targets = it; done += "Zielkurse" }
+            if (on("notes")) b.notes?.let { store.notes = it; done += "Notizen" }
+            if (on("events")) b.events?.let { store.events = store.events + it }
+            store.syncLast = System.currentTimeMillis()
+            _state.value = loadState().copy(message = "Vom Desktop übernommen: " + done.joinToString(", ").ifEmpty { "Termine" })
+            syncConnRefresh()
+            refresh()
+        }
     }
 
     fun ibkrSetAuto(on: Boolean) {

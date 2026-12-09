@@ -247,6 +247,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val backupDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) vm.autoBackupFolder(uri)
     }
+    val syncDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.syncFolder(uri)
+    }
+    LaunchedEffect(Unit) { vm.syncOnStart() }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
     }
@@ -409,8 +413,22 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     onAdd = vm::cashAdd, onSetBalance = vm::cashSetBalance, onDelete = vm::cashDelete,
                                 )
                                 DepotSection.Analysis -> {
-                                    val an by vm.analysis.collectAsState()
-                                    AnalysisView(state, an, onLoad = { b, f -> vm.loadAnalysis(b, f) })
+                                    var anPage by rememberSaveable { mutableStateOf(0) }
+                                    Column {
+                                        com.terminalwidget.app.ui.Segmented(listOf("Entwicklung", "Risiko", "Rückblick"), anPage, { anPage = it },
+                                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+                                        when (anPage) {
+                                            0 -> {
+                                                val an by vm.analysis.collectAsState()
+                                                AnalysisView(state, an, onLoad = { b, f -> vm.loadAnalysis(b, f) })
+                                            }
+                                            else -> {
+                                                val rk by vm.risk.collectAsState()
+                                                if (anPage == 1) com.terminalwidget.app.ui.RiskView(state, rk, onLoad = { y, b, f -> vm.loadRisk(y, b, f) })
+                                                else com.terminalwidget.app.ui.HistoryView(state, rk, onLoad = { y, b, f -> vm.loadRisk(y, b, f) })
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -433,6 +451,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         backup = {
                             val b by vm.backupConn.collectAsState()
                             AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff)
+                        },
+                        sync = {
+                            val sc by vm.syncConn.collectAsState()
+                            com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.syncCheck(true) },
+                                onOff = vm::syncOff, onAuto = vm::syncSetAuto)
                         })
                 }
             }
@@ -450,6 +473,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     csvReview?.let { r -> CsvReviewDialog(r, state.cash.enabled, onDismiss = vm::cancelCsv, onImport = { pos, cash -> vm.importCsv(r, pos, cash) }) }
     IbkrDialog(ibkr, onToggle = vm::ibkrToggle, onSymbol = vm::ibkrSetSymbol, onImport = vm::ibkrImport, onClose = vm::ibkrClose,
         onToggleCash = vm::ibkrToggleCash, onWithCash = vm::ibkrSetWithCash, cashOn = state.cash.enabled)
+    vm.syncReview.collectAsState().value?.let { r -> com.terminalwidget.app.ui.SyncReviewSheet(r, onToggle = vm::syncToggle, onApply = vm::syncApply) }
     val pendingBackup by vm.pendingBackup.collectAsState()
     if (pendingBackup != null) {
         TwSheet(

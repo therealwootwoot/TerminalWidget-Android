@@ -185,6 +185,24 @@ class Store(context: Context) {
         get() = prefs.getString("backup_error", "") ?: ""
         set(v) = prefs.edit().putString("backup_error", v).apply()
 
+    /** Desktop sync: folder with the desktop's mirror ZIP (SAF tree uri, "" = off). */
+    var syncDir: String
+        get() = prefs.getString("sync_dir", "") ?: ""
+        set(v) = prefs.edit().putString("sync_dir", v).apply()
+    /** stamp (yyyyMMdd_HHmmss) of the last desktop state taken over or skipped */
+    var syncSeen: String
+        get() = prefs.getString("sync_seen", "") ?: ""
+        set(v) = prefs.edit().putString("sync_seen", v).apply()
+    var syncLast: Long
+        get() = prefs.getLong("sync_last", 0)
+        set(v) = prefs.edit().putLong("sync_last", v).apply()
+    var syncAuto: Boolean
+        get() = prefs.getBoolean("sync_auto", true)
+        set(v) = prefs.edit().putBoolean("sync_auto", v).apply()
+    var syncError: String
+        get() = prefs.getString("sync_error", "") ?: ""
+        set(v) = prefs.edit().putString("sync_error", v).apply()
+
     /** Daily background fetch of the Flex report. */
     var ibkrAuto: Boolean
         get() = prefs.getBoolean("ibkr_auto", false)
