@@ -89,21 +89,21 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         TwCard {
             Text("Gewinn im Zeitraum", style = TwType.Caption, color = TwColors.Muted)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Fmt.signedMoney(gain, base), style = TwType.Title, color = TwColors.forChange(gain), modifier = Modifier.weight(1f, fill = false))
+                Text(pSignedMoney(gain, base), style = TwType.Title, color = TwColors.forChange(gain), modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(10.dp))
                 ChangePill(twrPct)
             }
             Spacer(Modifier.height(16.dp))
             Tiles(
             listOf(
-                Triple("Depotwert", Fmt.money(vs.value[end], base), null),
-                Triple("Investiert (netto)", Fmt.money(vs.invested[end], base), null),
-                Triple("Gewinn im Zeitraum", Fmt.signedMoney(gain, base), gain),
+                Triple("Depotwert", pMoney(vs.value[end], base), null),
+                Triple("Investiert (netto)", pMoney(vs.invested[end], base), null),
+                Triple("Gewinn im Zeitraum", pSignedMoney(gain, base), gain),
                 Triple("Rendite (zeitgewichtet)", Fmt.pct(twrPct), twrPct),
                 Triple("Rendite p.a. (XIRR)", if (xirr.isNaN()) "–" else Fmt.pct(xirr * 100), if (xirr.isNaN()) null else xirr),
                 Triple("Max. Rückgang", dd?.let { Fmt.pct(it.max) } ?: "–", dd?.max),
                 Triple("Abstand zum Hoch", dd?.let { Fmt.pct(it.current) } ?: "–", dd?.current),
-                Triple(if (benchPct != null) "Vergleich" else "Dividenden", if (benchPct != null) Fmt.pct(benchPct) else Fmt.money(vs.dividends[end] - vs.dividends[start], base), benchPct),
+                Triple(if (benchPct != null) "Vergleich" else "Dividenden", if (benchPct != null) Fmt.pct(benchPct) else pMoney(vs.dividends[end] - vs.dividends[start], base), benchPct),
             ).filter { it.first != "Gewinn im Zeitraum" },
         )
         }
@@ -163,17 +163,17 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
             divYears.forEach { y ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text(y.year.toString(), color = TwColors.Muted, fontSize = 12.sp, modifier = Modifier.width(48.dp))
-                    Text("netto " + Fmt.money(y.net, base), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("brutto " + Fmt.money(y.gross, base), color = TwColors.Muted, fontFamily = TwFonts.Num, fontSize = 12.sp)
+                    Text("netto " + pMoney(y.net, base), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("brutto " + pMoney(y.gross, base), color = TwColors.Muted, fontFamily = TwFonts.Num, fontSize = 12.sp)
                 }
             }
             if (proj.isNotEmpty()) {
-                Text("Erwartet in 12 Monaten (brutto, aus den Zahlungen des letzten Jahres): " + Fmt.money(proj.sumOf { it.second }, base),
+                Text("Erwartet in 12 Monaten (brutto, aus den Zahlungen des letzten Jahres): " + pMoney(proj.sumOf { it.second }, base),
                     fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 proj.take(8).forEach { (t, v) ->
                     Row(Modifier.fillMaxWidth()) {
                         Text(t, fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Text(Fmt.money(v, base), fontFamily = TwFonts.Num, fontSize = 12.sp, color = TwColors.Muted)
+                        Text(pMoney(v, base), fontFamily = TwFonts.Num, fontSize = 12.sp, color = TwColors.Muted)
                     }
                 }
             }
@@ -257,7 +257,7 @@ private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>
         for (k in 0..3) {
             val v = lo + span * k / 3
             drawLine(TwColors.GridSoft, Offset(6f, y(v)), Offset(6 + w, y(v)), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 4f)))
-            val t = tm.measure(if (money) Fmt.compact(v) else Fmt.number(v, 0), axis)
+            val t = tm.measure(if (money) Privacy.mask(Fmt.compact(v)) else Fmt.number(v, 0), axis)
             drawText(t, topLeft = Offset(6 + w + 6, y(v) - t.size.height / 2))
         }
         series.forEach { (arr, col) ->

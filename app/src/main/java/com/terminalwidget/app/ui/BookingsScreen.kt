@@ -128,14 +128,14 @@ private fun BookingRow(t: Transaction, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(t.ticker, style = TwType.BodyStrong, maxLines = 1)
-            val detail = if (t.type == Transaction.DIVIDEND) "${t.type} · brutto ${Fmt.money(t.price, t.currency)}" + (if (t.fee > 0) " · Steuer ${Fmt.money(t.fee, t.currency)}" else "")
+            val detail = if (t.type == Transaction.DIVIDEND) "${t.type} · brutto ${pMoney(t.price, t.currency)}" + (if (t.fee > 0) " · Steuer ${pMoney(t.fee, t.currency)}" else "")
             else "${t.type} · ${Fmt.number(t.shares, if (t.shares % 1.0 == 0.0) 0 else 4)} × ${Fmt.price(t.price)}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")
             Text(detail, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(Fmt.signedMoney(t.cashAmount, t.currency), style = TwType.Num.copy(fontSize = 14.sp), color = if (t.cashAmount >= 0) TwColors.Up else TwColors.Text)
+            Text(pSignedMoney(t.cashAmount, t.currency), style = TwType.Num.copy(fontSize = 14.sp), color = if (t.cashAmount >= 0) TwColors.Up else TwColors.Text)
             if (t.type == Transaction.SELL && t.realized != 0.0) {
-                Text("G/V " + Fmt.signedMoney(t.realized, t.currency), style = TwType.Caption, color = TwColors.forChange(t.realized))
+                Text("G/V " + pSignedMoney(t.realized, t.currency), style = TwType.Caption, color = TwColors.forChange(t.realized))
             }
         }
     }
@@ -155,15 +155,15 @@ fun YearsView(state: AppState, modifier: Modifier = Modifier) {
             SectionHeader(y.year.toString())
             TwCard {
                 Text("Ergebnis", style = TwType.Caption, color = TwColors.Muted)
-                Text(Fmt.signedMoney(total, state.base), style = TwType.Title, color = TwColors.forChange(total))
+                Text(pSignedMoney(total, state.base), style = TwType.Title, color = TwColors.forChange(total))
                 Spacer(Modifier.height(14.dp))
                 StatGrid(
                     listOf(
-                        Triple("Realisiert", Fmt.signedMoney(y.realized, state.base), TwColors.forChange(y.realized)),
-                        Triple("Dividenden netto", Fmt.money(y.dividendsGross - y.dividendTax, state.base), TwColors.Text),
-                        Triple("Dividenden brutto", Fmt.money(y.dividendsGross, state.base), TwColors.Text),
-                        Triple("Quellensteuer", Fmt.money(y.dividendTax, state.base), TwColors.Text),
-                        Triple("Gebühren", Fmt.money(y.fees, state.base), TwColors.Text),
+                        Triple("Realisiert", pSignedMoney(y.realized, state.base), TwColors.forChange(y.realized)),
+                        Triple("Dividenden netto", pMoney(y.dividendsGross - y.dividendTax, state.base), TwColors.Text),
+                        Triple("Dividenden brutto", pMoney(y.dividendsGross, state.base), TwColors.Text),
+                        Triple("Quellensteuer", pMoney(y.dividendTax, state.base), TwColors.Text),
+                        Triple("Gebühren", pMoney(y.fees, state.base), TwColors.Text),
                     ),
                 )
                 if (y.dividendsGross > 0) {
@@ -182,7 +182,7 @@ fun YearsView(state: AppState, modifier: Modifier = Modifier) {
                                 TickerAvatar(sym, 26.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Text(sym, style = TwType.Label, modifier = Modifier.weight(1f))
-                                Text(Fmt.money(v, state.base), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.Up)
+                                Text(pMoney(v, state.base), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.Up)
                             }
                         }
                     }
@@ -300,8 +300,8 @@ fun CsvReviewDialog(review: AppViewModel.CsvReview, cashOn: Boolean, onDismiss: 
                                 Text("${shortDate(r.date)}  ${r.type.ifEmpty { "?" }}  ${review.symbols[r.ident] ?: r.ident}",
                                     fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                 Text(
-                                    if (r.ok && r.cash) Fmt.signedMoney(r.amount, r.currency) + (if (withCash) "  · Cash-Konto" else "  · nicht übernommen")
-                                    else if (r.ok) (if (r.type == Transaction.DIVIDEND) Fmt.money(r.price, r.currency) else "${Fmt.number(r.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(r.price)} ${r.currency}") +
+                                    if (r.ok && r.cash) pSignedMoney(r.amount, r.currency) + (if (withCash) "  · Cash-Konto" else "  · nicht übernommen")
+                                    else if (r.ok) (if (r.type == Transaction.DIVIDEND) pMoney(r.price, r.currency) else "${Fmt.number(r.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(r.price)} ${r.currency}") +
                                         (if (r.fee > 0) " + ${Fmt.number(r.fee, 2)}" else "")
                                     else r.note,
                                     color = if (r.ok) TwColors.Muted else TwColors.Down, fontSize = 11.sp,

@@ -89,7 +89,7 @@ fun CashView(
                         Column(Modifier.weight(1f)) {
                             Text("KONTOSTAND", style = TwType.Overline, color = TwColors.Muted)
                             Spacer(Modifier.height(4.dp))
-                            Text(Fmt.money(info.balance, info.currency), style = TwType.Hero.copy(fontSize = 30.sp),
+                            Text(pMoney(info.balance, info.currency), style = TwType.Hero.copy(fontSize = 30.sp),
                                 color = if (info.balance < 0) TwColors.Down else TwColors.Text)
                         }
                         Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
@@ -135,7 +135,7 @@ fun CashView(
                                 val n = notes[m.id].orEmpty()
                                 Text(shortDate(m.date) + if (!m.fromTrade && n.isNotBlank()) "  ·  $n" else "", style = TwType.Caption, color = TwColors.Faint, maxLines = 1)
                             }
-                            Text(Fmt.signedMoney(m.amount, m.currency), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.forChange(m.amount))
+                            Text(pSignedMoney(m.amount, m.currency), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.forChange(m.amount))
                         }
                     }
                 }
@@ -192,7 +192,7 @@ fun CashView(
         TwSheet(
             onDismissRequest = { delete = null },
             title = { Text("Eintrag löschen?") },
-            text = { Text("${shortDate(m.date)} ${m.kind} ${Fmt.signedMoney(m.amount, m.currency)}") },
+            text = { Text("${shortDate(m.date)} ${m.kind} ${pSignedMoney(m.amount, m.currency)}") },
             confirmButton = { TextButton(onClick = { onDelete(m.id); delete = null }) { Text("Löschen", color = TwColors.Down) } },
             dismissButton = { TextButton(onClick = { delete = null }) { Text("Abbrechen") } },
         )

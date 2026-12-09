@@ -195,7 +195,7 @@ fun IbkrDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text("${shortDate(t.date)}  ${t.type}  ${row.symbol.ifEmpty { t.ident + " ?" }}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                     Text(
-                                        (if (t.type == Transaction.DIVIDEND) Fmt.money(t.price, t.currency) + (if (t.fee > 0) " − Steuer ${Fmt.number(t.fee, 2)}" else "")
+                                        (if (t.type == Transaction.DIVIDEND) pMoney(t.price, t.currency) + (if (t.fee > 0) " − Steuer ${Fmt.number(t.fee, 2)}" else "")
                                         else "${Fmt.number(t.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(t.price)} ${t.currency}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")) +
                                             "  · " + row.state.label + (if (row.state == PlanState.NOSYM) " (antippen)" else ""),
                                         color = if (row.state == PlanState.NOSYM || row.state == PlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp,
@@ -220,7 +220,7 @@ fun IbkrDialog(
                                 ) {
                                     Checkbox(i in ui.cashUse && enabled, { if (enabled) onToggleCash(i) }, enabled = enabled)
                                     Column(Modifier.weight(1f)) {
-                                        Text("${shortDate(c.date)}  ${c.kind}  ${Fmt.signedMoney(c.amount, c.currency)}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
+                                        Text("${shortDate(c.date)}  ${c.kind}  ${pSignedMoney(c.amount, c.currency)}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                         Text((c.text.ifBlank { "" } + "  · " + row.state.label).trim(' ', '·'), color = if (row.state == CashPlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp, maxLines = 2)
                                     }
                                 }

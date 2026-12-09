@@ -78,9 +78,12 @@ fun DepotScreen(
             var scrub by remember { mutableStateOf<Int?>(null) }
             val shown = scrub?.let { series.getOrNull(it) } ?: sum.marketValue
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
-                Text(if (scrub != null) "DEPOTWERT · VERLAUF" else "DEPOTWERT", style = TwType.Overline, color = TwColors.Muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (scrub != null) "DEPOTWERT · VERLAUF" else "DEPOTWERT", style = TwType.Overline, color = TwColors.Muted)
+                    PrivacyToggle(Modifier.padding(start = 2.dp))
+                }
                 Spacer(Modifier.height(4.dp))
-                HeroAmount(Fmt.money(shown, sum.base), TwType.Hero.copy(fontSize = 38.sp))
+                HeroAmount(pMoney(shown, sum.base), TwType.Hero.copy(fontSize = 38.sp))
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ChangePill(sum.dayPct)
@@ -102,14 +105,14 @@ fun DepotScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row {
-                    Stat("Einstand", Fmt.money(sum.cost, sum.base), Modifier.weight(1f))
+                    Stat("Einstand", pMoney(sum.cost, sum.base), Modifier.weight(1f))
                     val ci = state.cashInfo
-                    if (ci != null) Stat("Cash", Fmt.money(ci.balance, ci.currency), Modifier.weight(1f))
+                    if (ci != null) Stat("Cash", pMoney(ci.balance, ci.currency), Modifier.weight(1f))
                     else Stat("Positionen", sum.positions.size.toString(), Modifier.weight(1f))
                 }
                 if (cashBase != null) {
                     Spacer(Modifier.height(14.dp))
-                    Stat("Depot + Cash", Fmt.money(sum.marketValue + cashBase, sum.base))
+                    Stat("Depot + Cash", pMoney(sum.marketValue + cashBase, sum.base))
                 }
                 // allocation: the same colour per ticker as the avatars below
                 val parts = byValue.mapNotNull { v -> v.marketValue?.let { TwColors.forKey(v.position.ticker) to it } } +
@@ -147,7 +150,7 @@ fun DepotScreen(
     }
 }
 
-private fun signedMoneyText(v: Double, cur: String) = (if (v >= 0) "+" else "−") + Fmt.money(kotlin.math.abs(v), cur)
+private fun signedMoneyText(v: Double, cur: String) = (if (v >= 0) "+" else "−") + pMoney(kotlin.math.abs(v), cur)
 
 @Composable
 private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: () -> Unit, onLong: () -> Unit) {
@@ -168,7 +171,7 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            if (v.marketValue != null) LiveText(Fmt.money(v.marketValue!!, base), v.marketValue, TwType.Num)
+            if (v.marketValue != null) LiveText(pMoney(v.marketValue!!, base), v.marketValue, TwType.Num)
             else Skeleton(Modifier.width(80.dp).height(14.dp))
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,7 +202,7 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
                 OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol (Yahoo)") }, singleLine = true)
                 val q = quoteOf(sym)
                 if (q != null) Text(
-                    listOf(q.name, Fmt.money(q.price, q.currency)).filter { it.isNotBlank() }.joinToString("  ·  "),
+                    listOf(q.name, pMoney(q.price, q.currency)).filter { it.isNotBlank() }.joinToString("  ·  "),
                     style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 OutlinedTextField(shares, { shares = it }, label = { Text("Stück") }, singleLine = true,
@@ -215,13 +218,13 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
                     val q = quoteOf(sym)?.takeIf { it.currency.equals(cur, true) }
                     Hairline()
                     Row(Modifier.fillMaxWidth()) {
-                        Stat("Einstand", Fmt.money(cost, cur), Modifier.weight(1f))
+                        Stat("Einstand", pMoney(cost, cur), Modifier.weight(1f))
                         if (q != null) {
                             val value = sh * q.price
-                            Stat("Wert jetzt", Fmt.money(value, cur), Modifier.weight(1f))
+                            Stat("Wert jetzt", pMoney(value, cur), Modifier.weight(1f))
                             Column(Modifier.weight(1f)) {
                                 Text("G/V", style = TwType.Caption, color = TwColors.Muted)
-                                Text(Fmt.signedMoney(value - cost, cur), style = TwType.BodyStrong, color = if (value >= cost) TwColors.Up else TwColors.Down, maxLines = 1)
+                                Text(pSignedMoney(value - cost, cur), style = TwType.BodyStrong, color = if (value >= cost) TwColors.Up else TwColors.Down, maxLines = 1)
                                 Text(Fmt.pct((value / cost - 1) * 100), style = TwType.Caption, color = if (value >= cost) TwColors.Up else TwColors.Down)
                             }
                         }

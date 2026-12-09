@@ -106,6 +106,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
         RefreshWorker.schedule(this)
+        com.terminalwidget.app.ui.Privacy.load(this)
         Notifier.ensureChannel(this)
         if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED

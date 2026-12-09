@@ -156,12 +156,12 @@ fun ChartScreen(
             SectionHeader("Deine Position", action = "Bearbeiten", onAction = onEditPosition)
             InfoCard(
                 listOf(
-                    Triple("Wert", v.marketValue?.let { Fmt.money(it, app.base) } ?: "–", TwColors.Text),
-                    Triple("G/V", v.pnl?.let { Fmt.signedMoney(it, app.base) } ?: "–", TwColors.forChange(v.pnl)),
+                    Triple("Wert", v.marketValue?.let { pMoney(it, app.base) } ?: "–", TwColors.Text),
+                    Triple("G/V", v.pnl?.let { pSignedMoney(it, app.base) } ?: "–", TwColors.forChange(v.pnl)),
                     Triple("Stück", Fmt.number(pos.shares, if (pos.shares % 1.0 == 0.0) 0 else 4), TwColors.Text),
                     Triple("Rendite", v.pnlPct?.let { signedPct(it) } ?: "–", TwColors.forChange(v.pnlPct)),
-                    Triple("Ø Kaufkurs", Fmt.money(pos.avgPrice, pos.currency), TwColors.Text),
-                    Triple("Heute", v.dayPnl?.let { Fmt.signedMoney(it, app.base) } ?: "–", TwColors.forChange(v.dayPnl)),
+                    Triple("Ø Kaufkurs", pMoney(pos.avgPrice, pos.currency), TwColors.Text),
+                    Triple("Heute", v.dayPnl?.let { pSignedMoney(it, app.base) } ?: "–", TwColors.forChange(v.dayPnl)),
                 ),
             )
         }
