@@ -359,6 +359,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             onDismiss = { editing = null },
             onSave = { vm.savePosition(it, e.position?.ticker); editing = null },
             onDelete = e.position?.let { p -> { vm.deletePosition(p.ticker); editing = null } },
+            quoteOf = { state.quotes[it] },
         )
     }
 }

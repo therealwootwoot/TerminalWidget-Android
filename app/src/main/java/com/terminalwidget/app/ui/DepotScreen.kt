@@ -165,7 +165,7 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
 
 /** Add or edit a position (same fields as the desktop portfolio editor). */
 @Composable
-fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: String, onDismiss: () -> Unit, onSave: (Position) -> Unit, onDelete: (() -> Unit)?) {
+fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: String, onDismiss: () -> Unit, onSave: (Position) -> Unit, onDelete: (() -> Unit)?, quoteOf: (String) -> com.terminalwidget.core.Quote? = { null }) {
     var ticker by remember { mutableStateOf(initial?.ticker ?: presetTicker ?: "") }
     var shares by remember { mutableStateOf(initial?.shares?.let { Fmt.number(it, if (it % 1.0 == 0.0) 0 else 4).replace(".", "") } ?: "") }
     var avg by remember { mutableStateOf(initial?.avgPrice?.let { Fmt.number(it, 4).replace(".", "").trimEnd('0').trimEnd(',') } ?: "") }
@@ -180,6 +180,11 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol (Yahoo)") }, singleLine = true)
+                val q = quoteOf(sym)
+                if (q != null) Text(
+                    listOf(q.name, Fmt.money(q.price, q.currency)).filter { it.isNotBlank() }.joinToString("  ·  "),
+                    style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
                 OutlinedTextField(shares, { shares = it }, label = { Text("Stück") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(avg, { avg = it }, label = { Text("Ø Kaufkurs") }, singleLine = true,
@@ -187,6 +192,23 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
                 Text("Währung des Kaufkurses", color = TwColors.Muted, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("EUR", "USD", "CHF", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
+                }
+                if (sh != null && sh > 0 && ap != null && ap > 0) {
+                    val cost = sh * ap
+                    val q = quoteOf(sym)?.takeIf { it.currency.equals(cur, true) }
+                    Hairline()
+                    Row(Modifier.fillMaxWidth()) {
+                        Stat("Einstand", Fmt.money(cost, cur), Modifier.weight(1f))
+                        if (q != null) {
+                            val value = sh * q.price
+                            Stat("Wert jetzt", Fmt.money(value, cur), Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text("G/V", style = TwType.Caption, color = TwColors.Muted)
+                                Text(Fmt.signedMoney(value - cost, cur), style = TwType.BodyStrong, color = if (value >= cost) TwColors.Up else TwColors.Down, maxLines = 1)
+                                Text(Fmt.pct((value / cost - 1) * 100), style = TwType.Caption, color = if (value >= cost) TwColors.Up else TwColors.Down)
+                            }
+                        }
+                    }
                 }
             }
         },
