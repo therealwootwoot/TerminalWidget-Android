@@ -117,7 +117,7 @@ private fun ForecastBars(months: List<Pair<java.time.YearMonth, Double>>, base: 
     Row(verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Text("Stärkster Monat", style = TwType.Caption, color = TwColors.Muted)
-            Text(top.first.month.getDisplayName(TextStyle.FULL, Locale.GERMAN) + " " + top.first.year, style = TwType.Label)
+            Text(top.first.month.getDisplayName(TextStyle.FULL, Locale.GERMAN) + " " + top.first.year, style = TwType.Label, color = TwColors.Text)
         }
         Text(pMoney(top.second, base), style = TwType.Num, color = TwColors.Up)
     }
@@ -150,7 +150,7 @@ private fun ExRow(p: Dividends.Payment, base: String, onClick: () -> Unit) {
         TickerAvatar(p.ticker, 30.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.ticker, style = TwType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.ticker, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "Ex-Tag ≈ ${p.exDate.format(dayFmt)} · " + when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days Tagen" },
                 style = TwType.Caption, color = if (soon) TwColors.Warn else TwColors.Muted,
@@ -171,11 +171,11 @@ private fun HoldingRow(h: Dividends.Holding, total: Double, base: String, onClic
             TickerAvatar(h.ticker, 30.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(h.ticker, style = TwType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(h.ticker, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$freq · ${Fmt.money(h.perShare, h.currency, 4).trimZeros()} je Stück", style = TwType.Caption, color = TwColors.Muted, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(pMoney(h.annual, base), style = TwType.Num)
+                Text(pMoney(h.annual, base), style = TwType.Num, color = TwColors.Text)
                 Text(
                     (h.yieldPct?.let { Fmt.number(it, 2) + " %" } ?: "–") + " · YoC " + (h.yocPct?.let { Fmt.number(it, 2) + " %" } ?: "–"),
                     style = TwType.Caption, color = TwColors.Muted, textAlign = TextAlign.End,
