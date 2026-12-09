@@ -5,7 +5,7 @@ Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widget
 ## Funktionen
 
 - **Watchlist** im Desktop-Raster: Ticker, 5-Tage-Sparkline, Kurs, Tag %, Ext % (vor-/nachbörslich), RSI, Abstand zum 52-Wochen-Hoch, Marktstatus. Mehrere Watchlists, Werte über die Yahoo-Suche oder die Schnellauswahl hinzufügen, sortieren, im Bearbeiten-Modus per Ziehen ordnen, lange tippen für Alarm, Position, Verschieben oder Entfernen
-- **Chart** wie am Desktop: 1T bis 5J, Linie, Kerzen oder Heikin-Ashi, SMA 20/50, VWAP, Bollinger, RSI, Volumen, vor-/nachbörsliche Phasen, Vortageslinie, Fadenkreuz mit O/H/L/C
+- **Chart** wie am Desktop: 1T bis 5J, Linie, Kerzen oder Heikin-Ashi, SMA 20/50, VWAP, Bollinger, RSI, Volumen, vor-/nachbörsliche Phasen, Vortageslinie, Fadenkreuz mit O/H/L/C, Zoomen und Verschieben mit zwei Fingern, Vollbild im Querformat
 - **Depot** mit Depotwert, Tages- und Gesamt-G/V, Umrechnung in EUR, USD, CHF oder GBP, sortierbar nach Wert, Tag, G/V oder Name; „Beträge ausblenden“ per Augen-Symbol
 - **Alarme** (alle Desktop-Bedingungen, auch Depot-Alarme, Kombinationen, Ablauf, Schlummern, erneut scharf) mit Android-Benachrichtigung, geprüft bei jeder Aktualisierung
 - **Buchungen**: Kauf, Verkauf, Dividende mit realisiertem Gewinn, Filter nach Art und Symbol, Jahresübersicht mit Dividenden pro Monat, Positionen aus Buchungen berechnen
@@ -24,7 +24,7 @@ Bewusst nicht dabei: News.
 
 Die neueste APK liegt immer unter der Vorabversion **[android-preview](https://github.com/therealwootwoot/TerminalWidget-Android/releases/tag/android-preview)**: auf dem Handy `TerminalWidget.apk` herunterladen, öffnen und installieren (einmalig "Unbekannte Apps installieren" für den Browser erlauben). Jeder Push baut sie neu.
 
-Versionierte Stände (zuletzt **1.1.0-rc18**) stehen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) mit Release-Notes aus `release-notes/`. Ein neuer `twVersionName` in `gradle.properties` und ein Commit mit `[release]` in der Nachricht veröffentlichen die nächste Version.
+Versionierte Stände (zuletzt **1.1.0-rc19**) stehen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) mit Release-Notes aus `release-notes/`. Ein neuer `twVersionName` in `gradle.properties` und ein Commit mit `[release]` in der Nachricht veröffentlichen die nächste Version.
 
 Alle Builds tragen dieselbe Signatur, darum lässt sich eine neue Version einfach über die alte installieren; die Daten bleiben. Signiert wird mit einem festen Debug-Schlüssel aus dem Repo (`app/debug.keystore`, Passwort `android`), das reicht für den eigenen Gebrauch. Für einen privaten Schlüssel die Umgebungsvariablen `TW_KEYSTORE`, `TW_KEYSTORE_PASSWORD`, `TW_KEY_ALIAS` und `TW_KEY_PASSWORD` setzen; dann lässt sich die neue Version aber nicht über eine mit dem Debug-Schlüssel signierte installieren.
 
