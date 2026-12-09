@@ -40,6 +40,7 @@ fun SettingsScreen(
     onExport: () -> Unit = {},
     onWidgetList: (String) -> Unit = {},
     ibkr: @Composable () -> Unit = {},
+    backup: @Composable () -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         SectionHeader("Depot", Modifier.padding(top = 0.dp))
@@ -54,6 +55,8 @@ fun SettingsScreen(
                 SecondaryButton("Sicherung", onExport, Modifier.weight(1f), icon = TwIcons.Shield)
             }
         }
+        Spacer(Modifier.height(10.dp))
+        backup()
         Spacer(Modifier.height(10.dp))
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
 
@@ -97,6 +100,31 @@ private fun Group(icon: ImageVector, title: String, hint: String? = null, tint: 
         if (content != null) {
             Spacer(Modifier.height(14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+    }
+}
+
+/** Daily backup into a folder of the user's choice (e.g. Google Drive), the newest 14 are kept. */
+@Composable
+fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit) {
+    val on = conn.folder.isNotEmpty()
+    Group(TwIcons.Shield, "Automatische Sicherung", "Legt täglich eine Sicherung in einem Ordner deiner Wahl ab, z. B. Google Drive oder Downloads. Die letzten ${com.terminalwidget.app.data.AutoBackup.KEEP} bleiben erhalten.") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                if (on) {
+                    Text("Ordner: ${conn.folder}", style = TwType.Label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val last = if (conn.last > 0) SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(Date(conn.last)) else "noch keine"
+                    Text(if (conn.error.isNotEmpty()) "Fehler: ${conn.error}" else "Letzte Sicherung: $last", style = TwType.Caption,
+                        color = if (conn.error.isNotEmpty()) TwColors.Down else TwColors.Muted, maxLines = 2)
+                } else Text("Aus", style = TwType.Label, color = TwColors.Muted)
+            }
+            androidx.compose.material3.Switch(on, { if (it) onPick() else onOff() })
+        }
+        if (on) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Jetzt sichern", onNow, Modifier.weight(1f))
+                SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
+            }
         }
     }
 }

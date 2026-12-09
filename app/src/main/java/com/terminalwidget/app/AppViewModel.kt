@@ -724,6 +724,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Automatic daily backup: folder label ("" = off), last run, last error. */
+    data class BackupConn(val folder: String = "", val last: Long = 0, val error: String = "")
+    private val _backupConn = MutableStateFlow(BackupConn())
+    val backupConn: StateFlow<BackupConn> = _backupConn.asStateFlow()
+
+    fun backupConnRefresh() {
+        val d = store.autoBackupDir
+        _backupConn.value = BackupConn(if (d.isEmpty()) "" else com.terminalwidget.app.data.AutoBackup.folderLabel(d), store.autoBackupLast, store.autoBackupError)
+    }
+
+    fun autoBackupFolder(uri: Uri) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        store.autoBackupDir = uri.toString()
+        com.terminalwidget.app.data.AutoBackup.schedule(app, true)
+        autoBackupNow()
+    }
+
+    fun autoBackupNow() {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { com.terminalwidget.app.data.AutoBackup.run(getApplication()) }
+            backupConnRefresh()
+            _state.update { it.copy(message = if (ok) "Sicherung gespeichert" else "Sicherung fehlgeschlagen: ${store.autoBackupError}") }
+        }
+    }
+
+    fun autoBackupOff() {
+        val app = getApplication<Application>()
+        store.autoBackupDir.takeIf { it.isNotEmpty() }?.let { d ->
+            runCatching { app.contentResolver.releasePersistableUriPermission(Uri.parse(d), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        }
+        store.autoBackupDir = ""; store.autoBackupError = ""
+        com.terminalwidget.app.data.AutoBackup.schedule(app, false)
+        backupConnRefresh()
+    }
+
     fun ibkrSetAuto(on: Boolean) {
         store.ibkrAuto = on
         com.terminalwidget.app.data.IbkrSync.schedule(getApplication(), on)

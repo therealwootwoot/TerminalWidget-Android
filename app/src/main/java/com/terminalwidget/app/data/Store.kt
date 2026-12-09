@@ -120,6 +120,17 @@ class Store(context: Context) {
         get() = Secret.unprotect(prefs.getString("ibkr_token", null))
         set(v) = prefs.edit().putString("ibkr_token", if (v.isBlank()) "" else Secret.protect(v.trim())).apply()
 
+    /** Automatic daily backup into a folder the user picked (SAF tree uri, "" = off). */
+    var autoBackupDir: String
+        get() = prefs.getString("backup_dir", "") ?: ""
+        set(v) = prefs.edit().putString("backup_dir", v).apply()
+    var autoBackupLast: Long
+        get() = prefs.getLong("backup_last", 0)
+        set(v) = prefs.edit().putLong("backup_last", v).apply()
+    var autoBackupError: String
+        get() = prefs.getString("backup_error", "") ?: ""
+        set(v) = prefs.edit().putString("backup_error", v).apply()
+
     /** Daily background fetch of the Flex report. */
     var ibkrAuto: Boolean
         get() = prefs.getBoolean("ibkr_auto", false)

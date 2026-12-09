@@ -68,6 +68,7 @@ import com.terminalwidget.app.ui.DepotScreen
 import com.terminalwidget.app.ui.Fab
 import com.terminalwidget.app.ui.IbkrDialog
 import com.terminalwidget.app.ui.IbkrSection
+import com.terminalwidget.app.ui.AutoBackupGroup
 import com.terminalwidget.app.ui.PositionDialog
 import com.terminalwidget.app.ui.Refreshable
 import com.terminalwidget.app.ui.SettingsScreen
@@ -178,11 +179,15 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
         if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; detail = null; vm.ibkrOpenPending() }
         vm.ibkrConnRefresh()
+        vm.backupConnRefresh()
         openTab.value = null
     }
     val snack = remember { SnackbarHostState() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importDesktopFile(uri)
+    }
+    val backupDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.autoBackupFolder(uri)
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
@@ -322,6 +327,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             IbkrSection(ibkr, conn, onFetch = vm::ibkrFetch,
                                 onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) },
                                 onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
+                        },
+                        backup = {
+                            val b by vm.backupConn.collectAsState()
+                            AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff)
                         })
                 }
             }
