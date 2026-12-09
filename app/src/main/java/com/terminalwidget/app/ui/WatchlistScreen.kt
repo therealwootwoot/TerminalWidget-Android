@@ -131,14 +131,14 @@ fun WatchlistScreen(
         if (lists != null) item(key = "lists") { ListBar(state, lists, Modifier.padding(top = 18.dp)) }
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = if (lists != null) 6.dp else 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
+                Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
                 if (onReorder != null && (sortCol.isEmpty() || editing)) {
-                    Text(if (editing) "Fertig" else "Bearbeiten", style = TwType.Label, color = if (editing) TwColors.Accent else TwColors.Muted,
+                    Text(if (editing) "Fertig" else "Bearbeiten", style = TwType.Label, color = if (editing) TwColors.Accent else TwColors.Muted, maxLines = 1, softWrap = false,
                         modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ editing = !editing; sortCol = "" }).padding(horizontal = 10.dp, vertical = 6.dp))
                 }
                 if (!editing) Box {
-                    val label = SORTS.first { it.first == sortCol }.second + if (sortCol.isNotEmpty()) (if (desc) "  ↓" else "  ↑") else ""
-                    Text(label, style = TwType.Label, color = TwColors.Accent,
+                    val label = if (sortCol.isEmpty()) "Sortieren" else SORTS.first { it.first == sortCol }.second + (if (desc) "  ↓" else "  ↑")
+                    Text(label, style = TwType.Label, color = TwColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ sortMenu = true }).padding(horizontal = 10.dp, vertical = 6.dp))
                     DropdownMenu(sortMenu, { sortMenu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
                         SORTS.forEach { (col, l) ->
