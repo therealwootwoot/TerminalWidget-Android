@@ -114,7 +114,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         openTab.value = intent?.getStringExtra(EXTRA_TAB)
-        if (savedInstanceState == null) locked.value = vm.appLock.value
+        // the view model survives rotation but not a restart of the process, so a restored app locks again
+        locked.value = vm.appLock.value && !vm.unlocked
         setContent {
             TerminalTheme {
                 val isLocked by locked.collectAsState()
@@ -145,14 +146,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (prompting || !locked.value) return
         val auth = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (androidx.biometric.BiometricManager.from(this).canAuthenticate(auth) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
-            locked.value = false // lock removed on the phone: don't lock the person out
+            vm.unlocked = true; locked.value = false // lock removed on the phone: don't lock the person out
             return
         }
         prompting = true
         val prompt = androidx.biometric.BiometricPrompt(this, androidx.core.content.ContextCompat.getMainExecutor(this),
             object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
-                    prompting = false; locked.value = false
+                    prompting = false; vm.unlocked = true; locked.value = false
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { prompting = false }
             })
@@ -167,7 +168,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onStart() {
         super.onStart()
         // lock again after more than 30 s in the background
-        if (vm.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) locked.value = true
+        if (vm.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) { vm.unlocked = false; locked.value = true }
         vm.startAutoRefresh()
     }
 

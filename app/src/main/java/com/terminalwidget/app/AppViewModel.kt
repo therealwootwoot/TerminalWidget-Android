@@ -724,6 +724,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Set once the app lock was passed in this process. */
+    var unlocked = false
+
     private val _appLock = MutableStateFlow(store.appLock)
     val appLock: StateFlow<Boolean> = _appLock.asStateFlow()
 
@@ -739,6 +742,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.appLock = on
         _appLock.value = on
+        unlocked = true // the person is in the app right now
     }
 
     /** Automatic daily backup: folder label ("" = off), last run, last error. */
