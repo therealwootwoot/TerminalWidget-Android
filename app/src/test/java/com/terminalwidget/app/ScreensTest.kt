@@ -183,6 +183,14 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun chartFullscreen() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val chart = ChartState("NVDA", Timeframe.M1, series(), options = ChartOptions(type = ChartType.CANDLE))
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.FullscreenChart(chart, vm.state.value, {}, {}, {}) } }
+        compose.onRoot().captureRoboImage("build/screens/17-vollbild.png")
+    }
+
     @Test fun chartLine() = chart("03a-chart-linie", ChartOptions())
     @Test fun chartCandles() = chart("03b-chart-kerzen", ChartOptions(type = ChartType.CANDLE, showBollinger = true))
 }
