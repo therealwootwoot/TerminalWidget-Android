@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
 import com.terminalwidget.core.Fmt
@@ -75,6 +76,8 @@ fun WatchlistScreen(
 ) {
     val now = System.currentTimeMillis() / 1000
     var editing by rememberSaveable { mutableStateOf(false) }
+    val uiPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("tw_ui", 0)
+    var tiles by remember { mutableStateOf(uiPrefs.getBoolean("wl_tiles", false)) }
     var order by remember(state.watchlist) { mutableStateOf(state.watchlist) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -138,6 +141,10 @@ fun WatchlistScreen(
                     Text(if (editing) "Fertig" else "Bearbeiten", style = TwType.Label, color = if (editing) TwColors.Accent else TwColors.Muted, maxLines = 1, softWrap = false,
                         modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ editing = !editing; sortCol = "" }).padding(horizontal = 10.dp, vertical = 6.dp))
                 }
+                if (!editing) {
+                    Icon(if (tiles) TwIcons.More else TwIcons.Widget, if (tiles) "Als Liste" else "Als Kacheln", tint = TwColors.Muted,
+                        modifier = Modifier.clip(CircleShape).pressable({ tiles = !tiles; uiPrefs.edit().putBoolean("wl_tiles", tiles).apply() }).padding(8.dp).size(18.dp))
+                }
                 if (!editing) Box {
                     val label = if (sortCol.isEmpty()) "Sortieren" else SORTS.first { it.first == sortCol }.second + (if (desc) "  ↓" else "  ↑")
                     Text(label, style = TwType.Label, color = TwColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -182,6 +189,11 @@ fun WatchlistScreen(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) { repeat(3) { Box(Modifier.width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(TwColors.Faint)) } }
                 }
+            }
+        } else if (tiles) items(list.chunked(3), key = { "t" + it.joinToString() }) { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { s -> HeatTile(s, state.quotes[s], Modifier.weight(1f)) { onOpen(s) } }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         } else items(list, key = { it }) { s ->
             SwipeToRemove(onRemove = { onRemove(s) }, modifier = Modifier.animateItem()) {
@@ -360,6 +372,24 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
         confirmButton = { TextButton(onClick = { if (q.isNotBlank()) onPick(q) }, enabled = q.isNotBlank()) { Text(if (q.isBlank()) "Übernehmen" else "„${q.trim().uppercase().take(12)}“ übernehmen") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
     )
+}
+
+/** Heatmap tile: the stronger today's move, the stronger the colour. */
+@Composable
+private fun HeatTile(symbol: String, q: Quote?, modifier: Modifier, onClick: () -> Unit) {
+    val pct = q?.changePct
+    val base = when { pct == null || pct == 0.0 -> TwColors.Muted; pct > 0 -> TwColors.Up; else -> TwColors.Down }
+    val strength = ((kotlin.math.abs(pct ?: 0.0) / 3.0).coerceIn(0.0, 1.0) * 0.55 + 0.12).toFloat()
+    Column(
+        modifier.height(84.dp).clip(RoundedCornerShape(14.dp)).background(base.copy(alpha = strength)).pressable(onClick).padding(10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(symbol, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column {
+            Text(pct?.let { signedPct(it) } ?: "–", style = TwType.Num.copy(fontSize = 15.sp), color = TwColors.Text, maxLines = 1)
+            Text(q?.let { Fmt.price(it.price) } ?: "", style = TwType.Caption, color = TwColors.Text.copy(alpha = 0.7f), maxLines = 1)
+        }
+    }
 }
 
 private val SUGGESTIONS = listOf(

@@ -135,6 +135,10 @@ class ScreensTest {
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/11-hinzufuegen.png")
     }
+    @Test fun heatmap() {
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
+        shell("16-heatmap", "<scroll>")
+    }
     @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "<scroll>", "Bearbeiten")
 
     @Test fun lockScreen() {

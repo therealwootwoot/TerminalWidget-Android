@@ -89,4 +89,15 @@ class MarketChartTest {
         assertEquals(ChartType.CANDLE, ChartType.LINE.next())
         assertEquals(ChartType.LINE, ChartType.HA.next())
     }
+
+    @Test fun sliceKeepsIndicatorsAligned() {
+        val bars = (0 until 10).map { Bar(it.toLong(), it.toDouble()) }
+        val arr = DoubleArray(10) { it * 10.0 }
+        val m = ChartModel(bars, bars, arr, arr, arr, arr, arr, arr, null, 0.0)
+        val s = m.slice(3, 7)
+        kotlin.test.assertEquals(4, s.bars.size)
+        kotlin.test.assertEquals(3.0, s.bars.first().close)
+        kotlin.test.assertEquals(60.0, s.rsi.last())
+        kotlin.test.assertSame(m, m.slice(0, 10))
+    }
 }

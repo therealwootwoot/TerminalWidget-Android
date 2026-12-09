@@ -3,6 +3,13 @@ package com.terminalwidget.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -99,28 +106,65 @@ fun TerminalChart(
         return
     }
     var touchX by remember(model) { mutableStateOf<Float?>(null) }
+    // zoom window in bars (two fingers: pinch to zoom, drag to pan); null = everything
+    val all = bars.size
+    var winStart by remember(model) { mutableStateOf(0f) }
+    var winCount by remember(model) { mutableStateOf(all.toFloat()) }
+    val zoomed = winCount < all - 0.5f
+    val shown = remember(model, winStart.toInt(), winCount.toInt()) {
+        val a = winStart.toInt().coerceIn(0, all - 2)
+        model.slice(a, (a + winCount.toInt()).coerceIn(a + 2, all))
+    }
     val measurer = rememberTextMeasurer()
     val zone: ZoneId = remember(tp, gmtOffset) {
         tp?.tzName?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.ofTotalSeconds(gmtOffset)
     }
 
+    Box(modifier.fillMaxWidth().height(height)) {
     Canvas(
-        modifier.fillMaxWidth().height(height).pointerInput(model) {
+        Modifier.fillMaxWidth().height(height).pointerInput(model) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 touchX = down.position.x
+                var multi = false
                 while (true) {
                     val ev = awaitPointerEvent()
-                    val c = ev.changes.firstOrNull() ?: break
-                    if (!c.pressed) break
-                    touchX = c.position.x
-                    if (c.positionChange().x != 0f) c.consume()
+                    val pressed = ev.changes.filter { it.pressed }
+                    if (pressed.isEmpty()) break
+                    if (pressed.size >= 2) {
+                        // two fingers: zoom around the fingers' centre and pan with them
+                        multi = true
+                        touchX = null
+                        val zoom = ev.calculateZoom()
+                        val pan = ev.calculatePan()
+                        val centroid = ev.calculateCentroid(useCurrent = true)
+                        val plotW = (size.width - 68.dp.toPx()).coerceAtLeast(1f)
+                        val frac = ((centroid.x - 6.dp.toPx()) / plotW).coerceIn(0f, 1f)
+                        val oldCount = winCount
+                        val newCount = (oldCount / zoom).coerceIn(minOf(12f, all.toFloat()), all.toFloat())
+                        var start = winStart + (oldCount - newCount) * frac
+                        start -= pan.x / plotW * newCount
+                        winCount = newCount
+                        winStart = start.coerceIn(0f, all - newCount)
+                        ev.changes.forEach { it.consume() }
+                    } else if (!multi) {
+                        val c = pressed.first()
+                        touchX = c.position.x
+                        if (c.positionChange().x != 0f) c.consume()
+                    }
                 }
                 touchX = null
             }
         },
     ) {
-        drawTerminalChart(model, options, tf, zone, measurer, touchX)
+        drawTerminalChart(shown, options, tf, zone, measurer, touchX)
+    }
+    if (zoomed) {
+        Text("Zoom zurücksetzen", style = TwType.Caption, color = TwColors.Accent,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 22.dp)
+                .clip(RoundedCornerShape(50)).background(TwColors.Elevated).pressable({ winStart = 0f; winCount = all.toFloat() })
+                .padding(horizontal = 10.dp, vertical = 4.dp))
+    }
     }
 }
 

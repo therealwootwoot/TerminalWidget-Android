@@ -40,6 +40,18 @@ data class ChartModel(
     val basePrice: Double,
 ) {
     val isPositive: Boolean get() = bars.isNotEmpty() && bars.last().close >= basePrice
+
+    /** Bars [from, to) with their indicator values, for zooming into the chart. */
+    fun slice(from: Int, to: Int): ChartModel {
+        val a = from.coerceIn(0, bars.size)
+        val b = to.coerceIn(a, bars.size)
+        if (a == 0 && b == bars.size) return this
+        fun DoubleArray.cut() = if (size >= b) copyOfRange(a, b) else DoubleArray(b - a) { Double.NaN }
+        return copy(
+            bars = bars.subList(a, b), candles = if (candles.size >= b) candles.subList(a, b) else candles,
+            smaFast = smaFast.cut(), smaSlow = smaSlow.cut(), vwap = vwap.cut(), bbUpper = bbUpper.cut(), bbLower = bbLower.cut(), rsi = rsi.cut(),
+        )
+    }
 }
 
 object Charts {
