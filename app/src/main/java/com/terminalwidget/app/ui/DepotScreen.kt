@@ -163,11 +163,13 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(p.ticker, style = TwType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
+            v.quote?.name?.takeIf { it.isNotBlank() && !it.equals(p.ticker, true) }?.let {
+                Text(it, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val share = v.marketValue?.takeIf { total > 0 }?.let { it / total * 100 }
             Text(
                 "${Fmt.number(p.shares, if (p.shares % 1.0 == 0.0) 0 else 4)} Stk" + (share?.let { " · ${Fmt.number(it, 1)} %" } ?: ""),
-                style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TwType.Caption, color = TwColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Column(horizontalAlignment = Alignment.End) {
