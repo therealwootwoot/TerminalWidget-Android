@@ -201,15 +201,15 @@ fun PositionDialog(initial: Position?, presetTicker: String?, defaultCurrency: S
         title = { Text(if (initial == null) "Position anlegen" else "Position bearbeiten") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol (Yahoo)") }, singleLine = true)
+                OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol (Yahoo)") }, singleLine = true)
                 val q = quoteOf(sym)
                 if (q != null) Text(
                     listOf(q.name, pMoney(q.price, q.currency)).filter { it.isNotBlank() }.joinToString("  ·  "),
                     style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
-                OutlinedTextField(shares, { shares = it }, label = { Text("Stück") }, singleLine = true,
+                OutlinedTextField(shares, { shares = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Stück") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(avg, { avg = it }, label = { Text("Ø Kaufkurs") }, singleLine = true,
+                OutlinedTextField(avg, { avg = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ø Kaufkurs") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Text("Währung des Kaufkurses", color = TwColors.Muted, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

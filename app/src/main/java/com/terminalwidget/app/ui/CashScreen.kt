@@ -165,11 +165,11 @@ fun CashView(
                         "set" -> Text("Kontostand laut Bank in ${cash.currency}. Die Differenz wird als Korrektur gebucht.", fontSize = 12.sp, color = TwColors.Muted)
                         else -> Text("Betrag in ${cash.currency}", fontSize = 12.sp, color = TwColors.Muted)
                     }
-                    OutlinedTextField(amount, { amount = it }, singleLine = true, label = { Text("Betrag") },
+                    OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Betrag") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (a.kind != "on" && a.kind != "set") {
-                        OutlinedTextField(date, { date = it.take(10) }, singleLine = true, label = { Text("Datum (JJJJ-MM-TT)") })
-                        OutlinedTextField(note, { note = it }, singleLine = true, label = { Text("Notiz") })
+                        OutlinedTextField(date, { date = it.take(10) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Datum (JJJJ-MM-TT)") })
+                        OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Notiz") })
                     }
                 }
             },

@@ -456,7 +456,7 @@ fun ListBar(state: AppState, a: ListActions, modifier: Modifier = Modifier) {
             onDismissRequest = { nameAsk = null },
             title = { Text(if (id == null) "Neue Watchlist" else "Watchlist umbenennen") },
             text = {
-                OutlinedTextField(t, { t = it.take(30) }, singleLine = true, placeholder = { Text("z. B. Tech, Dividenden, Krypto", color = TwColors.Faint) },
+                OutlinedTextField(t, { t = it.take(30) }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("z. B. Tech, Dividenden, Krypto", color = TwColors.Faint) },
                     shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {

@@ -195,10 +195,10 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
         title = { Text(if (initial == null) "Alarm anlegen" else "Alarm bearbeiten") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!kind.portfolio) OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol") }, singleLine = true)
+                if (!kind.portfolio) OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol") }, singleLine = true)
                 Text("Bedingung", color = TwColors.Muted, fontSize = 12.sp)
                 ChipRow(Alerts.CONDITIONS, cond) { cond = it }
-                if (!noNumber) OutlinedTextField(target, { target = it }, label = { Text(Alerts.targetHint(cond)) }, singleLine = true,
+                if (!noNumber) OutlinedTextField(target, { target = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (kind == AlertKind.PRICE || kind == AlertKind.TRAIL || kind == AlertKind.EKPCT || kind == AlertKind.PFVAL) {
                     ChipRow(listOf("EUR", "USD", "CHF", "GBP"), cur) { cur = it }
@@ -208,7 +208,7 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
                 }
                 if (two) {
                     ChipRow(Alerts.CONDITIONS, cond2) { cond2 = it }
-                    if (AlertKind.of(cond2) != AlertKind.SMA) OutlinedTextField(target2, { target2 = it }, label = { Text(Alerts.targetHint(cond2)) },
+                    if (AlertKind.of(cond2) != AlertKind.SMA) OutlinedTextField(target2, { target2 = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond2)) },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (comboErr.isNotEmpty()) Text(comboErr, color = TwColors.Down, fontSize = 12.sp)
                 }
@@ -218,7 +218,7 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
                 ChipRow(Alerts.EXPIRY_CHOICES.keys.toList(), Alerts.EXPIRY_CHOICES.entries.firstOrNull { it.value == expiryDays }?.key ?: "") {
                     expiryDays = Alerts.EXPIRY_CHOICES[it] ?: 0
                 }
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz") })
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz") })
             }
         },
         confirmButton = {

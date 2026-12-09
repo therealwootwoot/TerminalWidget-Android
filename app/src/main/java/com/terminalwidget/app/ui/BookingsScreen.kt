@@ -244,18 +244,18 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Transaction.TYPES.forEach { t -> Chip(t, type == t) { type = t } }
                 }
-                OutlinedTextField(date, { date = it }, label = { Text("Datum (TT.MM.JJJJ)") }, singleLine = true, isError = iso.isEmpty())
-                OutlinedTextField(ticker, { ticker = it }, label = { Text("Symbol") }, singleLine = true)
-                if (!div) OutlinedTextField(shares, { shares = it }, label = { Text("Stück") }, singleLine = true,
+                OutlinedTextField(date, { date = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Datum (TT.MM.JJJJ)") }, singleLine = true, isError = iso.isEmpty())
+                OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol") }, singleLine = true)
+                if (!div) OutlinedTextField(shares, { shares = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Stück") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(price, { price = it }, label = { Text(if (div) "Betrag brutto" else "Kurs je Stück") }, singleLine = true,
+                OutlinedTextField(price, { price = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (div) "Betrag brutto" else "Kurs je Stück") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(fee, { fee = it }, label = { Text(if (div) "Quellensteuer" else "Gebühren") }, singleLine = true,
+                OutlinedTextField(fee, { fee = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (div) "Quellensteuer" else "Gebühren") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("EUR", "USD", "CHF", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
                 }
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz") })
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz") })
                 if (!div && initial == null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(apply, { apply = it }); Text("Position im Depot anpassen", fontSize = 13.sp)
                 }

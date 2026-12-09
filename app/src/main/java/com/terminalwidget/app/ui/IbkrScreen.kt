@@ -277,7 +277,7 @@ fun IbkrDialog(
             text = {
                 Column {
                     Text("Unbekannte Börse. Yahoo-Symbol eintragen, z. B. SAP.DE, VOW3.DE, NESN.SW.", fontSize = 12.sp, color = TwColors.Muted)
-                    OutlinedTextField(text, { text = it.uppercase().trim() }, singleLine = true)
+                    OutlinedTextField(text, { text = it.uppercase().trim() }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
             },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onSymbol(key, text); symFor = null }) { Text("OK") } },
