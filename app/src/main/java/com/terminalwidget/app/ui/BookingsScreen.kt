@@ -62,8 +62,14 @@ fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -
         }
         return
     }
-    val groups = remember(state.transactions) {
-        state.transactions.asReversed().groupBy { it.date.take(7) }.toList()
+    var kind by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    val groups = remember(state.transactions, kind, query) {
+        val q = query.trim().uppercase()
+        state.transactions.asReversed().filter { t ->
+            (when (kind) { 1 -> t.type == Transaction.BUY; 2 -> t.type == Transaction.SELL; 3 -> t.type == Transaction.DIVIDEND; else -> true }) &&
+                (q.isEmpty() || t.ticker.uppercase() == q)
+        }.groupBy { it.date.take(7) }.toList()
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item {
@@ -71,6 +77,24 @@ fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -
                 SecondaryButton("Importieren", onImport, Modifier.weight(1f), icon = TwIcons.Import)
                 if (state.transactions.any { it.isTrade }) SecondaryButton("Neu berechnen", onRebuild, Modifier.weight(1f), icon = TwIcons.Depot)
             }
+        }
+        if (state.transactions.size > 3) item {
+            Column(Modifier.padding(top = 10.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Alle", "Käufe", "Verkäufe", "Dividenden").forEachIndexed { i, l -> Chip(l, kind == i) { kind = i } }
+                }
+                val symbols = remember(state.transactions) { state.transactions.map { it.ticker }.distinct().sorted() }
+                if (symbols.size > 1) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        symbols.forEach { sym -> Chip(sym, query == sym, color = TwColors.forKey(sym)) { query = if (query == sym) "" else sym } }
+                    }
+                }
+            }
+        }
+        if (groups.isEmpty()) item {
+            Text("Keine Buchungen für diesen Filter.", style = TwType.Caption, color = TwColors.Muted,
+                modifier = Modifier.fillMaxWidth().padding(top = 28.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         groups.forEach { (ym, list) ->
             item(key = "h$ym") {

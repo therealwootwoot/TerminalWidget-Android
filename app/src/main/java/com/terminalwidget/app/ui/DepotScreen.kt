@@ -60,7 +60,17 @@ fun DepotScreen(
         }
         return
     }
-    val sorted = remember(sum) { sum.positions.sortedByDescending { it.marketValue ?: -1.0 } }
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("tw_ui", 0)
+    var sortBy by remember { mutableStateOf(prefs.getInt("depot_sort", 0)) }
+    val byValue = remember(sum) { sum.positions.sortedByDescending { it.marketValue ?: -1.0 } }
+    val sorted = remember(sum, sortBy) {
+        when (sortBy) {
+            1 -> sum.positions.sortedByDescending { it.quote?.changePct ?: Double.NEGATIVE_INFINITY }
+            2 -> sum.positions.sortedByDescending { it.pnlPct ?: Double.NEGATIVE_INFINITY }
+            3 -> sum.positions.sortedBy { it.position.ticker }
+            else -> byValue
+        }
+    }
     val cashBase = state.cashInBase
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item {
@@ -102,7 +112,7 @@ fun DepotScreen(
                     Stat("Depot + Cash", Fmt.money(sum.marketValue + cashBase, sum.base))
                 }
                 // allocation: the same colour per ticker as the avatars below
-                val parts = sorted.mapNotNull { v -> v.marketValue?.let { TwColors.forKey(v.position.ticker) to it } } +
+                val parts = byValue.mapNotNull { v -> v.marketValue?.let { TwColors.forKey(v.position.ticker) to it } } +
                     listOfNotNull(cashBase?.takeIf { it > 0 }?.let { TwColors.Faint to it })
                 if (parts.size > 1) {
                     Spacer(Modifier.height(18.dp))
@@ -115,6 +125,13 @@ fun DepotScreen(
             }
         }
         item { SectionHeader("Positionen · ${sum.positions.size}", action = "Hinzufügen", onAction = onAdd) }
+        if (sum.positions.size > 2) item {
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Wert", "Heute", "G/V", "A–Z").forEachIndexed { i, l ->
+                    Chip(l, sortBy == i) { sortBy = i; prefs.edit().putInt("depot_sort", i).apply() }
+                }
+            }
+        }
         item {
             TwCard(padding = 0.dp) {
                 sorted.forEachIndexed { i, v ->
