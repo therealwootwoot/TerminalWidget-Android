@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -108,7 +109,10 @@ fun ChartScreen(
         Spacer(Modifier.height(12.dp))
         Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
         Spacer(Modifier.height(10.dp))
+        var full by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+        if (full) FullscreenChart(chart, quote?.name ?: chart.symbol, price, cur, dayPct, onTimeframe, onOptions) { full = false }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Chip("Vollbild", false, color = TwColors.Accent) { full = true }
             Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
             Box(Modifier.width(1.dp).height(20.dp).background(TwColors.Stroke))
             Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
@@ -214,3 +218,57 @@ fun InfoCard(rows: List<Triple<String, String, Color>>) {
 @Composable
 fun ToolButton(label: String, active: Boolean, activeColor: Color = TwColors.Accent, onClick: () -> Unit) =
     Chip(label, active, color = activeColor, onClick = onClick)
+
+/** The chart alone, in landscape over the whole screen; closes with ✕ or back. */
+@Composable
+private fun FullscreenChart(
+    chart: ChartState, name: String, price: Double?, cur: String, dayPct: Double?,
+    onTimeframe: (Timeframe) -> Unit, onOptions: (ChartOptions) -> Unit, onClose: () -> Unit,
+) {
+    val activity = androidx.compose.ui.platform.LocalContext.current.let { c ->
+        var x = c
+        while (x is android.content.ContextWrapper && x !is android.app.Activity) x = x.baseContext
+        x as? android.app.Activity
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val before = activity?.requestedOrientation
+        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { activity?.requestedOrientation = before ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        val o = chart.options
+        Column(Modifier.fillMaxSize().background(TwColors.Bg).systemBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TickerAvatar(chart.symbol, 28.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(name, style = TwType.BodyStrong, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(12.dp))
+                Text((price?.let { Fmt.price(it) } ?: "–") + " " + cur, style = TwType.Num)
+                Spacer(Modifier.width(8.dp))
+                ChangePill(dayPct)
+                Spacer(Modifier.weight(1f))
+                IconCircle(TwIcons.Close, "Vollbild schließen", onClose)
+            }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(TwColors.Panel)) {
+                val model = chart.model
+                val s = chart.series
+                if (model != null && s != null && model.bars.isNotEmpty()) TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = maxHeight)
+                else Skeleton(Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) }, Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
+                    Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
+                    Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
+                    Chip("Vol", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
+                }
+            }
+        }
+    }
+}

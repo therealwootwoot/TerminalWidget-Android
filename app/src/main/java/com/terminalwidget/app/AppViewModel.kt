@@ -469,9 +469,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         analysisJob = viewModelScope.launch {
             val tx = store.transactions
             val positions = store.positions
-            val synthetic = tx.none { it.type == Transaction.BUY }
+            // positions the bookings don't explain (e.g. taken over from IBKR) count as held since the start
+            val gaps = com.terminalwidget.core.Analysis.unexplained(positions, tx)
+            val synthetic = gaps.isNotEmpty()
             val today = java.time.LocalDate.now()
-            val startDate = if (synthetic) today.minusYears(1) else java.time.LocalDate.parse(tx.minOf { it.date })
+            val firstTx = tx.filter { it.type in Transaction.TYPES }.minOfOrNull { it.date }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            val startDate = when {
+                firstTx == null -> today.minusYears(1)
+                synthetic -> minOf(firstTx, today.minusYears(1))
+                else -> firstTx
+            }
             val p1 = startDate.minusDays(10).atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
             val p2 = System.currentTimeMillis() / 1000 + 86_400
             val syms = (tx.filter { it.type != Transaction.DIVIDEND }.map { it.ticker } + positions.map { it.ticker }).distinct()
@@ -490,7 +497,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.mapNotNull { (c, h) -> h?.let { c to it } }.toMap()
             val bookings = if (synthetic) {
                 val d = prices.values.flatMap { it.dates }.filter { it >= startDate.toString() }.minOrNull() ?: startDate.toString()
-                com.terminalwidget.core.Analysis.openingBookings(positions, prices, d) + tx
+                com.terminalwidget.core.Analysis.openingBookings(gaps, prices, d) + tx
             } else tx
             _analysis.value = AnalysisData(false, prices, FxHistory(fxh, store.fx), bench, benchSymbol, synthetic, bookings,
                 System.currentTimeMillis(), tx.size, positions.size)

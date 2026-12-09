@@ -67,7 +67,7 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         }
         if (data.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = TwColors.Card)
         if (data.synthetic) {
-            Text("Ohne Kaufbuchungen: Wertentwicklung der heutigen Stückzahlen über das letzte Jahr. Buchungen ergeben echte Renditen.",
+            Text("Nicht alle Stücke sind durch Buchungen belegt. Diese zählen so, als wären sie seit einem Jahr gehalten (Kurs von damals). Vollständige Buchungen ergeben echte Renditen.",
                 style = TwType.Caption, color = TwColors.Warn)
         }
         if (vs == null || vs.dates.size < 2) {
@@ -81,7 +81,9 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         val twr = remember(vs, start) { Analysis.twrIndex(vs.value, vs.invested, vs.dividends, start) }
         val bench = remember(vs, start) { vs.bench?.let { Analysis.twrIndex(it, null, null, start) } }
         val dd = remember(vs, start) { Analysis.drawdown(vs.dates, vs.value, vs.invested, vs.dividends, start) }
-        val xirr = remember(vs, start, fx) { Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
+        // XIRR is annualised: over a few weeks it blows small moves up to absurd values
+        val spanDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(vs.dates[start]), java.time.LocalDate.parse(vs.dates.last())) }.getOrDefault(0L)
+        val xirr = remember(vs, start, fx) { if (spanDays < 90) Double.NaN else Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
         val gain = (vs.value[end] - vs.value[start]) - (vs.invested[end] - vs.invested[start]) + (vs.dividends[end] - vs.dividends[start])
         val twrPct = twr[end] - 100
         val benchPct = bench?.get(end)?.minus(100)

@@ -235,6 +235,26 @@ object Analysis {
             Transaction("open-${p.ticker}", date, p.ticker, Transaction.BUY, p.shares, px, 0.0, h.currency)
         }
 
+    /**
+     * Shares of the current positions that the bookings do not explain (e.g. positions taken over
+     * from IBKR while the bookings only cover the last weeks). Those are treated as held since the
+     * start of the analysis, otherwise the depot value there would be far too small.
+     */
+    fun unexplained(positions: List<Position>, transactions: List<Transaction>): List<Position> {
+        val net = HashMap<String, Double>()
+        transactions.forEach { t ->
+            val k = t.ticker.uppercase()
+            when (t.type) {
+                Transaction.BUY -> net[k] = (net[k] ?: 0.0) + t.shares
+                Transaction.SELL -> net[k] = (net[k] ?: 0.0) - t.shares
+            }
+        }
+        return positions.mapNotNull { p ->
+            val rest = p.shares - (net[p.ticker.uppercase()] ?: 0.0).coerceAtLeast(0.0)
+            if (rest > 1e-6 && rest / p.shares > 0.001) p.copy(shares = rest) else null
+        }
+    }
+
     /** Internal rate of return p.a.; NaN when it cannot be computed (Get-Xirr). */
     fun xirr(dates: List<String>, amounts: List<Double>): Double {
         val n = minOf(dates.size, amounts.size)

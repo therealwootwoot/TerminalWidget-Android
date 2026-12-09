@@ -73,6 +73,15 @@ class BookingsTest {
         assertEquals("MSFT", top[1].first)
     }
 
+    @Test fun unexplainedShares() {
+        val pos = listOf(Position("NVDA", 40.0, 100.0, "USD"), Position("ABBN.SW", 40.0, 50.0, "CHF"), Position("SAP.DE", 5.0, 200.0, "EUR"))
+        val l = listOf(tx("2025-01-10", "Kauf", 10.0, 100.0), tx("2025-02-10", "Kauf", 5.0, 100.0).copy(ticker = "SAP.DE"))
+        val u = Analysis.unexplained(pos, l)
+        assertEquals(2, u.size)
+        assertEquals(30.0, u.first { it.ticker == "NVDA" }.shares, 1e-9)
+        assertEquals(40.0, u.first { it.ticker == "ABBN.SW" }.shares, 1e-9)
+    }
+
     @Test fun dates() {
         assertEquals("2025-11-24", Bookings.isoDate("24.11.2025"))
         assertEquals("2025-11-24", Bookings.isoDate("24.11.25"))
