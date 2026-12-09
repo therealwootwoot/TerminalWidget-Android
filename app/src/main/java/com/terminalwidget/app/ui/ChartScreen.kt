@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,6 +54,7 @@ fun ChartScreen(
     onEditPosition: () -> Unit,
     onAlert: () -> Unit,
     modifier: Modifier = Modifier,
+    onFullscreen: (() -> Unit)? = null,
 ) {
     val s = chart.series
     val quote = app.quotes[chart.symbol]
@@ -111,10 +113,8 @@ fun ChartScreen(
         Spacer(Modifier.height(12.dp))
         Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
         Spacer(Modifier.height(10.dp))
-        var full by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-        if (full) FullscreenChart(chart, quote?.name ?: chart.symbol, price, cur, dayPct, onTimeframe, onOptions) { full = false }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Chip("Vollbild", false, color = TwColors.Accent) { full = true }
+            if (onFullscreen != null) Chip("Vollbild", false, color = TwColors.Accent) { onFullscreen() }
             Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
             Box(Modifier.width(1.dp).height(20.dp).background(TwColors.Stroke))
             Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
@@ -221,12 +221,16 @@ fun InfoCard(rows: List<Triple<String, String, Color>>) {
 fun ToolButton(label: String, active: Boolean, activeColor: Color = TwColors.Accent, onClick: () -> Unit) =
     Chip(label, active, color = activeColor, onClick = onClick)
 
-/** The chart alone, in landscape over the whole screen; closes with ✕ or back. */
+/**
+ * The chart alone over the whole screen: landscape, status and navigation bars hidden
+ * (swipe from the edge shows them briefly), content kept clear of a display cutout.
+ */
 @Composable
-private fun FullscreenChart(
-    chart: ChartState, name: String, price: Double?, cur: String, dayPct: Double?,
+fun FullscreenChart(
+    chart: ChartState, app: AppState,
     onTimeframe: (Timeframe) -> Unit, onOptions: (ChartOptions) -> Unit, onClose: () -> Unit,
 ) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val activity = androidx.compose.ui.platform.LocalContext.current.let { c ->
         var x = c
         while (x is android.content.ContextWrapper && x !is android.app.Activity) x = x.baseContext
@@ -235,41 +239,51 @@ private fun FullscreenChart(
     androidx.compose.runtime.DisposableEffect(Unit) {
         val before = activity?.requestedOrientation
         activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose { activity?.requestedOrientation = before ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        val ctl = activity?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        ctl?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        ctl?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            ctl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = before ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    val quote = app.quotes[chart.symbol]
+    val s = chart.series
+    val price = quote?.price ?: s?.price
+    val o = chart.options
+    Column(
+        Modifier.fillMaxSize().background(TwColors.Bg)
+            // swallow touches so nothing underneath reacts
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        val o = chart.options
-        Column(Modifier.fillMaxSize().background(TwColors.Bg).systemBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TickerAvatar(chart.symbol, 28.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(name, style = TwType.BodyStrong, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(12.dp))
-                Text((price?.let { Fmt.price(it) } ?: "–") + " " + cur, style = TwType.Num)
-                Spacer(Modifier.width(8.dp))
-                ChangePill(dayPct)
-                Spacer(Modifier.weight(1f))
-                IconCircle(TwIcons.Close, "Vollbild schließen", onClose)
-            }
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(TwColors.Panel)) {
-                val model = chart.model
-                val s = chart.series
-                if (model != null && s != null && model.bars.isNotEmpty()) TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = maxHeight)
-                else Skeleton(Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) }, Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
-                    Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
-                    Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
-                    Chip("Vol", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
-                }
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            TickerAvatar(chart.symbol, 28.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(quote?.name ?: chart.symbol, style = TwType.BodyStrong, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(12.dp))
+            Text((price?.let { Fmt.price(it) } ?: "–") + " " + (quote?.currency ?: s?.currency ?: ""), style = TwType.Num, maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            ChangePill(quote?.changePct)
+            Spacer(Modifier.weight(1f))
+            IconCircle(TwIcons.Close, "Vollbild schließen", onClose)
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp)) {
+            val model = chart.model
+            if (model != null && s != null && model.bars.isNotEmpty()) TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = maxHeight)
+            else Skeleton(Modifier.fillMaxSize())
+        }
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) }, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
+                Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
+                Chip("Bollinger", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
+                Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
+                Chip("Volumen", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
             }
         }
     }

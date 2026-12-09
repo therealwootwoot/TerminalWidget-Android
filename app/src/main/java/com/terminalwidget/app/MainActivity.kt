@@ -121,6 +121,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val isLocked by locked.collectAsState()
                 Box(Modifier.fillMaxSize()) {
                     App(vm, openTab)
+                    val full by vm.chartFull.collectAsState()
+                    val chartState by vm.chart.collectAsState()
+                    val appState by vm.state.collectAsState()
+                    if (full && chartState.symbol.isNotEmpty()) {
+                        com.terminalwidget.app.ui.FullscreenChart(chartState, appState,
+                            onTimeframe = { vm.openChart(chartState.symbol, it) }, onOptions = vm::setChartOptions, onClose = { vm.setChartFull(false) })
+                    }
                     androidx.compose.animation.AnimatedVisibility(isLocked, enter = fadeIn(), exit = fadeOut()) {
                         com.terminalwidget.app.ui.LockScreen(onUnlock = ::unlock)
                     }
@@ -336,6 +343,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     onAddToWatchlist = { vm.addSymbol(sc.symbol) },
                     onEditPosition = { editing = EditTarget(state.positions.firstOrNull { it.ticker == sc.symbol }, sc.symbol) },
                     onAlert = { alertEdit = AlertTarget(null, sc.symbol) },
+                    onFullscreen = { vm.setChartFull(true) },
                 )
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {

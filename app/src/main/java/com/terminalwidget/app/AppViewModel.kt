@@ -731,6 +731,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Chart over the whole screen (landscape, system bars hidden). */
+    private val _chartFull = MutableStateFlow(false)
+    val chartFull: StateFlow<Boolean> = _chartFull.asStateFlow()
+    fun setChartFull(on: Boolean) { _chartFull.value = on }
+
     /** Set once the app lock was passed in this process. */
     var unlocked = false
 
