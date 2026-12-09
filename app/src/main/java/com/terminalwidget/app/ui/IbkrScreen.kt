@@ -180,6 +180,15 @@ fun IbkrDialog(
             Column {
                 Text(if (r != null) ui.status else ui.result, fontSize = 12.sp, color = if (ui.problem) TwColors.Warn else TwColors.Muted)
                 Spacer(Modifier.padding(3.dp))
+                // the query has no "Listing Exchange" column: symbols are only guessed from the currency
+                if (r != null && (r.trades.isNotEmpty() || r.positions.isNotEmpty()) &&
+                    r.trades.all { it.exchange.isBlank() } && r.positions.all { it.exchange.isBlank() }
+                ) {
+                    Text("Tipp: Ergänze in deiner Flex-Abfrage bei „Trades“ und „Open Positions“ das Feld „Listing Exchange“. Dann ordnet die App jedes Symbol sicher der richtigen Börse zu, besonders bei Euro-Werten.",
+                        style = TwType.Caption, color = TwColors.Accent,
+                        modifier = Modifier.fillMaxWidth().background(TwColors.Accent.copy(alpha = 0.08f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(10.dp))
+                    Spacer(Modifier.padding(3.dp))
+                }
                 if (r != null) {
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         itemsIndexed(ui.plan) { i, row ->
