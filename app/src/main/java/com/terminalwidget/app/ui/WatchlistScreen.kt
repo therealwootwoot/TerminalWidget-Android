@@ -1,5 +1,9 @@
 package com.terminalwidget.app.ui
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import sh.calvin.reorderable.ReorderableItem
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -280,7 +284,9 @@ private fun WatchRow(
             }
             if (quote != null) {
                 // the remaining desktop columns as one quiet line under the name
-                Row(Modifier.padding(start = 52.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                  // scrolls sideways instead of clipping when the line is too long (large font, many values)
+                  Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     val ext = quote.extPct
                     if (ext != null) Metric(if (quote.extSession == "PRE") "Vorb." else "Nachb.", signedPct(ext), TwColors.forChange(ext))
                     val rsi = quote.rsi
@@ -289,10 +295,11 @@ private fun WatchRow(
                         rsi <= 30 -> TwColors.Up
                         else -> TwColors.Muted
                     })
-                    if (target != null) Metric("Ziel", Fmt.price(target.price) + (targetPct?.let { " (" + signedPct(it, 1) + ")" } ?: ""),
+                    // distance only: the price itself is in the chart and the editor
+                    if (target != null) Metric("Ziel", targetPct?.let { signedPct(it, 1) } ?: Fmt.price(target.price),
                         if (targetPct != null && kotlin.math.abs(targetPct) <= 2) TwColors.Warn else TwColors.Accent)
                     else if (!compact) quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
-                    Spacer(Modifier.weight(1f))
+                  }
                     quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
             }
