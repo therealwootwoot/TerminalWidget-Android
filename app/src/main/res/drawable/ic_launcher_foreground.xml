@@ -1,24 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon foreground: terminal prompt ">_" above a rising sky-to-emerald chart line, inside the 66dp safe zone -->
+<!-- Adaptive icon foreground: golden price pulse inside the 66dp safe zone -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:strokeColor="#FFE2E8F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M30,36L40,44L30,52" />
-    <path android:strokeColor="#FFE2E8F0" android:strokeWidth="5.5" android:strokeLineCap="round"
-        android:pathData="M46,52H57" />
-    <path android:strokeWidth="5.5" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M28,72L40,64L50,67L62,56L70,59L80,47">
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M24,58L38,58L44,46L52,70L60,36L67,58L84,58" android:strokeWidth="5.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round">
         <aapt:attr name="android:strokeColor">
-            <gradient android:type="linear" android:startX="28" android:startY="0" android:endX="80" android:endY="0">
-                <item android:offset="0" android:color="#FF38BDF8" />
-                <item android:offset="1" android:color="#FF34D399" />
+            <gradient android:type="linear" android:startX="24" android:startY="0" android:endX="84" android:endY="0">
+                <item android:offset="0" android:color="#FFD97706" />
+                <item android:offset="0.5" android:color="#FFFCD34D" />
+                <item android:offset="1" android:color="#FFFDE68A" />
             </gradient>
         </aapt:attr>
     </path>
-    <path android:fillColor="#3834D399" android:pathData="M80,47m-7.5,0a7.5,7.5 0 1 1 15,0a7.5,7.5 0 1 1 -15,0" />
-    <path android:fillColor="#FFECFDF5" android:pathData="M80,47m-4,0a4,4 0 1 1 8,0a4,4 0 1 1 -8,0" />
 </vector>

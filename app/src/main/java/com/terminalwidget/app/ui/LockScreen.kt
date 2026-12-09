@@ -34,6 +34,7 @@ fun LockScreen(onUnlock: () -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(32.dp)) {
             Box(Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)).background(TwColors.Card), contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(84.dp))
                 Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(84.dp))
             }
             Spacer(Modifier.height(24.dp))

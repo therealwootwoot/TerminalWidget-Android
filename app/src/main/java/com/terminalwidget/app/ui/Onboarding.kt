@@ -55,6 +55,7 @@ fun Onboarding(onSample: () -> Unit, onImport: () -> Unit, onEmpty: () -> Unit) 
             AnimatedVisibility(shown, enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 4 }) {
                 Column {
                     Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(TwColors.Card), contentAlignment = Alignment.Center) {
+                        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(64.dp))
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(64.dp))
                     }
                     Spacer(Modifier.height(24.dp))

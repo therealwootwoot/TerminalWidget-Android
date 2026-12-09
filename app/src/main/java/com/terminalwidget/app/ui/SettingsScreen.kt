@@ -71,10 +71,6 @@ fun SettingsScreen(
         }
 
         SectionHeader("Homescreen")
-        Group(TwIcons.Widget, "App-Icon", "Zum Ausprobieren: Tippe ein Icon an. Der Launcher braucht ein paar Sekunden, ein Icon auf dem Homescreen musst du eventuell neu aus der App-Liste ziehen.") {
-            AppIconPicker()
-        }
-        Spacer(Modifier.height(10.dp))
         Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. „Terminal Ticker“ zeigt bis zu ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist, „Terminal Depot“ Depotwert, Tagesänderung und größte Bewegungen. Beide laden etwa alle 15 Minuten neu." +
             if (state.lists.size > 1) " Ein Tipp auf den Titel im Widget zeigt die nächste Watchlist." else "") {
             if (state.lists.size > 1) {
