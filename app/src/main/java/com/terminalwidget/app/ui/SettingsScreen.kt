@@ -71,7 +71,7 @@ fun SettingsScreen(
         }
 
         SectionHeader("Homescreen")
-        Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. Zeigt bis zu ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte und lädt etwa alle 15 Minuten neu." +
+        Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. „Terminal Ticker“ zeigt bis zu ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist, „Terminal Depot“ Depotwert, Tagesänderung und größte Bewegungen. Beide laden etwa alle 15 Minuten neu." +
             if (state.lists.size > 1) " Ein Tipp auf den Titel im Widget zeigt die nächste Watchlist." else "") {
             if (state.lists.size > 1) {
                 Text("Watchlist im Widget", style = TwType.Caption, color = TwColors.Muted)
