@@ -4,18 +4,19 @@ Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widget
 
 ## Funktionen
 
-- **Watchlist** im Desktop-Raster: Ticker, 5-Tage-Sparkline, Kurs, Tag %, Ext % (vor-/nachbörslich), RSI, Abstand zum 52-Wochen-Hoch, Marktstatus. Werte über die Yahoo-Suche hinzufügen, Spaltenkopf antippen sortiert, lange tippen zum Verschieben oder Entfernen
+- **Watchlist** im Desktop-Raster: Ticker, 5-Tage-Sparkline, Kurs, Tag %, Ext % (vor-/nachbörslich), RSI, Abstand zum 52-Wochen-Hoch, Marktstatus. Mehrere Watchlists, Werte über die Yahoo-Suche oder die Schnellauswahl hinzufügen, sortieren, im Bearbeiten-Modus per Ziehen ordnen, lange tippen für Alarm, Position, Verschieben oder Entfernen
 - **Chart** wie am Desktop: 1T bis 5J, Linie, Kerzen oder Heikin-Ashi, SMA 20/50, VWAP, Bollinger, RSI, Volumen, vor-/nachbörsliche Phasen, Vortageslinie, Fadenkreuz mit O/H/L/C
-- **Depot** mit Depotwert, Tages- und Gesamt-G/V, Umrechnung in EUR, USD, CHF oder GBP
+- **Depot** mit Depotwert, Tages- und Gesamt-G/V, Umrechnung in EUR, USD, CHF oder GBP, sortierbar nach Wert, Tag, G/V oder Name; „Beträge ausblenden“ per Augen-Symbol
 - **Alarme** (alle Desktop-Bedingungen, auch Depot-Alarme, Kombinationen, Ablauf, Schlummern, erneut scharf) mit Android-Benachrichtigung, geprüft bei jeder Aktualisierung
-- **Buchungen**: Kauf, Verkauf, Dividende mit realisiertem Gewinn, Jahresübersicht, Positionen aus Buchungen berechnen
+- **Buchungen**: Kauf, Verkauf, Dividende mit realisiertem Gewinn, Filter nach Art und Symbol, Jahresübersicht mit Dividenden pro Monat, Positionen aus Buchungen berechnen
 - **CSV-Import** von Broker-Exporten (Spalten werden erkannt, ISIN wird zum Symbol aufgelöst, Doppelte übersprungen)
 - **Analyse**: Wertentwicklung (zeitgewichtet) mit Vergleichsindex, XIRR p.a., maximaler Rückgang, Aufteilung nach Position und Währung, Monatsrenditen, Dividenden je Jahr und Vorschau
 - **IBKR**: Flex-Bericht per Token und Query-ID abrufen oder als XML-Datei laden, Vorschau, Import als Buchungen und Cash-Bewegungen, Abgleich mit den IBKR-Positionen. Nur lesend; der Token wird mit einem Schlüssel im Android-Keystore verschlüsselt gespeichert
 - **Cash-Konto** wie am Desktop (`cash.json`): Einzahlung, Auszahlung, Zinsen, Gebühr, Stand setzen, optional Käufe/Verkäufe abbuchen; Ein-/Auszahlungen und Zinsen aus IBKR und CSV landen dort
-- **Datensicherung**: alle App-Daten in eine Datei speichern und wieder laden (z. B. für ein neues Handy)
+- **Datensicherung**: alle App-Daten in eine Datei speichern und wieder laden (z. B. für ein neues Handy), auf Wunsch täglich automatisch in einen gewählten Ordner (die letzten 14 bleiben)
+- **App-Sperre** mit Fingerabdruck, Gesicht oder Displaysperre
 - **Import vom Desktop**: `portfolio.json`, `transactions.json`, `alerts.json`, `cash.json` und `config.json` (Watchlist) aus `%LOCALAPPDATA%\TerminalWidget`
-- **Homescreen-Widget** "Terminal Ticker" mit den ersten 8 Werten der Watchlist, Aktualisierung etwa alle 15 Minuten, ⟳ lädt sofort
+- **Homescreen-Widgets**: "Terminal Ticker" mit bis zu 8 Werten einer Watchlist (Titel antippen wechselt die Liste) und "Terminal Depot" mit Depotwert, Tages- und Gesamt-G/V und den größten Bewegungen. Aktualisierung etwa alle 15 Minuten, ⟳ lädt sofort, ein Tipp auf einen Wert öffnet seinen Chart
 
 Bewusst nicht dabei: News.
 
