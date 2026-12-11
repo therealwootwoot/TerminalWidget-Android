@@ -69,6 +69,7 @@ object StateCodec {
                 q.high52?.let { put("h52", it) }; q.low52?.let { put("l52", it) }
                 q.rsi?.let { put("rsi", it) }; q.sma?.let { put("sma", it) }
                 q.extPrice?.let { put("ep", it); put("es", q.extSession) }
+                q.open?.let { put("o", it) }
                 q.tp?.let { tp ->
                     put("tp", buildJsonObject {
                         put("rs", tp.regStart); put("re", tp.regEnd); put("ps", tp.preStart); put("pe", tp.postEnd)
@@ -91,7 +92,7 @@ object StateCodec {
                 exchange = o.s("x") ?: "", time = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0,
                 spark = (o["sp"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: emptyList(),
                 high52 = o.d("h52"), low52 = o.d("l52"),
-                rsi = o.d("rsi"), sma = o.d("sma"), extPrice = o.d("ep"), extSession = o.s("es") ?: "",
+                rsi = o.d("rsi"), sma = o.d("sma"), extPrice = o.d("ep"), extSession = o.s("es") ?: "", open = o.d("o"),
                 tp = (o["tp"] as? JsonObject)?.let { t ->
                     val rs = (t["rs"] as? JsonPrimitive)?.longOrNull
                     val re = (t["re"] as? JsonPrimitive)?.longOrNull

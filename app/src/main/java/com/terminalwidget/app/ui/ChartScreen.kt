@@ -56,7 +56,10 @@ fun ChartScreen(
     onAlert: () -> Unit,
     modifier: Modifier = Modifier,
     onFullscreen: (() -> Unit)? = null,
+    onMeta: (() -> Unit)? = null,
+    onCompare: ((String) -> Unit)? = null,
 ) {
+    var compareSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val s = chart.series
     val quote = app.quotes[chart.symbol]
     val price = quote?.price ?: s?.price
@@ -99,7 +102,8 @@ fun ChartScreen(
         val model = chart.model
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TwColors.Panel)) {
             if (model != null && s != null && model.bars.isNotEmpty()) {
-                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = if (o.showRsi) 400.dp else 320.dp)
+                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = if (o.showRsi) 400.dp else 320.dp,
+                    levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() })
             } else if (chart.error != null) {
                 Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
                     EmptyState(TwIcons.Chart, "Chart nicht verfügbar", chart.error)
@@ -125,6 +129,15 @@ fun ChartScreen(
             Chip("Volumen", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
             Chip("Vor-/Nachbörse", o.showExtended, color = TwColors.Warn) { onOptions(o.copy(showExtended = !o.showExtended)) }
             Chip("Vortag", o.showPrevClose) { onOptions(o.copy(showPrevClose = !o.showPrevClose)) }
+            Chip("Log", o.logScale) { onOptions(o.copy(logScale = !o.logScale)) }
+            Chip("Termine", o.showEvents, color = TwColors.Warn) { onOptions(o.copy(showEvents = !o.showEvents)) }
+        }
+        if (onCompare != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chip(if (chart.compareList.isEmpty()) "Vergleichen mit …" else "+ Vergleich", false, color = TwColors.Accent) { compareSheet = true }
+                chart.compareList.forEach { c -> Chip("$c  ✕", true, color = TwColors.Muted) { onCompare(c) } }
+            }
         }
 
         // actions
@@ -157,6 +170,28 @@ fun ChartScreen(
             if (quote != null && l52 != null && h52 != null && h52 > l52) RangeBar(l52, h52, quote.price)
         }
 
+        // own target, note and dates (desktop: Zielkurs, Notiz, Termine)
+        val tgt = app.targets[chart.symbol]
+        val note = app.notes[chart.symbol]
+        val ev = app.events[chart.symbol]
+        if (onMeta != null) {
+            SectionHeader("Zielkurs, Notiz und Termine", action = if (tgt == null && note == null) "Anlegen" else "Bearbeiten", onAction = onMeta)
+            TwCard {
+                val dist = tgt?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, quote, app.fx) }
+                StatGrid(listOf(
+                    Triple("Eigener Zielkurs", tgt?.let { pMoney(it.price, it.currency) } ?: "–", TwColors.Text),
+                    Triple("Abstand", dist?.let { signedPct(it, 1) } ?: "–", TwColors.forChange(dist)),
+                    Triple("Quartalszahlen", ev?.earningsDate?.takeIf { it.isNotEmpty() }?.let { deDate(it) + (com.terminalwidget.core.Events.earningsBadge(it, windowDays = 30)?.let { b -> " ($b)" } ?: "") } ?: "–", TwColors.Text),
+                    Triple("Ex-Tag", ev?.exDividendDate?.takeIf { it.isNotEmpty() }?.let { deDate(it) } ?: "–", TwColors.Text),
+                ))
+                if (note != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(note.text, style = TwType.Body, color = TwColors.Text)
+                    if (note.updated.isNotBlank()) Text("Notiz vom ${note.updated}", style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+
         val pos = app.positions.firstOrNull { it.ticker == chart.symbol }
         if (pos != null) {
             val v = Portfolio.value(pos, quote, app.fx, app.base)
@@ -174,6 +209,38 @@ fun ChartScreen(
         }
         Spacer(Modifier.height(32.dp))
     }
+    if (compareSheet && onCompare != null) CompareSheet(chart.symbol, chart.compareList, app, onDismiss = { compareSheet = false }) { onCompare(it); compareSheet = false }
+}
+
+/** "yyyy-MM-dd" -> "dd.MM.yyyy" */
+fun deDate(iso: String): String = if (iso.length >= 10) "${iso.substring(8, 10)}.${iso.substring(5, 7)}.${iso.substring(0, 4)}" else iso
+
+/** The own price target as a line in the chart currency. */
+fun chartLevels(app: AppState, symbol: String, currency: String): List<Pair<Double, String>> =
+    listOfNotNull(app.targets[symbol]?.let { t -> com.terminalwidget.core.TickerMeta.targetInQuote(t, currency, app.fx)?.let { it to "Ziel" } })
+
+/** Up to 3 tickers drawn as % lines from the chart start (desktop "Vergleichen mit"). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun CompareSheet(symbol: String, current: List<String>, app: AppState, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val picks = (listOf("^GSPC", "URTH", "^GDAXI", "^NDX", "^ATX") + app.watchlist + app.positions.map { it.ticker }).distinct().filter { it != symbol }
+    TwSheet(
+        onDismissRequest = onDismiss,
+        title = { Text("Vergleichen mit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Bis zu 3 Werte als Linie in % ab Chartbeginn. Antippen fügt hinzu oder entfernt.", style = TwType.Caption, color = TwColors.Muted)
+                androidx.compose.material3.OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Symbol, z. B. ^GSPC oder MSFT") })
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    picks.take(24).forEach { p -> Chip(com.terminalwidget.app.ui.Markets.names[p] ?: p, p in current) { onPick(p) } }
+                }
+                if (current.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { onPick("") }) { Text("Alle Vergleiche entfernen") }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = { onPick(text) }) { Text("Hinzufügen") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
 }
 
 /** Where the price sits in its 52-week range. */
@@ -273,7 +340,8 @@ fun FullscreenChart(
         }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp)) {
             val model = chart.model
-            if (model != null && s != null && model.bars.isNotEmpty()) TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = maxHeight)
+            if (model != null && s != null && model.bars.isNotEmpty()) TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = maxHeight,
+                levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() })
             else Skeleton(Modifier.fillMaxSize())
         }
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -285,6 +353,7 @@ fun FullscreenChart(
                 Chip("Bollinger", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
                 Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
                 Chip("Volumen", o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
+                Chip("Log", o.logScale) { onOptions(o.copy(logScale = !o.logScale)) }
             }
         }
     }

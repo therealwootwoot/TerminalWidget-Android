@@ -143,13 +143,14 @@ private fun BookingRow(t: Transaction, onClick: () -> Unit) {
 
 /** Realized gains, dividends and fees per year (in the depot currency at today's rates). */
 @Composable
-fun YearsView(state: AppState, modifier: Modifier = Modifier) {
+fun YearsView(state: AppState, modifier: Modifier = Modifier, fxh: com.terminalwidget.core.FxHistory? = null) {
     val years = remember(state.transactions, state.fx, state.base) { Bookings.yearSummaries(state.transactions, state.fx, state.base) }
     if (years.isEmpty()) {
         EmptyState(TwIcons.Receipt, "Noch keine Jahre", "Sobald Buchungen da sind, siehst du hier realisierte Gewinne, Dividenden und Gebühren pro Jahr.", modifier.padding(top = 40.dp))
         return
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        KestCard(state, fxh)
         years.forEach { y ->
             val total = y.realized + y.dividendsGross - y.dividendTax
             SectionHeader(y.year.toString())

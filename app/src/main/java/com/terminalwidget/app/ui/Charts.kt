@@ -99,6 +99,10 @@ fun TerminalChart(
     gmtOffset: Int,
     modifier: Modifier = Modifier,
     height: Dp = 360.dp,
+    /** horizontal lines such as the own price target (value in the chart currency, label) */
+    levels: List<Pair<Double, String>> = emptyList(),
+    /** next earnings date "yyyy-MM-dd", shown top right when it is within 30 days */
+    earnings: String? = null,
 ) {
     val bars = model.bars
     if (bars.size < 2) {
@@ -157,7 +161,7 @@ fun TerminalChart(
             }
         },
     ) {
-        drawTerminalChart(shown, options, tf, zone, measurer, touchX)
+        drawTerminalChart(shown, options, tf, zone, measurer, touchX, levels, earnings)
     }
     if (zoomed) {
         Text("Zoom zurücksetzen", style = TwType.Caption, color = TwColors.Accent,
@@ -173,6 +177,7 @@ private val legendStyle = TextStyle(fontSize = 10.sp, fontFamily = TwFonts.Num, 
 
 private fun DrawScope.drawTerminalChart(
     m: ChartModel, o: ChartOptions, tf: Timeframe, zone: ZoneId, tm: TextMeasurer, touchX: Float?,
+    levels: List<Pair<Double, String>> = emptyList(), earnings: String? = null,
 ) {
     val bars = m.bars
     val n = bars.size
@@ -206,15 +211,26 @@ private fun DrawScope.drawTerminalChart(
         if (h > hi) hi = h
     }
     m.prevClose?.let { lo = minOf(lo, it); hi = maxOf(hi, it) }
+    val cmp = m.rebasedCompare()
+    for ((_, vals, _) in cmp) for (v in vals) if (!v.isNaN()) { if (v < lo) lo = v; if (v > hi) hi = v }
     if (o.showBollinger) for (i in 0 until n) {
         if (!m.bbUpper[i].isNaN()) hi = maxOf(hi, m.bbUpper[i])
         if (!m.bbLower[i].isNaN()) lo = minOf(lo, m.bbLower[i])
     }
-    val pad = ((hi - lo).takeIf { it > 0 } ?: (hi * 0.01)) * 0.06
-    lo -= pad; hi += pad
+    // log scale: padding in log space; impossible with values <= 0 (then linear)
+    val isLog = o.logScale && lo > 0 && hi > 0
+    if (isLog) {
+        val a = kotlin.math.ln(lo); var b = kotlin.math.ln(hi)
+        if (b <= a) b = a + 0.01
+        val p = (b - a) * 0.06
+        lo = kotlin.math.exp(a - p); hi = kotlin.math.exp(b + p)
+    } else {
+        val pad = ((hi - lo).takeIf { it > 0 } ?: (hi * 0.01)) * 0.06
+        lo -= pad; hi += pad
+    }
     val span = (hi - lo).takeIf { it > 0 } ?: 1.0
     fun x(i: Int) = left + plotW * i / (n - 1).coerceAtLeast(1)
-    fun y(v: Double) = (bottom - (v - lo) / span * priceH).toFloat()
+    fun y(v: Double) = (bottom - com.terminalwidget.core.Charts.frac(v, lo, lo + span, isLog) * priceH).toFloat()
 
     // pre/post market shading
     if (o.showExtended) {
@@ -236,7 +252,7 @@ private fun DrawScope.drawTerminalChart(
     // axis labels that would sit under the last-price tag are left out
     val tagY = y(bars.last().close)
     for (k in 0..4) {
-        val v = lo + span * (k + 0.5) / 5
+        val v = com.terminalwidget.core.Charts.fromFrac((k + 0.5) / 5, lo, lo + span, isLog)
         val yy = y(v)
         drawLine(TwColors.GridSoft, Offset(left, yy), Offset(right, yy), 1f, pathEffect = gridEffect)
         val t = tm.measure(Fmt.price(v), axisStyle)
@@ -300,8 +316,45 @@ private fun DrawScope.drawTerminalChart(
         drawPath(path, lineColor, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
-    // SMA 20 / 50, VWAP (intraday only)
+    // comparison tickers, rebased to the first shown bar (desktop: "Vergleichen mit")
     val legend = ArrayList<Pair<String, Color>>()
+    cmp.forEachIndexed { k, (sym, vals, pct) ->
+        val col = COMPARE_COLORS[k % COMPARE_COLORS.size]
+        drawSeries(vals, ::x, ::y, col, 1.5f)
+        val last = pct.lastOrNull { !it.isNaN() }
+        legend += (sym + (last?.let { " " + Fmt.pct(it, 1) } ?: "")) to col
+    }
+    if (cmp.isNotEmpty() && m.bars.first().close > 0) legend.add(0, "Kurs " + Fmt.pct((m.bars.last().close / m.bars.first().close - 1) * 100, 1) to lineColor)
+
+    // own target and other levels: dashed, only when inside the shown range
+    for ((lv, label) in levels) {
+        if (lv <= lo || lv >= hi) continue
+        val yy = y(lv)
+        drawLine(TwColors.Accent.copy(alpha = 0.85f), Offset(left, yy), Offset(right, yy), 1.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+        val t = tm.measure("$label ${Fmt.price(lv)}", axisStyle.copy(color = TwColors.Accent))
+        drawText(t, topLeft = Offset(right - t.size.width - 4, yy - t.size.height - 1))
+    }
+
+    // ex-dividend markers (diamond at the bottom of the price pane) and the next earnings date
+    val divCol = Color(56, 189, 248)
+    for ((bi, _) in m.dividendBars()) {
+        val mx = x(bi); val my = bottom - 14.dp.toPx(); val r = 5.dp.toPx()
+        val d = Path().apply { moveTo(mx, my - r); lineTo(mx + r, my); lineTo(mx, my + r); lineTo(mx - r, my); close() }
+        drawPath(d, divCol)
+        val t = tm.measure("D", axisStyle.copy(color = TwColors.Bg, fontSize = 7.sp))
+        drawText(t, topLeft = Offset(mx - t.size.width / 2f, my - t.size.height / 2f))
+    }
+    if (o.showEvents && earnings != null) {
+        val days = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(earnings)) }.getOrNull()
+        if (days != null && days in 0..30) {
+            val whenTxt = when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days T" }
+            val t = tm.measure("Zahlen ${earnings.substring(8, 10)}.${earnings.substring(5, 7)}. ($whenTxt)", axisStyle.copy(color = TwColors.Warn))
+            drawText(t, topLeft = Offset(right - t.size.width - 6.dp.toPx(), top + 4.dp.toPx()))
+        }
+    }
+    if (isLog) drawText(tm.measure("log", axisStyle), topLeft = Offset(right + 6.dp.toPx(), top - 2.dp.toPx()))
+
+    // SMA 20 / 50, VWAP (intraday only)
     if (o.showSma) {
         drawSeries(m.smaFast, ::x, ::y, TwColors.Sma20, 1.3f)
         drawSeries(m.smaSlow, ::x, ::y, TwColors.Sma50, 1.3f)
@@ -389,6 +442,7 @@ private fun DrawScope.drawTerminalChart(
             add("O ${Fmt.price(c.open)}  H ${Fmt.price(c.high)}  L ${Fmt.price(c.low)}  C ${Fmt.price(c.close)}")
             add(Fmt.pct(chg) + (if (b.volume > 0) "  Vol ${Fmt.compact(b.volume)}" else "") +
                 (m.rsi[i].takeUnless { it.isNaN() }?.let { "  RSI ${Fmt.number(it, 1)}" } ?: "") + if (b.ext) "  ext" else "")
+            cmp.forEach { (sym, _, pct) -> pct.getOrNull(i)?.takeUnless { it.isNaN() }?.let { add("$sym ${Fmt.pct(it, 1)}") } }
         }
         val hud = tm.measure(parts.joinToString("\n"), axisStyle.copy(color = TwColors.Text))
         val hx = if (px < left + plotW / 2) right - hud.size.width - 8 else left + 6
@@ -396,6 +450,8 @@ private fun DrawScope.drawTerminalChart(
         drawText(hud, topLeft = Offset(hx, top + 18.dp.toPx() + 3))
     }
 }
+
+private val COMPARE_COLORS = listOf(Color(0xFFF59E0B), Color(6, 182, 212), Color(168, 85, 247))
 
 private fun timeFormat(tf: Timeframe): DateTimeFormatter = DateTimeFormatter.ofPattern(
     when (tf) {

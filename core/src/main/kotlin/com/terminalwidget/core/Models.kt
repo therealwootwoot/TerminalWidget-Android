@@ -30,6 +30,8 @@ data class ChartSeries(
     val low52: Double? = null,
     val tp: TradingPeriod? = null,
     val instrumentType: String = "",
+    /** ex-dividend events (epoch seconds, amount per share in [currency]) when requested with events=div */
+    val dividends: List<Pair<Long, Double>> = emptyList(),
 )
 
 /** The latest quote of one symbol, plus a small intraday sparkline. */
@@ -51,7 +53,11 @@ data class Quote(
     val extPrice: Double? = null,
     val extSession: String = "",
     val tp: TradingPeriod? = null,
+    /** today's regular-session open (first regular bar), for the gap */
+    val open: Double? = null,
 ) {
+    /** opening gap against the previous close in % (Gap% alerts) */
+    val gapPct: Double? get() = open?.let { o -> prevClose?.takeIf { it > 0 && o > 0 }?.let { (o / it - 1) * 100.0 } }
     val extPct: Double? get() = extPrice?.takeIf { price > 0 }?.let { (it - price) / price * 100.0 }
     fun high52DistPct(): Double? = high52?.takeIf { it > 0 }?.let { (price / it - 1) * 100.0 }
     val change: Double? get() = prevClose?.takeIf { it > 0 }?.let { price - it }

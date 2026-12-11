@@ -41,6 +41,7 @@ fun SettingsScreen(
     onWidgetList: (String) -> Unit = {},
     ibkr: @Composable () -> Unit = {},
     backup: @Composable () -> Unit = {},
+    sync: @Composable () -> Unit = {},
     report: @Composable () -> Unit = {},
     appLock: Boolean = false,
     onAppLock: (Boolean) -> Unit = {},
@@ -60,6 +61,8 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(10.dp))
         backup()
+        Spacer(Modifier.height(10.dp))
+        sync()
         Spacer(Modifier.height(10.dp))
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
 
@@ -141,6 +144,67 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
             }
         }
     }
+}
+
+/** Desktop -> phone: reads the desktop's daily copy (KOPIE) from a shared folder such as OneDrive. */
+@Composable
+fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit) {
+    val on = conn.folder.isNotEmpty()
+    Group(TwIcons.Import, "Desktop-Sync", "Übernimmt Depot, Buchungen, Alarme, Cash, Sparpläne, Watchlist, Zielkurse und Notizen vom PC. Am PC mit KOPIE eine Zweitkopie in einen Cloud-Ordner (z. B. OneDrive) einrichten und hier denselben Ordner wählen. Vor dem Übernehmen siehst du, was sich ändert.") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                if (on) {
+                    Text("Ordner: ${conn.folder}", style = TwType.Label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val seen = if (conn.seen.isNotEmpty()) "Stand vom PC: " + com.terminalwidget.core.DesktopSync.stampLabel(conn.seen) else "noch nichts übernommen"
+                    Text(if (conn.error.isNotEmpty()) "Fehler: ${conn.error}" else if (conn.busy) "Wird geprüft …" else seen, style = TwType.Caption,
+                        color = if (conn.error.isNotEmpty()) TwColors.Down else TwColors.Muted, maxLines = 2)
+                } else Text("Aus", style = TwType.Label, color = TwColors.Muted)
+            }
+            androidx.compose.material3.Switch(on, { if (it) onPick() else onOff() })
+        }
+        if (on) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Beim Öffnen der App prüfen", style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(conn.auto, onAuto)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Jetzt prüfen", onNow, Modifier.weight(1f))
+                SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** Review before the desktop data replaces parts of the phone's data. */
+@Composable
+fun SyncReviewSheet(r: com.terminalwidget.app.AppViewModel.SyncReview, onToggle: (String) -> Unit, onApply: (Boolean) -> Unit) {
+    TwSheet(
+        onDismissRequest = { onApply(false) },
+        title = { Text("Stand vom Desktop übernehmen?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val src = r.bundle.stamp.takeIf { it.isNotEmpty() }?.let { com.terminalwidget.core.DesktopSync.stampLabel(it) }
+                val pc = com.terminalwidget.core.DesktopSync.pcOf(r.bundle.source)
+                Text(listOfNotNull(src?.let { "Stand $it" }, pc.takeIf { it.isNotEmpty() }?.let { "PC $it" }).joinToString(" · ").ifEmpty { r.bundle.source },
+                    style = TwType.Caption, color = TwColors.Muted)
+                Spacer(Modifier.height(6.dp))
+                r.parts.forEach { p ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(p.key in r.use, { onToggle(p.key) })
+                        Column(Modifier.weight(1f)) {
+                            Text(p.label, style = TwType.Label, color = TwColors.Text)
+                            Text(p.detail + if (p.changed) "" else " · gleich wie hier", style = TwType.Caption, color = if (p.changed) TwColors.Muted else TwColors.Faint)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Gewählte Teile ersetzen die Daten auf dem Handy. Der jetzige Stand wird vorher in der App zwischengespeichert. Zugangsdaten (IBKR, Push) kommen nicht mit.",
+                    style = TwType.Caption, color = TwColors.Faint)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onApply(true) }, enabled = r.use.isNotEmpty()) { Text("Übernehmen") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { onApply(false) }) { Text("Diesen Stand überspringen") } },
+    )
 }
 
 /** Morning / evening depot report switches. */

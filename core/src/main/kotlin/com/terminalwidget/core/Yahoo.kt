@@ -27,7 +27,7 @@ object Yahoo {
 
     /** Chart request with the warm-up range (extra bars only feed the indicators). */
     fun chartUrl(symbol: String, tf: Timeframe, extended: Boolean = true): String =
-        chartUrl(symbol, tf.warmup, tf.interval, prePost = extended && (tf == Timeframe.D1 || tf == Timeframe.D5))
+        chartUrl(symbol, tf.warmup, tf.interval, prePost = extended && (tf == Timeframe.D1 || tf == Timeframe.D5)) + "&events=div"
 
     /**
      * Same request as the desktop quote (5 days, hourly, with pre/post market): price,
@@ -86,6 +86,12 @@ object Yahoo {
         val price = (rawPrice?.takeIf { it > 0 }?.times(unit)) ?: bars.lastOrNull()?.close ?: return null
         val prev = (meta.num("chartPreviousClose") ?: meta.num("previousClose"))?.takeIf { it > 0 }?.times(unit)
         val name = meta.str("shortName") ?: meta.str("longName") ?: symbol
+        val divs = ((result["events"] as? JsonObject)?.get("dividends") as? JsonObject)?.values?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val t = o.num("date")?.toLong() ?: return@mapNotNull null
+            val a = o.num("amount")?.takeIf { it > 0 } ?: return@mapNotNull null
+            t to a * unit
+        }?.sortedBy { it.first } ?: emptyList()
         return ChartSeries(
             symbol = symbol,
             name = name,
@@ -100,6 +106,7 @@ object Yahoo {
             low52 = meta.num("fiftyTwoWeekLow")?.takeIf { it > 0 }?.times(unit),
             tp = tp,
             instrumentType = meta.str("instrumentType") ?: "",
+            dividends = divs,
         )
     }
 
@@ -124,6 +131,9 @@ object Yahoo {
         if (reg.isEmpty() || kotlin.math.abs(reg.last() - price) > 1e-5) reg.add(price)
         val prev = sessionPrevClose(this) ?: prevClose
         val newest = bars.lastOrNull()
+        val regBars = bars.filterNot { it.ext }
+        val dayOf = { b: Bar -> tp?.day(b.time) ?: Math.floorDiv(b.time + gmtOffset, 86_400L) }
+        val open = regBars.lastOrNull()?.let { last -> val d = dayOf(last); regBars.firstOrNull { dayOf(it) == d }?.open }
         val ext = if (tp != null && (tp.hasPre || tp.hasPost) && newest != null && newest.ext) newest else null
         return Quote(
             symbol = symbol,
@@ -141,6 +151,7 @@ object Yahoo {
             extPrice = ext?.close,
             extSession = ext?.let { tp?.session(it.time) } ?: "",
             tp = tp,
+            open = open,
         )
     }
 

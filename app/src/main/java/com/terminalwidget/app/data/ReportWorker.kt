@@ -49,12 +49,13 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val hide = applicationContext.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
         val watch = store.allWatchlistSymbols().mapNotNull { quotes[it] }
         var text = DailyReport.build(sum, watch, evening, week, hide) ?: return Result.success()
-        if (!evening && store.dividendReminder) {
-            val soon = runCatching { com.terminalwidget.core.Dividends.exSoon(DividendData.center(store)) }.getOrNull().orEmpty()
-            if (soon.isNotEmpty()) {
-                val f = java.time.format.DateTimeFormatter.ofPattern("dd.MM.")
-                text = text.copy(body = text.body + "\nEx-Tag voraussichtlich: " + soon.distinctBy { it.ticker }.joinToString(", ") { "${it.ticker} ${it.exDate.format(f)}" })
-            }
+        if (!evening) {
+            // dates of today and the next trading day (Friday: up to Monday): earnings, ex-dates, pay dates
+            val est = if (store.dividendReminder) runCatching { com.terminalwidget.core.Dividends.exSoon(DividendData.center(store)) }.getOrNull().orEmpty()
+                .map { it.ticker to it.exDate } else emptyList()
+            val syms = (store.allWatchlistSymbols() + store.positions.map { it.ticker }).toSet()
+            val cal = com.terminalwidget.core.Events.calendar(store.events, syms, days = if (day == DayOfWeek.FRIDAY) 3 else 1, estimatedEx = est)
+            com.terminalwidget.core.Events.reportLine(cal, store.positions.map { it.ticker }.toSet())?.let { text = text.copy(body = text.body + "\n" + it) }
         }
         notify(applicationContext, text, evening)
         return Result.success()
