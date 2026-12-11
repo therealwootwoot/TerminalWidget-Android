@@ -37,7 +37,8 @@ jobs:
 
       - name: Cache RC22 Android test runtimes
         if: github.ref == 'refs/heads/development/rc22-stabilization'
-        uses: actions/cache@v4
+        id: runtimes
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: rc22-robolectric-${{ hashFiles('ci/rc22-runtimes.sh') }}
@@ -45,6 +46,13 @@ jobs:
       - name: Verify RC22 Android test runtimes
         if: github.ref == 'refs/heads/development/rc22-stabilization'
         run: bash ci/rc22-runtimes.sh
+
+      - name: Save verified RC22 test runtimes
+        if: github.ref == 'refs/heads/development/rc22-stabilization' && steps.runtimes.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.runtimes.outputs.cache-primary-key }}
 
       - name: Application tests and screenshots
         if: success()

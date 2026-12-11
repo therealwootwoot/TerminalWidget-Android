@@ -10,12 +10,19 @@ while read -r digest version; do
   mkdir -p "$version"
   verify() { echo "$digest  $1" | sha256sum --check --status; }
   if [[ -f "$jar" ]] && verify "$jar"; then continue; fi
-  for repo in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+  for repo in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+    echo "Fetching $version from $repo"
     if curl --fail --location --retry 2 --retry-max-time 90 --max-time 120 \
-        "$repo/$root/$jar" -o "$jar.part"; then break; fi
+        "$repo/$root/$jar" -o "$jar.part" && [[ -s "$jar.part" ]] && verify "$jar.part"; then
+      mv "$jar.part" "$jar"
+      break
+    fi
+    echo "No verified runtime from $repo" >&2
   done
-  verify "$jar.part"
-  mv "$jar.part" "$jar"
+  if [[ ! -s "$jar" ]] || ! verify "$jar"; then
+    echo "Cannot verify $version from any configured Maven Central mirror" >&2
+    exit 1
+  fi
 done <<'RUNTIMES'
 712196356bf61fbcb186f41135c33e6d3416be31543d7be120a33bc898cc1208 8.0.0_r4-robolectric-r1-i7
 3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701 14-robolectric-10818077-i7
