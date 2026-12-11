@@ -30,6 +30,7 @@ jobs:
 
       # sample-data screenshots of every screen, pushed to the "screenshots" branch for design review
       - name: Application tests and screenshots
+        if: success() || (failure() && github.ref == 'refs/heads/development/rc22-stabilization')
         id: shots
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
@@ -44,7 +45,20 @@ jobs:
             && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots ${GITHUB_SHA::7}" \
             && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
 
+      - name: RC22 test evidence
+        if: always() && github.ref == 'refs/heads/development/rc22-stabilization'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc22-evidence-${{ github.sha }}
+          path: |
+            app/build/screens/
+            app/build/reports/lint-results-debug.*
+            app/build/test-results/testDebugUnitTest/*.xml
+            core/build/test-results/test/*.xml
+          if-no-files-found: error
+
       - name: Upload APK
+        if: github.ref != 'refs/heads/development/rc22-stabilization'
         uses: actions/upload-artifact@v4
         with:
           name: TerminalWidget-apk
@@ -80,3 +94,46 @@ jobs:
           NOTES="release-notes/$V.md"; [ -f "$NOTES" ] || NOTES=/dev/null
           PRE=""; case "$V" in *-*) PRE="--prerelease";; esac
           gh release create "v$V" TerminalWidget.apk $PRE --target "$GITHUB_SHA" --title "TerminalWidget für Android $V" --notes-file "$NOTES"
+
+      - name: Check out RC21 upgrade baseline
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        uses: actions/checkout@v5
+        with:
+          ref: 6c811b844f4da598784d118350311e2eeb2d8b9d
+          path: rc21
+          persist-credentials: false
+
+      - name: Verify upgrade artifacts
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        run: |
+          (cd rc21 && ./gradlew :app:assembleRelease -PtwVersionCode=100 --no-daemon)
+          ./gradlew :app:assembleReleaseAndroidTest -Prc22Upgrade -PtwVersionCode=$((100 + GITHUB_RUN_NUMBER)) --no-daemon
+          set -o pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for apk in rc21/app/build/outputs/apk/release/*.apk app/build/outputs/apk/release/*.apk; do
+            "$signer" verify --print-certs "$apk" | grep 'certificate SHA-256 digest' > "$apk.cert"
+            sha256sum "$apk"
+          done
+          diff rc21/app/build/outputs/apk/release/*.cert app/build/outputs/apk/release/*.cert
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+
+      - name: RC21 upgrade and worker checks on API 26
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash ci/rc22-upgrade.sh
+
+      - name: RC21 upgrade and worker checks on API 35
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash ci/rc22-upgrade.sh
