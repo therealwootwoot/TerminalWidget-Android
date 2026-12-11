@@ -136,6 +136,17 @@ class Store(context: Context) {
     var savingsPlans: List<com.terminalwidget.core.SavingsPlan>
         get() = com.terminalwidget.core.SavingsPlans.decode(prefs.getString("plans", null)) ?: emptyList()
         set(v) = prefs.edit().putString("plans", com.terminalwidget.core.SavingsPlans.encode(v)).apply()
+    /** Persist the three related savings-plan records in one preference transaction. */
+    fun saveSavingsBooking(
+        transactions: List<com.terminalwidget.core.Transaction>,
+        positions: List<Position>,
+        plans: List<com.terminalwidget.core.SavingsPlan>,
+    ): Boolean = prefs.edit()
+        .putString("transactions", StateCodec.encodeTransactions(transactions))
+        .putString(K_POSITIONS, StateCodec.encodePositions(positions))
+        .putString("plans", com.terminalwidget.core.SavingsPlans.encode(plans))
+        .commit()
+
     var plansChecked: String
         get() = prefs.getString("plans_checked", "") ?: ""
         set(v) = prefs.edit().putString("plans_checked", v).apply()
