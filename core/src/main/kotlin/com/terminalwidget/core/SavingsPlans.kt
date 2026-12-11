@@ -93,12 +93,16 @@ object SavingsPlans {
         return null
     }
 
+    /** Stable identifier for one plan occurrence, including across retries. */
+    fun bookingId(planId: String, date: LocalDate): String =
+        "plan-" + java.util.UUID.nameUUIDFromBytes("$planId:$date".toByteArray(Charsets.UTF_8)).toString()
+
     /** The buy for one due date: shares = (amount - fee) / price; price already in the plan currency. */
     fun booking(p: SavingsPlan, date: LocalDate, price: Double, id: String, broker: String = ""): Transaction? {
-        if (price <= 0) return null
+        if (!price.isFinite() || price <= 0) return null
         val amt = amountOn(p, date)
         val sh = (amt - p.fee) / price
-        if (sh <= 0) return null
+        if (!sh.isFinite() || sh <= 0 || !p.fee.isFinite() || p.fee < 0) return null
         return Transaction(id, date.toString(), p.ticker, Transaction.BUY, sh, price, p.fee, p.currency,
             note = "Sparplan " + Fmt.number(amt, 2) + " " + p.currency, broker = broker)
     }
