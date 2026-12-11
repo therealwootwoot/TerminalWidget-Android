@@ -1,5 +1,8 @@
 package com.terminalwidget.core
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
@@ -43,7 +46,7 @@ object DesktopSync {
                         total += n; if (total > MAX_ENTRY) error("$name ist zu groß")
                         buf.write(b, 0, n)
                     }
-                    out[name.lowercase()] = buf.toString(Charsets.UTF_8.name()).removePrefix("﻿")
+                    out[name.lowercase()] = buf.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
                 }
                 z.closeEntry()
             }
@@ -67,13 +70,25 @@ object DesktopSync {
         val empty: Boolean get() = listOf(watchlist, positions, transactions, alerts, cash, plans, notes, targets, events).all { it == null }
     }
 
+    // A replacement must not silently lose rows skipped by the desktop import codecs.
+    private fun <T> complete(text: String?, rows: List<T>?, key: (T) -> String): List<T>? {
+        if (text == null || rows == null) return null
+        val root = runCatching { Json.parseToJsonElement(text.removePrefix("\uFEFF").trim()) }.getOrNull()
+        val count = when (root) {
+            is JsonArray -> root.size
+            is JsonObject -> root.size
+            else -> return null
+        }
+        return rows.takeIf { it.size == count && it.map(key).toSet().size == count && it.none { row -> key(row).isBlank() } }
+    }
+
     fun read(files: Map<String, String>, source: String, stamp: String, base: String = "EUR"): Bundle {
         val cfg = files["config.json"]
         return Bundle(
             source, stamp,
             watchlist = cfg?.let { StateCodec.watchlistFromDesktopConfig(it) },
-            positions = StateCodec.decodePositions(files["portfolio.json"]),
-            transactions = StateCodec.decodeTransactions(files["transactions.json"]),
+            positions = complete(files["portfolio.json"], StateCodec.decodePositions(files["portfolio.json"])) { it.ticker },
+            transactions = complete(files["transactions.json"], StateCodec.decodeTransactions(files["transactions.json"])) { it.id },
             alerts = StateCodec.decodeAlerts(files["alerts.json"]),
             cash = StateCodec.decodeCash(files["cash.json"], base),
             plans = SavingsPlans.decode(files["savingsplans.json"]),

@@ -88,6 +88,17 @@ class IbkrTest {
         assertEquals("Einzahlung", flex.cash[0].kind); assertEquals("Zinsen", flex.cash[1].kind)
     }
 
+    @Test fun stalePreviewAndRepeatedRowsPreserveDistinctFills() {
+        val first = flex.trades.first()
+        val cash = flex.cash.first()
+        val ids = Ibkr.ImportIds(listOf(Ibkr.toTransaction(first, "MSFT", "a")), listOf(Ibkr.toCashEntry(cash, "b")))
+        assertFalse(ids.accept(first.ids))
+        assertFalse(ids.accept(cash.ids))
+        assertTrue(ids.accept(flex.trades[1].ids))
+        assertFalse(ids.accept(flex.trades[1].ids))
+        assertFalse(ids.accept(emptyList()))
+    }
+
     @Test fun knownRows() {
         val tx = listOf(Transaction("a", "", "", "", 0.0, 0.0, note = Ibkr.note(flex.trades[0])), Transaction("b", "", "", "", 0.0, 0.0, note = Ibkr.note(flex.trades[2])),
             Transaction("c", "", "", "", 0.0, 0.0, note = "IBKR #" + flex.cash[0].ids.joinToString(",")))

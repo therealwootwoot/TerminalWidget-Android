@@ -7,6 +7,12 @@ import androidx.compose.ui.unit.dp
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -112,6 +118,19 @@ class ScreensTest {
             compose.waitForIdle()
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Test fun accessibleTabNavigation() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>(null)
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        for (label in listOf("Depot", "Markt", "Alarme", "Mehr", "Watchlist")) {
+            val node = compose.onNode(tab and hasText(label))
+            node.assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            node.assertIsSelected()
+        }
     }
 
     @Test fun watchlist() = shell("01-watchlist")

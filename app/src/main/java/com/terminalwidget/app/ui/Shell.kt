@@ -10,7 +10,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,19 +94,19 @@ fun BottomBar(selected: Int, items: List<Pair<String, ImageVector>>, onSelect: (
     val haptic = LocalHapticFeedback.current
     Column(Modifier.fillMaxWidth().background(TwColors.Header)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(TwColors.Stroke))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(66.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.selectableGroup().fillMaxWidth().navigationBarsPadding().height(66.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEachIndexed { i, (label, icon) ->
                 val on = i == selected
                 val c by animateColorAsState(if (on) TwColors.Accent else TwColors.Faint, tween(200), label = "nav")
                 val pill by animateDpAsState(if (on) 56.dp else 32.dp, spring(dampingRatio = 0.7f, stiffness = 500f), label = "pill")
                 Column(
-                    Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) {
+                    Modifier.weight(1f).selectable(selected = on, role = Role.Tab, interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i)
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.width(pill).height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (on) TwColors.Accent.copy(alpha = 0.14f) else Color.Transparent), contentAlignment = Alignment.Center) {
-                        Icon(icon, label, tint = c, modifier = Modifier.size(22.dp))
+                        Icon(icon, null, tint = c, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(label, style = TwType.Overline.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.02f, androidx.compose.ui.unit.TextUnitType.Em)), color = c, maxLines = 1)

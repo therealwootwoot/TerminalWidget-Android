@@ -11,6 +11,17 @@ import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 
 class DesktopSyncTest {
+    @Test fun partialPortfolioOrRepeatedTradeCannotReplaceLocalData() {
+        val t = Transaction("a", "2026-01-02", "SAP.DE", Transaction.BUY, 2.0, 100.0)
+        val b = DesktopSync.read(mapOf(
+            "portfolio.json" to """{"SAP.DE":{"Shares":1},"NVDA":{}}""",
+            "transactions.json" to StateCodec.encodeTransactions(listOf(t, t)),
+        ), "fixture", "")
+        assertNull(b.positions)
+        assertNull(b.transactions)
+        assertTrue(b.empty)
+    }
+
     @Test fun names() {
         val n = listOf("TerminalWidget_Sicherung_PC-A_20261201_080000.zip", "TerminalWidget_Sicherung_LAPTOP_20261208_221500.zip", "urlaub.zip",
             "TerminalWidget-Sicherung-2026-12-09.json")

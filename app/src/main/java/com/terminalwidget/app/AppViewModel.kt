@@ -967,7 +967,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Desktop sync (folder with the desktop's mirror ZIP) ----
     data class SyncConn(val folder: String = "", val seen: String = "", val last: Long = 0, val error: String = "", val auto: Boolean = true, val busy: Boolean = false)
-    data class SyncReview(val bundle: com.terminalwidget.core.DesktopSync.Bundle, val parts: List<com.terminalwidget.core.DesktopSync.Part>, val use: Set<String>)
+    data class SyncReview(val bundle: com.terminalwidget.core.DesktopSync.Bundle, val parts: List<com.terminalwidget.core.DesktopSync.Part>, val use: Set<String>, val before: com.terminalwidget.core.DesktopSync.Current? = null)
 
     private val _syncConn = MutableStateFlow(SyncConn())
     val syncConn: StateFlow<SyncConn> = _syncConn.asStateFlow()
@@ -1031,18 +1031,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun syncSnapshot() = com.terminalwidget.core.DesktopSync.Current(
+        store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets)
+
     private fun openSyncReview(files: Map<String, String>, name: String, stamp: String, manual: Boolean) {
         val b = com.terminalwidget.core.DesktopSync.read(files, name, stamp, store.baseCurrency)
         if (b.empty) { if (manual) _state.update { it.copy(message = "In $name sind keine Desktop-Daten") }; return }
-        val parts = com.terminalwidget.core.DesktopSync.parts(b, com.terminalwidget.core.DesktopSync.Current(
-            store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets))
+        val before = syncSnapshot()
+        val parts = com.terminalwidget.core.DesktopSync.parts(b, before)
         if (parts.none { it.changed && it.key != "events" }) {
             b.events?.let { ev -> store.events = store.events + ev; _state.update { it.copy(events = store.events) } }
             store.syncSeen = maxOf(store.syncSeen, stamp)
             if (manual) _state.update { it.copy(message = "Schon auf dem Stand vom Desktop (" + com.terminalwidget.core.DesktopSync.stampLabel(stamp) + ")") }
             return
         }
-        _syncReview.value = SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
+        _syncReview.value = SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts), before)
     }
 
     fun syncToggle(key: String) {
@@ -1054,16 +1057,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = _syncReview.value ?: return
         _syncReview.value = null
         val b = r.bundle
-        if (b.stamp > store.syncSeen) store.syncSeen = b.stamp
-        if (!ok || r.use.isEmpty()) { syncConnRefresh(); return }
+        if (!ok || r.use.isEmpty()) {
+            store.syncSeen = maxOf(store.syncSeen, b.stamp)
+            syncConnRefresh()
+            return
+        }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { java.io.File(getApplication<Application>().filesDir, "vor-desktop-sync.json").writeText(Backup.encode(store)) } }
+            val saved = withContext(Dispatchers.IO) {
+                val file = android.util.AtomicFile(java.io.File(getApplication<Application>().filesDir, "vor-desktop-sync.json"))
+                runCatching {
+                    val bytes = Backup.encode(store).toByteArray()
+                    val stream = file.startWrite()
+                    try {
+                        stream.write(bytes)
+                        file.finishWrite(stream)
+                    } catch (e: Exception) {
+                        file.failWrite(stream)
+                        throw e
+                    }
+                    file.readFully().contentEquals(bytes)
+                }.getOrDefault(false)
+            }
+            if (!saved || syncSnapshot() != r.before) {
+                _state.update { it.copy(message = if (!saved) "Sicherung fehlgeschlagen – keine Daten übernommen."
+                    else "Daten geändert – Desktop-Sync bitte erneut prüfen.") }
+                syncConnRefresh()
+                return@launch
+            }
             val done = ArrayList<String>()
             fun on(k: String) = k in r.use
-            if (on("positions")) b.positions?.let { store.positions = it; done += "Depot" }
-            if (on("transactions")) b.transactions?.let { store.transactions = it.sortedWith(compareBy({ t -> t.date }, { t -> t.id })); done += "Buchungen" }
+            val positions = b.positions?.takeIf { on("positions") }?.also { done += "Depot" }
+            val trades = b.transactions?.takeIf { on("transactions") }?.also { done += "Buchungen" }
+            val plans = b.plans?.takeIf { on("plans") }?.also { done += "Sparpläne" }
+            if (done.isNotEmpty() && !store.savePortfolioSnapshot(
+                    trades?.sortedWith(compareBy({ it.date }, { it.id })) ?: store.transactions,
+                    positions ?: store.positions, plans ?: store.savingsPlans)) {
+                _state.update { it.copy(message = "Desktop-Sync konnte nicht gespeichert werden.") }
+                return@launch
+            }
             if (on("cash")) b.cash?.let { store.cash = it; done += "Cash" }
-            if (on("plans")) b.plans?.let { store.savingsPlans = it; done += "Sparpläne" }
             if (on("alerts")) b.alerts?.let { list ->
                 // keep the phone's trigger state for alerts that are the same
                 val mine = store.alerts.associateBy { it.id }
@@ -1075,6 +1107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (on("targets")) b.targets?.let { store.targets = it; done += "Zielkurse" }
             if (on("notes")) b.notes?.let { store.notes = it; done += "Notizen" }
             if (on("events")) b.events?.let { store.events = store.events + it }
+            store.syncSeen = maxOf(store.syncSeen, b.stamp)
             store.syncLast = System.currentTimeMillis()
             _state.value = loadState().copy(message = "Vom Desktop übernommen: " + done.joinToString(", ").ifEmpty { "Termine" })
             syncConnRefresh()
@@ -1194,9 +1227,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ibkrConnRefresh()
         val u = _ibkr.value
         val r = u.report ?: return
-        val rows = u.use.sorted().map { u.plan[it] }.filter { it.state != PlanState.KNOWN && it.symbol.isNotEmpty() }
+        val ids = Ibkr.ImportIds(store.transactions, store.cash.entries)
+        val rows = u.use.sorted().mapNotNull { u.plan.getOrNull(it) }.filter {
+            it.state != PlanState.KNOWN && it.symbol.isNotEmpty() && ids.accept(it.item.ids)
+        }
         val withPos = r.hasPositions && applyPositions
-        val cashRows = if (u.withCash) u.cashUse.sorted().mapNotNull { u.cashPlan.getOrNull(it) }.filter { it.state == CashPlanState.NEW } else emptyList()
+        val cashRows = if (u.withCash) u.cashUse.sorted().mapNotNull { u.cashPlan.getOrNull(it) }.filter { it.state == CashPlanState.NEW && ids.accept(it.item.ids) } else emptyList()
         if (rows.isEmpty() && !withPos && cashRows.isEmpty()) { _ibkr.update { it.copy(status = "Nichts ausgewählt.", problem = true) }; return }
         if (cashRows.isNotEmpty()) {
             // kept in its own currency; the account converts when it shows the balance

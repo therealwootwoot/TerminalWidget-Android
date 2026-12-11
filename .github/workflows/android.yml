@@ -29,6 +29,12 @@ jobs:
         run: ./gradlew :app:lintDebug --no-daemon
 
       # sample-data screenshots of every screen, pushed to the "screenshots" branch for design review
+      - name: RC22 lint details
+        if: always() && github.ref == 'refs/heads/development/rc22-stabilization'
+        run: |
+          report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if test -f "$report"; then cat "$report"; fi
+
       - name: Application tests and screenshots
         if: success() || (failure() && github.ref == 'refs/heads/development/rc22-stabilization')
         id: shots
@@ -102,6 +108,13 @@ jobs:
           ref: 6c811b844f4da598784d118350311e2eeb2d8b9d
           path: rc21
           persist-credentials: false
+
+      - name: Review RC22 runtime dependencies
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        run: |
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon | tee runtime-dependencies.txt
+          ! grep -F ' FAILED' runtime-dependencies.txt
+        shell: bash
 
       - name: Verify upgrade artifacts
         if: github.ref == 'refs/heads/development/rc22-stabilization'
