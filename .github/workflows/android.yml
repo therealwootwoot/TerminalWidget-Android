@@ -136,6 +136,16 @@ jobs:
             sha256sum "$apk"
           done
           diff rc21/app/build/outputs/apk/release/*.cert app/build/outputs/apk/release/*.cert
+          # Keep the verified APKs. Discard only generated intermediates on this ephemeral runner.
+          python3 - <<'PYTHON'
+          import shutil
+          from pathlib import Path
+          for root in (Path("app"), Path("rc21/app")):
+              path = root / "build/intermediates"
+              if path.is_dir():
+                  shutil.rmtree(path)
+          PYTHON
+          df -h "$HOME"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
 
@@ -146,8 +156,19 @@ jobs:
           api-level: 26
           arch: x86_64
           target: google_apis
+          disk-size: 2048M
+          emulator-boot-timeout: 360
           disable-animations: true
           script: bash ci/rc22-upgrade.sh
+
+      - name: Retire API 26 emulator before provisioning API 35
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        run: |
+          if test -d "$HOME/.android/avd/test.avd"; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n test
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --uninstall 'system-images;android-26;google_apis;x86_64'
+          df -h "$HOME"
 
       - name: RC21 upgrade and worker checks on API 35
         if: github.ref == 'refs/heads/development/rc22-stabilization'
@@ -156,5 +177,7 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
+          disk-size: 2048M
+          emulator-boot-timeout: 360
           disable-animations: true
           script: bash ci/rc22-upgrade.sh
