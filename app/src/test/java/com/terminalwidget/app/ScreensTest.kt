@@ -1,5 +1,6 @@
 package com.terminalwidget.app
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -178,7 +179,7 @@ class ScreensTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         val chart = ChartState("NVDA", Timeframe.M1, series(), options = options)
         compose.setContent {
-            TerminalTheme { ChartScreen(chart, vm.state.value, {}, {}, {}, {}, {}) }
+            TerminalTheme { ChartScreen(chart, vm.state.collectAsState().value, {}, {}, {}, {}, {}) }
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
@@ -187,7 +188,7 @@ class ScreensTest {
     fun chartFullscreen() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         val chart = ChartState("NVDA", Timeframe.M1, series(), options = ChartOptions(type = ChartType.CANDLE))
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.FullscreenChart(chart, vm.state.value, {}, {}, {}) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.FullscreenChart(chart, vm.state.collectAsState().value, {}, {}, {}) } }
         compose.onRoot().captureRoboImage("build/screens/17-vollbild.png")
     }
 
@@ -214,7 +215,7 @@ class ScreensTest {
             "SAP.DE" to h("EUR", d(7) to 2.35),
         )
         val c = com.terminalwidget.core.Dividends.build(store.positions, hist, store.quotes, store.fx, "EUR", store.transactions, t)
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.value, AppViewModel.DividendState(false, c, 1), {}) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.collectAsState().value, AppViewModel.DividendState(false, c, 1), {}) } }
         compose.onRoot().captureRoboImage("build/screens/19-dividenden.png")
     }
 
@@ -239,13 +240,13 @@ class ScreensTest {
 
     @Test fun risk() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.RiskView(vm.state.value, riskData(), { _, _, _ -> }) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.RiskView(vm.state.collectAsState().value, riskData(), { _, _, _ -> }) } }
         compose.onRoot().captureRoboImage("build/screens/20-risiko.png")
     }
 
     @Test fun history() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.HistoryView(vm.state.value, riskData(), { _, _, _ -> }) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.HistoryView(vm.state.collectAsState().value, riskData(), { _, _, _ -> }) } }
         compose.onRoot().captureRoboImage("build/screens/21-rueckblick.png")
     }
 
@@ -264,7 +265,7 @@ class ScreensTest {
             "SAP.DE" to com.terminalwidget.core.TickerEvents(earningsDate = t.plusDays(30).toString()),
         )
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.CalendarView(vm.state.value, emptyList(), {}) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.CalendarView(vm.state.collectAsState().value, emptyList(), {}) } }
         compose.onRoot().captureRoboImage("build/screens/23-termine.png")
     }
 
@@ -273,7 +274,7 @@ class ScreensTest {
         val s = series()
         val other = s.copy(symbol = "AMD", bars = s.bars.mapIndexed { i, b -> val f = 1 + 0.002 * i; b.copy(close = b.close * f, open = b.open * f, high = b.high * f, low = b.low * f) })
         val chart = ChartState("NVDA", Timeframe.M1, s, options = ChartOptions(logScale = true), compareList = listOf("AMD"), compare = mapOf("AMD" to other))
-        compose.setContent { TerminalTheme { ChartScreen(chart, vm.state.value, {}, {}, {}, {}, {}) } }
+        compose.setContent { TerminalTheme { ChartScreen(chart, vm.state.collectAsState().value, {}, {}, {}, {}, {}) } }
         compose.onRoot().captureRoboImage("build/screens/24-chart-vergleich.png")
     }
 
