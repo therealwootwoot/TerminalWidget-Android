@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -114,8 +115,16 @@ class ScreensTest {
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
         clicks.forEach {
             if (it == "<scroll>") compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.2f) }
-            else compose.onAllNodesWithText(it).onFirst().performClick()
+            else {
+                val node = compose.onAllNodesWithText(it).onFirst()
+                if (it in listOf("Cash", "Jahre & Steuer", "Sparpläne")) node.performScrollTo()
+                node.assertIsDisplayed().performClick()
+            }
             compose.waitForIdle()
+        }
+        when (clicks.lastOrNull()) {
+            "Cash" -> compose.onAllNodesWithText("KONTOSTAND").onFirst().assertIsDisplayed()
+            "Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertIsDisplayed()
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }

@@ -51,6 +51,14 @@ jobs:
             && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots ${GITHUB_SHA::7}" \
             && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
 
+      - name: Check RC22 screen coverage
+        if: success() && github.ref == 'refs/heads/development/rc22-stabilization'
+        run: |
+          cd app/build/screens
+          sha256sum *.png > screen-hashes.txt
+          test "$(wc -l < screen-hashes.txt)" -ge 27
+          test "$(cut -d' ' -f1 screen-hashes.txt | sort -u | wc -l)" -eq "$(wc -l < screen-hashes.txt)"
+
       - name: RC22 test evidence
         if: always() && github.ref == 'refs/heads/development/rc22-stabilization'
         uses: actions/upload-artifact@v4
