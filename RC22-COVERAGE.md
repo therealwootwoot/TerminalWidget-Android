@@ -21,3 +21,15 @@ The upgrade baseline is rebuilt from the RC21 tag commit with a lower version co
 The emulator tests use isolated fixtures. Do not use a personal device to run the seed test.
 Screenshot recording alone leaves T3 open. Missing checks or unresolved P0/P1 defects
 block personal distribution. T5 belongs to the owner and T6 requires explicit approval.
+
+## Approved visual references
+
+The owner reviewed the 27 sample screenshots from commit
+`b53edccffb8ec714c82ce035cf93803f7fe414d2` on 2026-12-11.
+[Reference archive](https://github.com/therealwootwoot/TerminalWidget-Android/actions/runs/48892802389/artifacts/16579293143)
+has SHA-256 `5637c2ce5d69aa798f6e120dc02386a645b62d7e8b934714dde44a3d9e5316bf`.
+Compare the full set with the candidate and review changed pixels, including dynamic timestamps.
+Missing reference files or an unexplained difference leaves T3 open.
+The private Actions artifact contains the signed APK and provenance for verification.
+Before any personal handoff, check the downloaded digest and signer against that run
+and confirm all T0–T4 evidence for the same commit.

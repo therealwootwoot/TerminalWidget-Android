@@ -35,8 +35,19 @@ jobs:
           report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
           if test -f "$report"; then cat "$report"; fi
 
+      - name: Cache RC22 Android test runtimes
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: rc22-robolectric-${{ hashFiles('ci/rc22-runtimes.sh') }}
+
+      - name: Verify RC22 Android test runtimes
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        run: bash ci/rc22-runtimes.sh
+
       - name: Application tests and screenshots
-        if: success() || (failure() && github.ref == 'refs/heads/development/rc22-stabilization')
+        if: success()
         id: shots
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
@@ -51,13 +62,9 @@ jobs:
             && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots ${GITHUB_SHA::7}" \
             && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
 
-      - name: Check RC22 screen coverage
-        if: success() && github.ref == 'refs/heads/development/rc22-stabilization'
-        run: |
-          cd app/build/screens
-          sha256sum *.png > screen-hashes.txt
-          test "$(wc -l < screen-hashes.txt)" -ge 27
-          test "$(cut -d' ' -f1 screen-hashes.txt | sort -u | wc -l)" -eq "$(wc -l < screen-hashes.txt)"
+      - name: Check RC22 suites, lint and screen coverage
+        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        run: python3 ci/rc22-evidence.py
 
       - name: RC22 test evidence
         if: always() && github.ref == 'refs/heads/development/rc22-stabilization'
@@ -125,6 +132,7 @@ jobs:
         shell: bash
 
       - name: Verify upgrade artifacts
+        id: verified
         if: github.ref == 'refs/heads/development/rc22-stabilization'
         run: |
           (cd rc21 && ./gradlew :app:assembleRelease -PtwVersionCode=100 --no-daemon)
@@ -136,6 +144,9 @@ jobs:
             sha256sum "$apk"
           done
           diff rc21/app/build/outputs/apk/release/*.cert app/build/outputs/apk/release/*.cert
+          apk=app/build/outputs/apk/release/app-release.apk
+          grep -Fq '752758cd021c25ecb3fa56e9055c6a5802a9a76c90cbbafc48d9b46fa9b27b9e' "$apk.cert"
+          sha256sum "$apk" > "$RUNNER_TEMP/rc22.sha256"
           # Keep the verified APKs. Discard only generated intermediates on this ephemeral runner.
           python3 - <<'PYTHON'
           import shutil
@@ -150,6 +161,7 @@ jobs:
           sudo chmod g+rw /dev/kvm
 
       - name: RC21 upgrade and worker checks on API 26
+        id: api26
         if: github.ref == 'refs/heads/development/rc22-stabilization'
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -162,7 +174,7 @@ jobs:
           script: bash ci/rc22-upgrade.sh
 
       - name: Retire API 26 emulator before provisioning API 35
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        if: always() && !cancelled() && steps.verified.outcome == 'success' && github.ref == 'refs/heads/development/rc22-stabilization'
         run: |
           if test -d "$HOME/.android/avd/test.avd"; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n test
@@ -171,7 +183,8 @@ jobs:
           df -h "$HOME"
 
       - name: RC21 upgrade and worker checks on API 35
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
+        id: api35
+        if: always() && !cancelled() && steps.verified.outcome == 'success' && github.ref == 'refs/heads/development/rc22-stabilization'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -181,3 +194,29 @@ jobs:
           emulator-boot-timeout: 360
           disable-animations: true
           script: bash ci/rc22-upgrade.sh
+
+      # Internal verification only. Personal distribution also requires the reviewed visual comparison.
+      - name: Verify tested RC22 APK and record provenance
+        id: provenance
+        if: >-
+          success() && github.event.repository.private == true &&
+          github.ref == 'refs/heads/development/rc22-stabilization' &&
+          steps.api26.outcome == 'success' && steps.api35.outcome == 'success'
+        run: |
+          sha256sum -c "$RUNNER_TEMP/rc22.sha256"
+          mkdir rc22-tested
+          cp app/build/outputs/apk/release/app-release.apk rc22-tested/TerminalWidget-RC22.apk
+          cp app/build/outputs/apk/release/app-release.apk.cert rc22-tested/signer.txt
+          cd rc22-tested
+          sha256sum TerminalWidget-RC22.apk > SHA256SUMS
+          printf 'commit=%s\nrun=%s\nattempt=%s\nversionCode=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$((100 + GITHUB_RUN_NUMBER))" > provenance.txt
+          cat SHA256SUMS provenance.txt
+
+      - name: Retain tested RC22 binary privately
+        if: success() && steps.provenance.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rc22-tested-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rc22-tested/
+          if-no-files-found: error
+          retention-days: 14
