@@ -157,6 +157,13 @@ jobs:
                   shutil.rmtree(path)
           PYTHON
           df -h "$HOME"
+          # API 26 enforces a 7.2 GiB free-space minimum even for a 2 GiB data image.
+          # This hosted runner has finished compiling. The emulators do not need the NDK.
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            test -f "$ndk/package.xml" || continue
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --uninstall "ndk;${ndk##*/}"
+          done
+          df -h "$HOME"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
 
