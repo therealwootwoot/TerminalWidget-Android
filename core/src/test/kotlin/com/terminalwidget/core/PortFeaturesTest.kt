@@ -111,6 +111,18 @@ class PortFeaturesTest {
 class PlansKestTest {
     private val plan = SavingsPlan("p", "EUNL.DE", 100.0, "EUR", 1.0, day = 5, start = "2025-11-05", increase = 10.0, pause = "Jul, 8")
 
+    @Test fun savingsOccurrenceIdentityAndInvalidValues() {
+        val date = LocalDate.parse("2026-11-05")
+        val id = SavingsPlans.bookingId(plan.id, date)
+        assertEquals(id, SavingsPlans.bookingId(plan.id, date))
+        assertTrue(id != SavingsPlans.bookingId(plan.id, date.plusMonths(1)))
+        assertTrue(id != SavingsPlans.bookingId("other", date))
+        assertNull(SavingsPlans.booking(plan, date, Double.NaN, id))
+        assertNull(SavingsPlans.booking(plan, date, Double.POSITIVE_INFINITY, id))
+        assertNull(SavingsPlans.booking(plan.copy(fee = -1.0), date, 100.0, id))
+        assertEquals(id, assertNotNull(SavingsPlans.booking(plan, date, 100.0, id)).id)
+    }
+
     @Test fun dueDatesSkipPauseAndBooked() {
         assertEquals(listOf(7, 8), SavingsPlans.pauseMonths("Jul, 8"))
         assertEquals(listOf(7, 12), SavingsPlans.pauseMonths("juli,dez"))
