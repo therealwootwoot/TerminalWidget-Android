@@ -6,9 +6,17 @@ test_step() {
   grep -Fq 'OK (1 test)' /tmp/instrument.log
 }
 launch() {
+  echo "Launch and process survival check (API $(adb shell getprop ro.build.version.sdk))"
+  adb logcat -c
   adb shell am start -W -n "$pkg/.MainActivity" | grep 'Status: ok'
   sleep 4
-  adb shell pidof "$pkg"
+  if ! adb shell pidof "$pkg"; then
+    echo "Application process missing after launch"
+    adb logcat -d -t 1500 > /tmp/rc22-launch-log.txt
+    cat /tmp/rc22-launch-log.txt
+    adb shell dumpsys activity exit-info "$pkg" || true
+    return 1
+  fi
 }
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb install rc21/app/build/outputs/apk/release/app-release.apk
