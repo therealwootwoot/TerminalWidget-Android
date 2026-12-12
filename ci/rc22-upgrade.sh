@@ -7,7 +7,6 @@ test_step() {
 }
 launch() {
   echo "Launch and process survival check (API $(adb shell getprop ro.build.version.sdk))"
-  adb logcat -c
   adb shell am start -W -n "$pkg/.MainActivity" | grep 'Status: ok'
   sleep 4
   if ! adb shell pidof "$pkg"; then
