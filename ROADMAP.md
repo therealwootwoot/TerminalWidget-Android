@@ -29,8 +29,6 @@ Guideline allocation: features 30%, stability/security 25%, UI/UX 20%, architect
 
 Future 1.2+ possibilities: portfolio intelligence, screening/research, historical analytics/replay, financial planning. Not authorized implementation scope.
 
-## Workflow and release policy
-Approve scope; audit existing code; implement on separate branch; validate CI and regressions; provide test APK and known limitations; owner tests and approves completion before merge and next phase. Development artifacts must not overwrite shared preview/stable releases. Record version, commit, changelog, test results and limitations. Do not change signing identity without a tested backup/migration path. No modifications to other repositories without separate approval.
-
+## 
 ## RC22 status
 Work branch: development/rc22-stabilization, based on PR #1 head 363b7236265b12e8f162e5a274b8790f6f531e70. Main remains unchanged until review and approval. The existing PR remains open until the integrated changes are validated and an approved merge strategy is chosen.
