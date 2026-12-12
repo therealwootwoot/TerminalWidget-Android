@@ -34,4 +34,3 @@ fi
 launch
 test_step verifyUpgrade
 test_step notificationPermission
-launch

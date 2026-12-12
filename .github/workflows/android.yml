@@ -3,6 +3,11 @@ name: Android
 
 on:
   push:
+    paths-ignore:
+      - ROADMAP.md
+      - README.md
+      - TESTING.md
+      - RC22-COVERAGE.md
   pull_request:
   workflow_dispatch:
 
