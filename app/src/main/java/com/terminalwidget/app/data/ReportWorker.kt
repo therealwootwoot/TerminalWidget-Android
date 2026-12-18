@@ -13,9 +13,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -39,8 +39,17 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val evening = inputData.getBoolean(KEY_EVENING, false)
         val store = Store(applicationContext)
         if (if (evening) !store.reportEvening else !store.reportMorning) return Result.success()
+        // one run at a time: the next one is planned right away, so the time does not drift;
+        // it waits for this run, so this run must not fail
+        plan(applicationContext, evening, true, chain = true)
+        try { report(store, evening) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        return Result.success()
+    }
+
+    private suspend fun report(store: Store, evening: Boolean) {
         val day = LocalDate.now().dayOfWeek
-        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) return Result.success()
+        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) return
+        if (DailyReport.tooLate(LocalDateTime.now(), if (evening) EVENING else MORNING)) return
         runCatching { Repository.refresh(applicationContext) }
         val quotes = store.quotes
         val sum = Portfolio.summarize(store.positions, quotes, store.fx, store.baseCurrency)
@@ -48,7 +57,7 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             ?.let { (it.last() / it.first() - 1) * 100 } else null
         val hide = applicationContext.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
         val watch = store.allWatchlistSymbols().mapNotNull { quotes[it] }
-        var text = DailyReport.build(sum, watch, evening, week, hide) ?: return Result.success()
+        var text = DailyReport.build(sum, watch, evening, week, hide) ?: return
         if (!evening) {
             // dates of today and the next trading day (Friday: up to Monday): earnings, ex-dates, pay dates
             val est = if (store.dividendReminder) runCatching { com.terminalwidget.core.Dividends.exSoon(DividendData.center(store)) }.getOrNull().orEmpty()
@@ -58,7 +67,6 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             com.terminalwidget.core.Events.reportLine(cal, store.positions.map { it.ticker }.toSet())?.let { text = text.copy(body = text.body + "\n" + it) }
         }
         notify(applicationContext, text, evening)
-        return Result.success()
     }
 
     companion object {
@@ -70,22 +78,28 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         /** (Re)plans both reports according to the settings. */
         fun schedule(context: Context) {
             val store = Store(context)
-            plan(context, "report-morning", store.reportMorning, MORNING, false)
-            plan(context, "report-evening", store.reportEvening, EVENING, true)
+            val wm = WorkManager.getInstance(context)
+            // up to rc22 the reports were 24 h periodic jobs that drifted; they are replaced by one-time runs
+            wm.cancelUniqueWork("report-morning")
+            wm.cancelUniqueWork("report-evening")
+            plan(context, false, store.reportMorning)
+            plan(context, true, store.reportEvening)
         }
 
-        private fun plan(context: Context, name: String, on: Boolean, at: LocalTime, evening: Boolean) {
+        /** One run at the next weekday report time; [chain] = called from the running report itself. */
+        private fun plan(context: Context, evening: Boolean, on: Boolean, chain: Boolean = false) {
             val wm = WorkManager.getInstance(context)
+            val name = if (evening) "report-evening-next" else "report-morning-next"
             if (!on) { wm.cancelUniqueWork(name); return }
             val now = LocalDateTime.now()
-            var next = now.toLocalDate().atTime(at)
-            if (!next.isAfter(now)) next = next.plusDays(1)
-            val req = PeriodicWorkRequestBuilder<ReportWorker>(24, TimeUnit.HOURS, 30, TimeUnit.MINUTES)
-                .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
+            val next = DailyReport.nextRun(now, if (evening) EVENING else MORNING)
+            val req = OneTimeWorkRequestBuilder<ReportWorker>()
+                .setInitialDelay(Duration.between(now, next).toMinutes().coerceAtLeast(1), TimeUnit.MINUTES)
                 .setInputData(workDataOf(KEY_EVENING to evening))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, req)
+            // from inside the running report REPLACE would cancel it: the next run is appended instead
+            wm.enqueueUniqueWork(name, if (chain) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, req)
         }
 
         private fun notify(context: Context, t: DailyReport.Text, evening: Boolean) {

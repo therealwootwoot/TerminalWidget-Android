@@ -6,6 +6,21 @@ import kotlin.math.abs
 object DailyReport {
     data class Text(val title: String, val body: String)
 
+    /** The next weekday at [at] after [now] (the reports run Monday to Friday). */
+    fun nextRun(now: java.time.LocalDateTime, at: java.time.LocalTime): java.time.LocalDateTime {
+        var next = now.toLocalDate().atTime(at)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        while (next.dayOfWeek == java.time.DayOfWeek.SATURDAY || next.dayOfWeek == java.time.DayOfWeek.SUNDAY) next = next.plusDays(1)
+        return next
+    }
+
+    /** A report that comes more than [maxLateMinutes] after its time (phone off, no network) is dropped. */
+    fun tooLate(now: java.time.LocalDateTime, at: java.time.LocalTime, maxLateMinutes: Long = 180): Boolean {
+        var due = now.toLocalDate().atTime(at)
+        if (due.isAfter(now)) due = due.minusDays(1)
+        return java.time.Duration.between(due, now).toMinutes() > maxLateMinutes
+    }
+
     /**
      * [evening]: today's result; otherwise the morning view (last close, then what moved).
      * [weekPct]: change over the last five days, shown on Fridays' evening report.
