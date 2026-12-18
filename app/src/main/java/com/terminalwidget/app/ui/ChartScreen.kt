@@ -89,6 +89,15 @@ fun ChartScreen(
                     val ms = quote?.tp?.state(System.currentTimeMillis() / 1000)
                     if (ms != null) MarketBadge(ms)
                 }
+                val qt = quote?.time?.takeIf { it > 0 }?.times(1000)
+                if (qt != null) {
+                    val tick by androidx.compose.runtime.produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) } }
+                    val zone = androidx.compose.runtime.remember(quote?.tp) { quote?.tp?.tzName?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault() }
+                    val sameDay = java.time.Instant.ofEpochMilli(qt).atZone(zone).toLocalDate() == java.time.Instant.ofEpochMilli(tick).atZone(zone).toLocalDate()
+                    val ago = com.terminalwidget.core.Freshness.ago(qt, tick)
+                    Text("Kurs von " + java.time.format.DateTimeFormatter.ofPattern(if (sameDay) "HH:mm" else "dd.MM. HH:mm").format(java.time.Instant.ofEpochMilli(qt).atZone(zone)) +
+                        (if (ago.isNotEmpty()) " · $ago" else ""), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 4.dp))
+                }
                 val ext = quote?.extPrice
                 if (quote != null && ext != null) {
                     val ep = quote.extPct
@@ -217,11 +226,43 @@ fun ChartScreen(
                     Triple("Heute", v.dayPnl?.let { pSignedMoney(it, app.base) } ?: "–", TwColors.forChange(v.dayPnl)),
                 ),
             )
+            val px = quote?.let { q -> app.fx.convert(q.price, q.currency, pos.currency) }
+            if (px != null && px > 0) AddOnCard(pos, px)
         }
         Spacer(Modifier.height(32.dp))
     }
     if (compareSheet && onCompare != null) CompareSheet(chart.symbol, chart.compareList, app, onDismiss = { compareSheet = false }) { onCompare(it); compareSheet = false }
     if (linesSheet && lines != null) LinesSheet(chart.symbol, price, cur, app, lines, onDismiss = { linesSheet = false })
+}
+
+/** Add-on calculator (desktop Nachkauf-Simulation): new average cost for an amount, or the amount for a target cost. */
+@Composable
+private fun AddOnCard(pos: com.terminalwidget.core.Position, price: Double) {
+    var amount by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var target by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val a = Fmt.parseDecimal(amount)
+    val t = Fmt.parseDecimal(target)
+    SectionHeader("Nachkauf-Rechner")
+    TwCard {
+        Text("Kurs jetzt ${Fmt.price(price)} ${pos.currency}, dein Ø Kaufkurs ${Fmt.price(pos.avgPrice)}", style = TwType.Caption, color = TwColors.Muted)
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Nachkauf für (${pos.currency})") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        val r = if (a != null && a > 0) com.terminalwidget.core.Planner.addOn(pos.shares, pos.avgPrice, price, a) else null
+        if (r != null) Text("+" + Fmt.number(r.shares, 3) + " Stück, dann " + Fmt.number(r.newShares, 3) + " Stück, neuer Ø " + Fmt.price(r.newAvg) + " ${pos.currency} (" +
+            (if (r.avgChange >= 0) "+" else "−") + Fmt.number(kotlin.math.abs(r.avgChange), 2) + ")", style = TwType.Body, color = TwColors.Text, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.material3.OutlinedTextField(target, { target = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Ziel-Ø Kaufkurs (${pos.currency})") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        if (t != null && t > 0) {
+            val r2 = com.terminalwidget.core.Planner.toTargetAvg(pos.shares, pos.avgPrice, price, t)
+            Text(if (r2 != null) "Dafür brauchst du ${Fmt.number(r2.amount, 2)} ${pos.currency} (${Fmt.number(r2.shares, 3)} Stück zum Kurs ${Fmt.price(price)})"
+            else "Dieses Ziel liegt nicht zwischen deinem Ø Kaufkurs und dem Kurs jetzt, mit einem Kauf zum aktuellen Kurs ist es nicht erreichbar.",
+                style = TwType.Body, color = if (r2 != null) TwColors.Text else TwColors.Muted, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
 }
 
 /** What the chart's line sheet can do (VM actions). */

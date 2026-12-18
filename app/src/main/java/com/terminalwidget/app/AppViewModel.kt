@@ -87,6 +87,8 @@ data class AppState(
     val planWaiting: Map<String, String> = emptyMap(),
     /** chart drawings per ticker (desktop drawings.json) */
     val drawings: Map<String, List<com.terminalwidget.core.Drawing>> = emptyMap(),
+    /** target weights for the rebalancing, % per position */
+    val rebalance: Map<String, Double> = emptyMap(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -160,6 +162,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         plans = store.savingsPlans,
         planWaiting = store.plansWaiting,
         drawings = store.drawings,
+        rebalance = store.rebalanceTargets,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -700,6 +703,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(alerts = list) }
     }
 
+    /** Sets (or with [pct] <= 0 removes) the target weight of a position. */
+    fun setRebalanceTarget(symbol: String, pct: Double) {
+        val m = store.rebalanceTargets.toMutableMap()
+        if (pct > 0 && pct <= 100) m[symbol] = pct else m.remove(symbol)
+        store.rebalanceTargets = m
+        _state.update { it.copy(rebalance = m) }
+    }
+
     // ---- Chart lines (desktop drawings.json) ----
     /** A horizontal line at [price] in the chart currency [currency]. */
     fun addLine(symbol: String, price: Double, currency: String, text: String = "") {
@@ -763,6 +774,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _chart.update { it.copy(options = o) }
         if (reload && _chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol)
     }
+
+    private var chartLive: Job? = null
+
+    /**
+     * Keeps the open chart current: intraday charts reload every minute, longer ranges every 5 minutes,
+     * without the loading bar and without losing the zoom. Stops with [stopChartLive] or the next [openChart].
+     */
+    fun startChartLive() {
+        chartLive?.cancel()
+        chartLive = viewModelScope.launch {
+            while (isActive) {
+                val c = _chart.value
+                delay(com.terminalwidget.core.Freshness.chartReloadSeconds(c.timeframe) * 1000L)
+                val now = _chart.value
+                if (now.symbol.isEmpty() || now.loading || now.symbol != c.symbol || now.timeframe != c.timeframe) continue
+                val r = runCatching { YahooClient.chart(now.symbol, now.timeframe, now.options.showExtended) }.getOrNull() ?: continue
+                _chart.update { cur -> if (cur.symbol == now.symbol && cur.timeframe == now.timeframe) cur.copy(series = r, error = null) else cur }
+            }
+        }
+    }
+
+    fun stopChartLive() { chartLive?.cancel(); chartLive = null }
 
     fun openChart(symbol: String, tf: Timeframe = _chart.value.timeframe) {
         chartJob?.cancel()

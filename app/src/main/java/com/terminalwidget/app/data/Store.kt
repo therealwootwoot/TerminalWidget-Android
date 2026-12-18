@@ -110,6 +110,11 @@ class Store(context: Context) {
             .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents)
             .putBoolean("c_macd", v.showMacd).putBoolean("c_draw", v.showDrawings).putBoolean("c_trades", v.showTrades).apply()
 
+    /** Target weights in % per position for the rebalancing (phone only). */
+    var rebalanceTargets: Map<String, Double>
+        get() = com.terminalwidget.core.Planner.decodeTargets(prefs.getString("rebalance", null))
+        set(v) = prefs.edit().putString("rebalance", com.terminalwidget.core.Planner.encodeTargets(v)).apply()
+
     /** Chart drawings per ticker, same format as the desktop drawings.json. */
     var drawings: Map<String, List<com.terminalwidget.core.Drawing>>
         get() = com.terminalwidget.core.Drawings.decode(prefs.getString("drawings", null)) ?: emptyMap()
