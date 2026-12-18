@@ -36,15 +36,26 @@ object DesktopSyncData {
     fun find(context: Context, dir: String): Found? {
         val tree = Uri.parse(dir)
         val kids = children(context, tree)
-        val zip = DesktopSync.newestZip(kids.map { it.name })
-        if (zip != null) {
+        val zips = DesktopSync.zipsNewestFirst(kids.map { it.name })
+        var broken: Throwable? = null
+        for (zip in zips) {
             val c = kids.first { it.name == zip }
-            if (c.size > 64L * 1024 * 1024) error("Die Sicherung ist zu groß")
-            val bytes = context.contentResolver.openInputStream(c.uri)?.use { it.readBytes() } ?: error("Sicherung nicht lesbar")
-            return Found(zip, DesktopSync.stampOf(zip)!!, DesktopSync.unzip(bytes))
+            if (c.size > 64L * 1024 * 1024) { broken = IllegalStateException("Die Sicherung ist zu groß"); continue }
+            // a ZIP that is still being synced is skipped; the next older one is used instead
+            val got = runCatching {
+                val bytes = context.contentResolver.openInputStream(c.uri)?.use { it.readBytes() } ?: throw java.io.FileNotFoundException(zip)
+                if (!DesktopSync.looksComplete(bytes)) throw java.util.zip.ZipException("unvollständig")
+                DesktopSync.unzip(bytes)
+            }
+            val e = got.exceptionOrNull()
+            if (e is SecurityException) throw e
+            if (e != null) { broken = e; continue }
+            val files = got.getOrNull() ?: continue
+            if (files.isEmpty()) continue
+            return Found(zip, DesktopSync.stampOf(zip)!!, files)
         }
         val loose = kids.filter { it.name.lowercase() in DesktopSync.FILES }
-        if (loose.isEmpty()) return null
+        if (loose.isEmpty()) { broken?.let { throw it }; return null }
         val files = loose.associate { k ->
             k.name.lowercase() to (context.contentResolver.openInputStream(k.uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }?.removePrefix("\uFEFF") ?: "")
         }.filterValues { it.isNotBlank() }

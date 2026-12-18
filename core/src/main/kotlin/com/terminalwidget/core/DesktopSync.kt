@@ -26,6 +26,33 @@ object DesktopSync {
     /** The newest mirror ZIP among the names (by the time in the name, whichever PC wrote it). */
     fun newestZip(names: Collection<String>): String? = names.filter { stampOf(it) != null }.maxByOrNull { stampOf(it)!! }
 
+    /** Mirror ZIPs newest first, at most [max] (an older one is the fallback for a broken newest one). */
+    fun zipsNewestFirst(names: Collection<String>, max: Int = 3): List<String> =
+        names.filter { stampOf(it) != null }.sortedByDescending { stampOf(it)!! }.take(max)
+
+    /**
+     * True when the bytes end with a ZIP central directory. A file that OneDrive is still uploading or
+     * downloading has none: it is skipped instead of being reviewed with only some of its parts.
+     */
+    fun looksComplete(bytes: ByteArray): Boolean {
+        if (bytes.size < 22 || bytes[0] != 'P'.code.toByte() || bytes[1] != 'K'.code.toByte()) return false
+        // end-of-central-directory record: PK 05 06, within the last 22 + 65535 (comment) bytes
+        val from = maxOf(0, bytes.size - 22 - 65_535)
+        for (i in bytes.size - 22 downTo from) {
+            if (bytes[i] == 0x50.toByte() && bytes[i + 1] == 0x4B.toByte() && bytes[i + 2] == 0x05.toByte() && bytes[i + 3] == 0x06.toByte()) return true
+        }
+        return false
+    }
+
+    /** A German message for a folder or file that cannot be read. */
+    fun errorText(e: Throwable): String = when (e) {
+        is SecurityException -> "Kein Zugriff mehr auf den Ordner – bitte unter Desktop-Sync neu wählen"
+        is java.io.FileNotFoundException -> "Ordner oder Datei nicht gefunden – ist OneDrive angemeldet?"
+        is java.util.zip.ZipException, is java.io.EOFException -> "Die Sicherung ist beschädigt oder noch nicht fertig synchronisiert"
+        is java.io.IOException -> "Ordner nicht lesbar (Verbindung?) – später erneut versuchen"
+        else -> e.message?.takeIf { it.isNotBlank() } ?: "Ordner nicht lesbar"
+    }
+
     /** "09.12.2026 08:15" for a stamp. */
     fun stampLabel(stamp: String): String =
         if (stamp.length >= 15) "${stamp.substring(6, 8)}.${stamp.substring(4, 6)}.${stamp.substring(0, 4)} ${stamp.substring(9, 11)}:${stamp.substring(11, 13)}" else stamp

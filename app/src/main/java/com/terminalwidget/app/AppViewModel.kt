@@ -83,6 +83,8 @@ data class AppState(
     val cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
     val events: Map<String, com.terminalwidget.core.TickerEvents> = emptyMap(),
     val plans: List<com.terminalwidget.core.SavingsPlan> = emptyList(),
+    /** plan id -> why a due month is not booked yet */
+    val planWaiting: Map<String, String> = emptyMap(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -154,6 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         cross = Repository.crossMap(store.crossCache),
         events = store.events,
         plans = store.savingsPlans,
+        planWaiting = store.plansWaiting,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -329,7 +332,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val l = store.savingsPlans
         val i = l.indexOfFirst { it.id == p.id }
         store.savingsPlans = if (i < 0) l + p else l.toMutableList().also { it[i] = p }
-        _state.update { it.copy(plans = store.savingsPlans) }
+        // a changed plan is checked again on the next refresh, its old waiting reason no longer applies
+        store.plansChecked = ""
+        store.plansWaiting = store.plansWaiting - p.id
+        _state.update { it.copy(plans = store.savingsPlans, planWaiting = store.plansWaiting) }
     }
 
     fun deletePlan(id: String) {
@@ -343,10 +349,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runPlans() {
         viewModelScope.launch {
             val n = runCatching { com.terminalwidget.app.data.SavingsData.run(getApplication()) }.getOrDefault(-1)
+            val waiting = store.plansWaiting.size
             _state.value = loadState().copy(message = when {
                 n < 0 -> "Sparpläne konnten nicht geprüft werden"
+                n == 0 && waiting > 0 -> if (waiting == 1) "Ein Sparplan wartet – Grund steht beim Plan" else "$waiting Sparpläne warten – Grund steht beim Plan"
                 n == 0 -> "Keine fälligen Sparplan-Käufe"
-                else -> "$n Sparplan-Kauf/Käufe gebucht"
+                n == 1 -> "1 Sparplan-Kauf gebucht"
+                else -> "$n Sparplan-Käufe gebucht"
             })
             if (n > 0) refresh()
         }
@@ -401,6 +410,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // desktop mirror ZIP (KOPIE): same review as the sync folder
             if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
                 val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Sicherung.zip"
+                if (!com.terminalwidget.core.DesktopSync.looksComplete(bytes)) {
+                    _state.update { it.copy(message = "Das ZIP ist unvollständig – ist es fertig heruntergeladen?") }; return@launch
+                }
                 val files = withContext(Dispatchers.Default) { runCatching { com.terminalwidget.core.DesktopSync.unzip(bytes) }.getOrNull() }
                 if (files.isNullOrEmpty()) { _state.update { it.copy(message = "Im ZIP sind keine Desktop-Daten") }; return@launch }
                 openSyncReview(files, name, com.terminalwidget.core.DesktopSync.stampOf(name) ?: "", manual = true)
@@ -1013,7 +1025,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { com.terminalwidget.app.data.DesktopSyncData.find(getApplication(), store.syncDir) }
             }
             found.exceptionOrNull()?.let { e ->
-                store.syncError = e.message ?: "Ordner nicht lesbar"
+                store.syncError = com.terminalwidget.core.DesktopSync.errorText(e)
                 syncConnRefresh()
                 if (manual) _state.update { it.copy(message = "Desktop-Sync: ${store.syncError}") }
                 return@launch

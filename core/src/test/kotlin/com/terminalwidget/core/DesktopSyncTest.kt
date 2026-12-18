@@ -56,4 +56,50 @@ class DesktopSyncTest {
         val same = DesktopSync.parts(b, cur.copy(positions = b.positions!!.reversed()))
         assertFalse(same.first { it.key == "positions" }.changed)
     }
+
+    private fun zip(vararg entries: Pair<String, String>): ByteArray {
+        val bos = ByteArrayOutputStream()
+        ZipOutputStream(bos).use { z -> entries.forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
+        return bos.toByteArray()
+    }
+
+    @Test fun halfSyncedZipIsNotComplete() {
+        val full = zip("portfolio.json" to """{"AAPL":{"Shares":1,"AvgPrice":1,"Currency":"USD"}}""", "config.json" to """{"Watchlist":["AAPL"]}""")
+        assertTrue(DesktopSync.looksComplete(full))
+        // OneDrive placeholder / partial download: the central directory at the end is missing
+        assertFalse(DesktopSync.looksComplete(full.copyOf(full.size / 2)))
+        assertFalse(DesktopSync.looksComplete(ByteArray(0)))
+        assertFalse(DesktopSync.looksComplete("{\"not\":\"zip\"}".toByteArray()))
+    }
+
+    @Test fun newestZipsFirstAcrossPcs() {
+        val names = listOf("TerminalWidget_Sicherung_PC_20261201_080000.zip", "notes.txt", "TerminalWidget_Sicherung_LAPTOP_20261209_070000.zip",
+            "TerminalWidget_Sicherung_PC_20261208_220000.zip", "TerminalWidget_Sicherung_PC_20261101_080000.zip")
+        assertEquals(listOf("TerminalWidget_Sicherung_LAPTOP_20261209_070000.zip", "TerminalWidget_Sicherung_PC_20261208_220000.zip",
+            "TerminalWidget_Sicherung_PC_20261201_080000.zip"), DesktopSync.zipsNewestFirst(names))
+        assertEquals(DesktopSync.newestZip(names), DesktopSync.zipsNewestFirst(names).first())
+        assertTrue(DesktopSync.zipsNewestFirst(listOf("a.zip")).isEmpty())
+    }
+
+    @Test fun oversizedEntryIsRejected() {
+        val big = zip("transactions.json" to "[" + " ".repeat(9 * 1024 * 1024) + "]")
+        assertTrue(runCatching { DesktopSync.unzip(big) }.isFailure)
+    }
+
+    @Test fun readableErrorTexts() {
+        assertTrue(DesktopSync.errorText(SecurityException("Permission Denial: ...")).contains("neu wählen"))
+        assertTrue(DesktopSync.errorText(java.io.FileNotFoundException("x")).contains("nicht gefunden"))
+        assertTrue(DesktopSync.errorText(java.util.zip.ZipException("x")).contains("beschädigt"))
+        assertTrue(DesktopSync.errorText(java.io.IOException("reset")).contains("später"))
+        assertEquals("Die Sicherung ist zu groß", DesktopSync.errorText(IllegalStateException("Die Sicherung ist zu groß")))
+    }
+
+    @Test fun brokenPartsAreLeftOutNotReplaced() {
+        val b = DesktopSync.read(mapOf("portfolio.json" to "kaputt", "alerts.json" to "[]", "config.json" to "{}"), "x", "20261209_000000")
+        assertNull(b.positions)
+        val parts = DesktopSync.parts(b, DesktopSync.Current(emptyList(), listOf(Position("SAP.DE", 1.0, 1.0, "EUR")), emptyList(), emptyList(),
+            CashAccount(), emptyList(), emptyMap(), emptyMap()))
+        assertNull(parts.firstOrNull { it.key == "positions" })
+        assertFalse("positions" in DesktopSync.defaultSelection(parts))
+    }
 }

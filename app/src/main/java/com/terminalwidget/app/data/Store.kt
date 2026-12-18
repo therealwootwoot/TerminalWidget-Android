@@ -147,6 +147,10 @@ class Store(context: Context) {
         .putString("plans", com.terminalwidget.core.SavingsPlans.encode(plans))
         .commit()
 
+    /** plan id -> why a due month is not booked yet (last savings round) */
+    var plansWaiting: Map<String, String>
+        get() = com.terminalwidget.core.SavingsPlans.decodeWaiting(prefs.getString("plans_waiting", null))
+        set(v) = prefs.edit().putString("plans_waiting", com.terminalwidget.core.SavingsPlans.encodeWaiting(v)).apply()
     var plansChecked: String
         get() = prefs.getString("plans_checked", "") ?: ""
         set(v) = prefs.edit().putString("plans_checked", v).apply()

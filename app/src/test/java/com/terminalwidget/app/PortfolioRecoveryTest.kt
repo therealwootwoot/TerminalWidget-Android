@@ -61,6 +61,19 @@ class PortfolioRecoveryTest {
         assertEquals(listOf(plan), store.savingsPlans)
     }
 
+    @Test fun waitingReasonIsStoredAndOnlyFailedDownloadsRetry() = runBlocking {
+        val store = Store(context)
+        store.savingsPlans = listOf(plan)
+        assertEquals(0, SavingsData.runAt(context, today) { null })
+        assertTrue(plan.id in store.plansWaiting)
+        assertNotEquals(today.toString(), store.plansChecked)
+        assertEquals(0, SavingsData.runAt(context, today) { quote.copy(currency = "USD") })
+        assertTrue(store.plansWaiting.getValue(plan.id).contains("USD"))
+        assertEquals(today.toString(), store.plansChecked)
+        assertEquals(1, SavingsData.runAt(context, today) { quote })
+        assertTrue(Store(context).plansWaiting.isEmpty())
+    }
+
     @Test fun invalidBackupCannotPartiallyReplaceHoldings() {
         val store = Store(context)
         val before = listOf(Position("SAP.DE", 4.0, 15.0, "EUR"))

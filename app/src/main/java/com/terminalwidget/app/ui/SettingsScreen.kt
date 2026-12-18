@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +69,7 @@ fun SettingsScreen(
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
 
         SectionHeader("Benachrichtigungen")
+        NotificationsBlockedHint()
         report()
 
         SectionHeader("Sicherheit")
@@ -98,6 +101,35 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(40.dp))
     }
+}
+
+/**
+ * Shown only while Android blocks the app's notifications (permission denied or switched off):
+ * alarms, savings-plan bookings and the daily report would otherwise be dropped without a trace.
+ */
+@Composable
+private fun NotificationsBlockedHint() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var enabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        enabled = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+    if (enabled) return
+    Group(TwIcons.Bell, "Benachrichtigungen sind blockiert", "Alarme, Sparplan-Buchungen und der Tagesbericht erscheinen erst, wenn Android sie erlaubt.", tint = TwColors.Warn) {
+        PrimaryButton("In den Einstellungen erlauben", {
+            val i = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(i) }.onFailure {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }, Modifier.fillMaxWidth())
+    }
+    Spacer(Modifier.height(10.dp))
 }
 
 /** A settings block on a card: icon, title, hint, then its controls. */

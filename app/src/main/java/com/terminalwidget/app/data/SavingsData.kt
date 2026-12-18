@@ -1,7 +1,6 @@
 package com.terminalwidget.app.data
 
 import android.content.Context
-import com.terminalwidget.core.Bookings
 import com.terminalwidget.core.History
 import com.terminalwidget.core.SavingsPlans
 import java.time.LocalDate
@@ -22,54 +21,29 @@ object SavingsData {
         context: Context, today: LocalDate, history: suspend (String) -> com.terminalwidget.core.DailyHistory?,
     ): Int {
         val store = Store(context)
-        var plans = store.savingsPlans
-        val due = plans.filter { it.active && it.amount > 0 }.associate { it.id to SavingsPlans.dueDates(it, today) }.filterValues { it.isNotEmpty() }
-        if (due.isEmpty()) { store.plansChecked = today.toString(); return 0 }
-        val originalPlans = plans
+        val originalPlans = store.savingsPlans
+        val due = SavingsPlans.due(originalPlans, today)
+        if (due.isEmpty()) { store.plansChecked = today.toString(); store.plansWaiting = emptyMap(); return 0 }
         val originalTx = store.transactions
         val originalPositions = store.positions
-        var tx = originalTx
-        var positions = originalPositions
-        val fx = store.fx
-        var booked = 0
-        for (p in plans.filter { it.id in due }) {
-            val dates = due.getValue(p.id)
-            val p1 = dates.first().minusDays(10).atStartOfDay(ZoneOffset.UTC).toEpochSecond()
-            val p2 = System.currentTimeMillis() / 1000 + 86_400
-            val h = try { history(History.dailyUrl(p.ticker, p1, p2)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            val broker = tx.lastOrNull { it.ticker == p.ticker && it.broker.isNotBlank() }?.broker ?: ""
-            var last = p.lastBooked
-            for (d in dates) {
-                val id = SavingsPlans.bookingId(p.id, d)
-                if (tx.any { it.id == id }) { last = d.toString(); continue }
-                // Do not book an unfinished current-day close or skip failed earlier occurrences.
-                if (!d.isBefore(today)) break
-                val (_, close) = SavingsPlans.closeOnOrBefore(h.dates, h.closes, d.toString()) ?: break
-                // Until historical FX is available, defer cross-currency bookings rather than
-                // silently recording a historical purchase at today's exchange rate.
-                if (h.currency != p.currency) break
-                // A buy must not reprice a foreign holding or replace an existing short.
-                if (positions.any { it.ticker == p.ticker && (it.currency != p.currency || it.shares < 0) }) break
-                val t = SavingsPlans.booking(p, d, close, id, broker) ?: break
-                val withR = Bookings.withRealized(tx, t)
-                tx = tx + withR
-                positions = Bookings.applyToPositions(positions, withR, fx)
-                last = d.toString()
-                booked++
-            }
-            plans = plans.map { if (it.id == p.id) it.copy(lastBooked = last) else it }
+        val p2 = System.currentTimeMillis() / 1000 + 86_400
+        val histories = originalPlans.filter { it.id in due }.associate { p ->
+            val p1 = due.getValue(p.id).first().minusDays(10).atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+            p.id to try { history(History.dailyUrl(p.ticker, p1, p2)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         }
-        if (booked > 0 || plans != originalPlans) {
+        val r = SavingsPlans.run(originalPlans, originalTx, originalPositions, store.fx, today, histories)
+        if (r.booked > 0 || r.plans != originalPlans) {
             // Avoid overwriting changes made while history requests were in flight.
             if (store.transactions != originalTx || store.positions != originalPositions || store.savingsPlans != originalPlans) return 0
-            check(store.savePortfolioSnapshot(tx.sortedWith(compareBy({ it.date }, { it.id })), positions, plans)) {
+            check(store.savePortfolioSnapshot(r.transactions.sortedWith(compareBy({ it.date }, { it.id })), r.positions, r.plans)) {
                 "Savings booking persistence failed"
             }
-            if (booked > 0) Notifier.info(context, "Sparplan", "$booked Kauf/Käufe gebucht – siehe Depot > Buchungen")
+            if (r.booked > 0) Notifier.info(context, "Sparplan", if (r.booked == 1) "1 Kauf gebucht – siehe Depot > Buchungen" else "${r.booked} Käufe gebucht – siehe Depot > Buchungen")
         }
-        if (plans.none { it.active && it.amount > 0 && SavingsPlans.dueDates(it, today).isNotEmpty() }) {
-            store.plansChecked = today.toString()
-        }
-        return booked
+        store.plansWaiting = r.waiting
+        // Once a day is enough when every plan is booked or waits for a reason a retry cannot fix
+        // (today's close comes tomorrow); a failed download is retried on the next refresh.
+        if (!r.retry) store.plansChecked = today.toString()
+        return r.booked
     }
 }

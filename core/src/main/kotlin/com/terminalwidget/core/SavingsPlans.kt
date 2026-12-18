@@ -107,6 +107,89 @@ object SavingsPlans {
             note = "Sparplan " + Fmt.number(amt, 2) + " " + p.currency, broker = broker)
     }
 
+    /** Result of one booking round over all plans ([run]). */
+    data class RunResult(
+        val transactions: List<Transaction>,
+        val positions: List<Position>,
+        val plans: List<SavingsPlan>,
+        val booked: Int,
+        /** plan id -> why a due month is not booked yet (shown under the plan) */
+        val waiting: Map<String, String>,
+        /** a plan's price history could not be loaded: try again on the next refresh */
+        val retry: Boolean,
+    )
+
+    /** The plans with due dates up to [today] (what [run] needs a price history for). */
+    fun due(plans: List<SavingsPlan>, today: LocalDate): Map<String, List<LocalDate>> =
+        plans.filter { it.active && it.amount > 0 }.associate { it.id to dueDates(it, today) }.filterValues { it.isNotEmpty() }
+
+    /**
+     * Books the due months of every active plan at the close of the due day (Invoke-SavingsPlans), pure:
+     * [histories] = daily closes per plan id (null = not loaded). An occurrence that is already booked
+     * (same [bookingId]) only moves the cursor, so a retry or a restored stale cursor never books twice.
+     * The current day, a missing close, another quote currency or a foreign / short holding stop that plan
+     * until the next round, with the reason in [RunResult.waiting].
+     */
+    fun run(
+        plans: List<SavingsPlan>,
+        transactions: List<Transaction>,
+        positions: List<Position>,
+        fx: FxRates,
+        today: LocalDate,
+        histories: Map<String, DailyHistory?>,
+    ): RunResult {
+        val due = due(plans, today)
+        var tx = transactions
+        var pos = positions
+        var out = plans
+        var booked = 0
+        var retry = false
+        val waiting = LinkedHashMap<String, String>()
+        for (p in plans.filter { it.id in due }) {
+            val h = histories[p.id]
+            if (h == null) { retry = true; waiting[p.id] = "Kursdaten nicht geladen – neuer Versuch bei der nächsten Aktualisierung"; continue }
+            val broker = tx.lastOrNull { it.ticker == p.ticker && it.broker.isNotBlank() }?.broker ?: ""
+            var last = p.lastBooked
+            for (d in due.getValue(p.id)) {
+                val id = bookingId(p.id, d)
+                if (tx.any { it.id == id }) { last = d.toString(); continue }
+                // the close of the current day is not final yet: booked on the next day
+                if (!d.isBefore(today)) break
+                val reason = blockReason(p, h, pos)
+                if (reason != null) { waiting[p.id] = reason; break }
+                val close = closeOnOrBefore(h.dates, h.closes, d.toString())?.second
+                if (close == null) { waiting[p.id] = "Kein Schlusskurs für ${d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}"; break }
+                val t = booking(p, d, close, id, broker)
+                if (t == null) { waiting[p.id] = "Betrag abzüglich Gebühr ist nicht positiv"; break }
+                val withR = Bookings.withRealized(tx, t)
+                tx = tx + withR
+                pos = Bookings.applyToPositions(pos, withR, fx)
+                last = d.toString()
+                booked++
+            }
+            if (last != p.lastBooked) out = out.map { if (it.id == p.id) it.copy(lastBooked = last) else it }
+        }
+        return RunResult(tx, pos, out, booked, waiting, retry)
+    }
+
+    /**
+     * Why a plan cannot book safely: until historical FX is available, a quote in another currency is
+     * deferred instead of booked at today's rate; a buy must not reprice a foreign holding or cover a short.
+     */
+    private fun blockReason(p: SavingsPlan, h: DailyHistory, positions: List<Position>): String? {
+        if (h.currency != p.currency) return "Kurs in ${h.currency}, Sparplan in ${p.currency} – bitte Planwährung anpassen"
+        val held = positions.firstOrNull { it.ticker == p.ticker } ?: return null
+        if (held.shares < 0) return "Leerverkauf-Position im Depot – Kauf wird nicht gebucht"
+        if (held.currency != p.currency) return "Position wird in ${held.currency} geführt, Sparplan in ${p.currency}"
+        return null
+    }
+
+    fun encodeWaiting(m: Map<String, String>): String = buildJsonObject { m.forEach { (k, v) -> put(k, v) } }.toString()
+
+    fun decodeWaiting(text: String?): Map<String, String> =
+        (text?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() } as? JsonObject)
+            ?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }?.toMap() ?: emptyMap()
+
     /** What the active plans buy per month now, per currency (Get-ActivePlanAmounts). */
     fun monthly(plans: List<SavingsPlan>, today: LocalDate): Map<String, Double> =
         plans.filter { it.active }.groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { amountOn(it, today) } }

@@ -91,6 +91,10 @@ fun SavingsPlansView(
                         if (p.lastBooked.isNotEmpty()) Text("zuletzt " + deDate(p.lastBooked), style = TwType.Caption, color = TwColors.Faint)
                     }
                 }
+                state.planWaiting[p.id]?.takeIf { p.active }?.let { why ->
+                    Spacer(Modifier.height(8.dp))
+                    Text("Wartet: $why", style = TwType.Caption, color = TwColors.Warn, maxLines = 3)
+                }
             }
         }
     }
