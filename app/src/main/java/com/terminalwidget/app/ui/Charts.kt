@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -103,6 +104,10 @@ fun TerminalChart(
     levels: List<Pair<Double, String>> = emptyList(),
     /** next earnings date "yyyy-MM-dd", shown top right when it is within 30 days */
     earnings: String? = null,
+    /** lines, trend lines, zones, Fibonacci and notes, prices already in the chart currency */
+    drawings: List<com.terminalwidget.core.Drawing> = emptyList(),
+    /** own buys and sells of this ticker */
+    trades: List<TradeMark> = emptyList(),
 ) {
     val bars = model.bars
     if (bars.size < 2) {
@@ -161,7 +166,7 @@ fun TerminalChart(
             }
         },
     ) {
-        drawTerminalChart(shown, options, tf, zone, measurer, touchX, levels, earnings)
+        drawTerminalChart(shown, options, tf, zone, measurer, touchX, levels, earnings, drawings, trades)
     }
     if (zoomed) {
         Text("Zoom zurücksetzen", style = TwType.Caption, color = TwColors.Accent,
@@ -178,6 +183,7 @@ private val legendStyle = TextStyle(fontSize = 10.sp, fontFamily = TwFonts.Num, 
 private fun DrawScope.drawTerminalChart(
     m: ChartModel, o: ChartOptions, tf: Timeframe, zone: ZoneId, tm: TextMeasurer, touchX: Float?,
     levels: List<Pair<Double, String>> = emptyList(), earnings: String? = null,
+    drawings: List<com.terminalwidget.core.Drawing> = emptyList(), trades: List<TradeMark> = emptyList(),
 ) {
     val bars = m.bars
     val n = bars.size
@@ -188,10 +194,18 @@ private fun DrawScope.drawTerminalChart(
     val padL = 6.dp.toPx()
     val padTop = 6.dp.toPx()
     val padBot = 18.dp.toPx()
-    val gapY = if (o.showRsi) 8.dp.toPx() else 0f
+    // panes below the price: RSI and / or MACD
+    val showMacd = o.showMacd && m.macd.size == n
+    val panes = (if (o.showRsi) 1 else 0) + (if (showMacd) 1 else 0)
+    val gapY = 8.dp.toPx() * panes
     val plotW = size.width - padL - rightAxis
     val totalH = size.height - padTop - padBot - gapY
-    val priceH = if (o.showRsi) maxOf(totalH * 0.72f, totalH - 120.dp.toPx()).coerceAtMost(totalH - 42.dp.toPx()) else totalH
+    val priceH = when (panes) {
+        0 -> totalH
+        1 -> maxOf(totalH * 0.72f, totalH - 120.dp.toPx()).coerceAtMost(totalH - 42.dp.toPx())
+        else -> maxOf(totalH * 0.56f, totalH - 200.dp.toPx()).coerceAtMost(totalH - 84.dp.toPx())
+    }
+    val paneH = if (panes == 0) 0f else (totalH - priceH) / panes
     val left = padL
     val top = padTop
     val right = left + plotW
@@ -335,6 +349,75 @@ private fun DrawScope.drawTerminalChart(
         drawText(t, topLeft = Offset(right - t.size.width - 4, yy - t.size.height - 1))
     }
 
+    // drawings (desktop drawings.json and lines added on the phone), clipped to the price pane
+    if (o.showDrawings && drawings.isNotEmpty()) {
+        val times = bars.map { it.time }
+        fun dx(tMs: Long) = (left + plotW * com.terminalwidget.core.Drawings.fracIndex(times, tMs / 1000) / (n - 1).coerceAtLeast(1)).toFloat()
+        val col = DRAW_COLOR
+        val lineEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 4f))
+        clipRect(left, top, right, bottom) {
+            for (d in drawings) when (d.kind) {
+                "H" -> {
+                    val yy = y(d.p1)
+                    drawLine(col, Offset(left, yy), Offset(right, yy), 1.4f)
+                    val t = tm.measure((d.text.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + Fmt.price(d.p1), axisStyle.copy(color = col))
+                    drawText(t, topLeft = Offset(left + 6.dp.toPx(), yy - t.size.height - 1))
+                }
+                "T" -> {
+                    // a ray from the first point through the second, to the right edge
+                    val x1 = dx(d.t1); val y1 = y(d.p1); val x2 = dx(d.t2); val y2 = y(d.p2)
+                    if (kotlin.math.abs(x2 - x1) > 0.5f) {
+                        val k = (y2 - y1) / (x2 - x1)
+                        val xe = if (x2 >= x1) right else left
+                        drawLine(col, Offset(x1, y1), Offset(xe, y1 + k * (xe - x1)), 1.5f)
+                    }
+                }
+                "R" -> {
+                    val x1 = dx(d.t1); val x2 = dx(d.t2); val y1 = y(d.p1); val y2 = y(d.p2)
+                    val tl = Offset(minOf(x1, x2), minOf(y1, y2)); val sz = Size(kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+                    drawRect(col.copy(alpha = 0.12f), tl, sz)
+                    drawRect(col.copy(alpha = 0.6f), tl, sz, style = Stroke(1f))
+                }
+                "F" -> {
+                    val x1 = minOf(dx(d.t1), dx(d.t2))
+                    for ((f, p) in com.terminalwidget.core.Drawings.fibLevels(d.p1, d.p2)) {
+                        val yy = y(p)
+                        drawLine(col.copy(alpha = 0.75f), Offset(x1, yy), Offset(right, yy), 1f, pathEffect = if (f == 0.0 || f == 1.0) null else lineEffect)
+                        val t = tm.measure(Fmt.number(f * 100, 1) + " %  " + Fmt.price(p), axisStyle.copy(color = col))
+                        drawText(t, topLeft = Offset(right - t.size.width - 4, yy - t.size.height - 1))
+                    }
+                }
+                "N" -> {
+                    val px = dx(d.t1); val py = y(d.p1)
+                    drawCircle(col, 3.dp.toPx(), Offset(px, py))
+                    val t = tm.measure(d.text.ifBlank { Fmt.price(d.p1) }, axisStyle.copy(color = TwColors.Text))
+                    drawRoundRect(TwColors.Header.copy(alpha = 0.85f), Offset(px + 5, py - t.size.height - 4), Size(t.size.width + 8f, t.size.height + 4f), CornerRadius(4f))
+                    drawText(t, topLeft = Offset(px + 9, py - t.size.height - 2))
+                }
+            }
+        }
+    }
+
+    // own buys (green, below) and sells (red, above) on the first bar of their day
+    if (o.showTrades && trades.isNotEmpty()) {
+        val firstOfDay = HashMap<java.time.LocalDate, Int>()
+        for (i in 0 until n) firstOfDay.putIfAbsent(Instant.ofEpochSecond(bars[i].time).atZone(zone).toLocalDate(), i)
+        val r = 5.dp.toPx()
+        for (tr in trades) {
+            val i = firstOfDay[tr.date] ?: continue
+            val c = candles[i]
+            val mx = x(i)
+            val price = tr.price?.takeIf { it > 0 && it >= lo && it <= hi }
+            if (tr.buy) {
+                val my = (price?.let { y(it) } ?: y(if (isCandle) c.low else bars[i].close)) + r + 2
+                drawPath(Path().apply { moveTo(mx, my - r); lineTo(mx + r, my + r * 0.8f); lineTo(mx - r, my + r * 0.8f); close() }, TwColors.Up)
+            } else {
+                val my = (price?.let { y(it) } ?: y(if (isCandle) c.high else bars[i].close)) - r - 2
+                drawPath(Path().apply { moveTo(mx, my + r); lineTo(mx + r, my - r * 0.8f); lineTo(mx - r, my - r * 0.8f); close() }, TwColors.Down)
+            }
+        }
+    }
+
     // ex-dividend markers (diamond at the bottom of the price pane) and the next earnings date
     val divCol = Color(56, 189, 248)
     for ((bi, _) in m.dividendBars()) {
@@ -386,8 +469,8 @@ private fun DrawScope.drawTerminalChart(
     var rsiTop = 0f
     var rsiH = 0f
     if (o.showRsi) {
-        rsiTop = bottom + gapY
-        rsiH = totalH - priceH
+        rsiTop = bottom + 8.dp.toPx()
+        rsiH = paneH
         drawRect(TwColors.Panel, Offset(left, rsiTop), Size(plotW, rsiH))
         drawRect(TwColors.Frame, Offset(left, rsiTop), Size(plotW, rsiH), style = Stroke(1f))
         fun ry(v: Double) = (rsiTop + rsiH * (1 - v / 100)).toFloat()
@@ -402,6 +485,36 @@ private fun DrawScope.drawTerminalChart(
         val lastRsi = m.rsi.lastOrNull { !it.isNaN() }
         val t = tm.measure("RSI ${o.rsiPeriod}" + (lastRsi?.let { ": " + Fmt.number(it, 1) } ?: ""), legendStyle.copy(color = TwColors.Accent))
         drawText(t, topLeft = Offset(left + 6.dp.toPx(), rsiTop + 2.dp.toPx()))
+    }
+
+    // MACD pane (12/26/9): histogram, MACD line, signal line, zero line
+    var paneBottom = if (o.showRsi) rsiTop + rsiH else bottom
+    if (showMacd) {
+        val mTop = paneBottom + 8.dp.toPx()
+        val mH = paneH
+        drawRect(TwColors.Panel, Offset(left, mTop), Size(plotW, mH))
+        drawRect(TwColors.Frame, Offset(left, mTop), Size(plotW, mH), style = Stroke(1f))
+        var mx = 0.0
+        for (i in 0 until n) for (v in doubleArrayOf(m.macd[i], m.macdSignal[i], m.macdHist[i])) if (!v.isNaN()) mx = maxOf(mx, kotlin.math.abs(v))
+        if (mx > 0) {
+            val pad = mx * 1.1
+            fun my(v: Double) = (mTop + mH / 2 - (v / pad) * (mH / 2)).toFloat()
+            drawLine(TwColors.GridSoft, Offset(left, my(0.0)), Offset(right, my(0.0)), 1f)
+            val bw = maxOf(1f, plotW / n * 0.6f)
+            for (i in 0 until n) {
+                val h = m.macdHist[i]
+                if (h.isNaN()) continue
+                val y0 = my(0.0); val y1 = my(h)
+                drawRect((if (h >= 0) TwColors.Up else TwColors.Down).copy(alpha = 0.55f), Offset(x(i) - bw / 2, minOf(y0, y1)), Size(bw, maxOf(1f, kotlin.math.abs(y1 - y0))))
+            }
+            drawSeries(m.macd, ::x, { v -> my(v) }, MACD_LINE, 1.4f)
+            drawSeries(m.macdSignal, ::x, { v -> my(v) }, MACD_SIGNAL, 1.2f)
+        }
+        val lm = m.macd.lastOrNull { !it.isNaN() }
+        val ls = m.macdSignal.lastOrNull { !it.isNaN() }
+        val t = tm.measure("MACD 12/26/9" + (if (lm != null && ls != null) ": " + Fmt.number(lm, 2) + " / " + Fmt.number(ls, 2) else ""), legendStyle.copy(color = MACD_LINE))
+        drawText(t, topLeft = Offset(left + 6.dp.toPx(), mTop + 2.dp.toPx()))
+        paneBottom = mTop + mH
     }
 
     // time axis
@@ -421,7 +534,7 @@ private fun DrawScope.drawTerminalChart(
         val px = x(i)
         val py = y(b.close)
         val dash = PathEffect.dashPathEffect(floatArrayOf(5f, 4f))
-        val fullBottom = if (o.showRsi) rsiTop + rsiH else bottom
+        val fullBottom = paneBottom
         drawLine(TwColors.Text.copy(alpha = 0.7f), Offset(px, top), Offset(px, fullBottom), 1f, pathEffect = dash)
         drawLine(TwColors.Text.copy(alpha = 0.7f), Offset(left, py), Offset(right, py), 1f, pathEffect = dash)
         drawCircle(lineColor, 3.5.dp.toPx(), Offset(px, py))
@@ -441,7 +554,8 @@ private fun DrawScope.drawTerminalChart(
         val parts = buildList {
             add("O ${Fmt.price(c.open)}  H ${Fmt.price(c.high)}  L ${Fmt.price(c.low)}  C ${Fmt.price(c.close)}")
             add(Fmt.pct(chg) + (if (b.volume > 0) "  Vol ${Fmt.compact(b.volume)}" else "") +
-                (m.rsi[i].takeUnless { it.isNaN() }?.let { "  RSI ${Fmt.number(it, 1)}" } ?: "") + if (b.ext) "  ext" else "")
+                (m.rsi[i].takeUnless { it.isNaN() }?.let { "  RSI ${Fmt.number(it, 1)}" } ?: "") +
+                (if (showMacd) m.macd[i].takeUnless { it.isNaN() }?.let { "  MACD ${Fmt.number(it, 2)}" } ?: "" else "") + if (b.ext) "  ext" else "")
             cmp.forEach { (sym, _, pct) -> pct.getOrNull(i)?.takeUnless { it.isNaN() }?.let { add("$sym ${Fmt.pct(it, 1)}") } }
         }
         val hud = tm.measure(parts.joinToString("\n"), axisStyle.copy(color = TwColors.Text))
@@ -450,6 +564,13 @@ private fun DrawScope.drawTerminalChart(
         drawText(hud, topLeft = Offset(hx, top + 18.dp.toPx() + 3))
     }
 }
+
+/** An own buy or sell in the chart: trade date, side, price in the chart currency (null = other currency). */
+data class TradeMark(val date: java.time.LocalDate, val buy: Boolean, val price: Double?)
+
+private val MACD_LINE = Color(0xFF38BDF8)
+private val MACD_SIGNAL = Color(0xFFF59E0B)
+private val DRAW_COLOR = Color(0xFFE879F9)
 
 private val COMPARE_COLORS = listOf(Color(0xFFF59E0B), Color(6, 182, 212), Color(168, 85, 247))
 

@@ -102,4 +102,15 @@ class DesktopSyncTest {
         assertNull(parts.firstOrNull { it.key == "positions" })
         assertFalse("positions" in DesktopSync.defaultSelection(parts))
     }
+
+    @Test fun drawingsArePartOfTheSync() {
+        val files = DesktopSync.unzip(zip("drawings.json" to """{"AAPL":[{"Id":"a","Kind":"H","T1":1,"P1":180,"Cur":"USD"}]}"""))
+        val b = DesktopSync.read(files, "x", "20261218_080000")
+        assertFalse(b.empty)
+        val cur = DesktopSync.Current(emptyList(), emptyList(), emptyList(), emptyList(), CashAccount(), emptyList(), emptyMap(), emptyMap())
+        val p = DesktopSync.parts(b, cur).single { it.key == "drawings" }
+        assertTrue(p.changed)
+        assertEquals("1 Zeichnung bei 1 Wert", p.detail)
+        assertFalse(DesktopSync.parts(b, cur.copy(drawings = b.drawings!!)).single { it.key == "drawings" }.changed)
+    }
 }

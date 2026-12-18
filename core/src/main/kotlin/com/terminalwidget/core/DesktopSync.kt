@@ -15,7 +15,7 @@ import java.util.zip.ZipInputStream
  */
 object DesktopSync {
     private val ZIP_RX = Regex("^TerminalWidget_Sicherung_(.*)_(\\d{8})_(\\d{6})\\.zip$", RegexOption.IGNORE_CASE)
-    val FILES = listOf("config.json", "portfolio.json", "transactions.json", "alerts.json", "cash.json", "savingsplans.json", "notes.json", "events.json")
+    val FILES = listOf("config.json", "portfolio.json", "transactions.json", "alerts.json", "cash.json", "savingsplans.json", "notes.json", "events.json", "drawings.json")
     private const val MAX_ENTRY = 8L * 1024 * 1024
 
     /** "yyyyMMdd_HHmmss" of a mirror file name, or null. */
@@ -93,8 +93,9 @@ object DesktopSync {
         val notes: Map<String, TickerNote>?,
         val targets: Map<String, OwnTarget>?,
         val events: Map<String, TickerEvents>?,
+        val drawings: Map<String, List<Drawing>>? = null,
     ) {
-        val empty: Boolean get() = listOf(watchlist, positions, transactions, alerts, cash, plans, notes, targets, events).all { it == null }
+        val empty: Boolean get() = listOf(watchlist, positions, transactions, alerts, cash, plans, notes, targets, events, drawings).all { it == null }
     }
 
     // A replacement must not silently lose rows skipped by the desktop import codecs.
@@ -122,6 +123,7 @@ object DesktopSync {
             notes = TickerMeta.decodeNotes(files["notes.json"]),
             targets = cfg?.let { TickerMeta.decodeTargets(it) },
             events = Events.decode(files["events.json"]),
+            drawings = Drawings.decode(files["drawings.json"]),
         )
     }
 
@@ -129,6 +131,7 @@ object DesktopSync {
     data class Current(
         val watchlist: List<String>, val positions: List<Position>, val transactions: List<Transaction>, val alerts: List<Alert>,
         val cash: CashAccount, val plans: List<SavingsPlan>, val notes: Map<String, TickerNote>, val targets: Map<String, OwnTarget>,
+        val drawings: Map<String, List<Drawing>> = emptyMap(),
     )
 
     data class Part(val key: String, val label: String, val detail: String, val changed: Boolean)
@@ -164,6 +167,10 @@ object DesktopSync {
         }
         b.targets?.let { t -> out += Part("targets", "Zielkurse", n(t.size, "Zielkurs", "Zielkurse"), TickerMeta.encodeTargets(t) != TickerMeta.encodeTargets(c.targets)) }
         b.notes?.let { t -> out += Part("notes", "Notizen", n(t.size, "Notiz", "Notizen"), TickerMeta.encodeNotes(t) != TickerMeta.encodeNotes(c.notes)) }
+        b.drawings?.let { d ->
+            out += Part("drawings", "Chart-Linien", n(d.values.sumOf { it.size }, "Zeichnung", "Zeichnungen") + " bei " + n(d.size, "Wert", "Werten"),
+                Drawings.encode(d) != Drawings.encode(c.drawings))
+        }
         b.events?.let { e -> out += Part("events", "Termine", n(e.size, "Wert", "Werte") + " mit Zahlen- und Ex-Tagen", true) }
         return out
     }

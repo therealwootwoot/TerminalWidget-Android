@@ -100,11 +100,20 @@ class Store(context: Context) {
             showPrevClose = prefs.getBoolean("c_prev", true),
             logScale = prefs.getBoolean("c_log", false),
             showEvents = prefs.getBoolean("c_events", true),
+            showMacd = prefs.getBoolean("c_macd", false),
+            showDrawings = prefs.getBoolean("c_draw", true),
+            showTrades = prefs.getBoolean("c_trades", true),
         )
         set(v) = prefs.edit().putString("c_type", v.type.name).putBoolean("c_vol", v.showVolume).putBoolean("c_rsi", v.showRsi)
             .putBoolean("c_sma", v.showSma).putBoolean("c_vwap", v.showVwap).putBoolean("c_bb", v.showBollinger)
             .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose)
-            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents).apply()
+            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents)
+            .putBoolean("c_macd", v.showMacd).putBoolean("c_draw", v.showDrawings).putBoolean("c_trades", v.showTrades).apply()
+
+    /** Chart drawings per ticker, same format as the desktop drawings.json. */
+    var drawings: Map<String, List<com.terminalwidget.core.Drawing>>
+        get() = com.terminalwidget.core.Drawings.decode(prefs.getString("drawings", null)) ?: emptyMap()
+        set(v) = prefs.edit().putString("drawings", com.terminalwidget.core.Drawings.encode(v)).apply()
 
     /** Own price targets and notes per ticker (desktop OwnTargets / notes.json). */
     var targets: Map<String, com.terminalwidget.core.OwnTarget>

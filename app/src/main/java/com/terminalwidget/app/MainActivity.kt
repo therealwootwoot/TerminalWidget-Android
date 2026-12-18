@@ -353,6 +353,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     onFullscreen = { vm.setChartFull(true) },
                     onMeta = { metaEdit = sc.symbol },
                     onCompare = vm::toggleCompare,
+                    lines = remember(vm) { com.terminalwidget.app.ui.ChartLineActions(vm::addLine, vm::removeDrawing, vm::alertFromLine) },
                 )
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {

@@ -85,6 +85,8 @@ data class AppState(
     val plans: List<com.terminalwidget.core.SavingsPlan> = emptyList(),
     /** plan id -> why a due month is not booked yet */
     val planWaiting: Map<String, String> = emptyMap(),
+    /** chart drawings per ticker (desktop drawings.json) */
+    val drawings: Map<String, List<com.terminalwidget.core.Drawing>> = emptyMap(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -157,6 +159,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         events = store.events,
         plans = store.savingsPlans,
         planWaiting = store.plansWaiting,
+        drawings = store.drawings,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -697,6 +700,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(alerts = list) }
     }
 
+    // ---- Chart lines (desktop drawings.json) ----
+    /** A horizontal line at [price] in the chart currency [currency]. */
+    fun addLine(symbol: String, price: Double, currency: String, text: String = "") {
+        if (!price.isFinite() || price <= 0) return
+        store.drawings = com.terminalwidget.core.Drawings.put(store.drawings, symbol,
+            com.terminalwidget.core.Drawings.horizontal(price, currency, System.currentTimeMillis(), text.trim()))
+        _state.update { it.copy(drawings = store.drawings) }
+    }
+
+    fun removeDrawing(symbol: String, id: String) {
+        val before = store.drawings
+        store.drawings = com.terminalwidget.core.Drawings.remove(before, symbol, id)
+        _state.update { it.copy(drawings = store.drawings) }
+        _undo.value = Undo("Linie gelöscht") { store.drawings = before; _state.update { it.copy(drawings = before) } }
+    }
+
+    /** Desktop "Alarm auf diese Linie": a price alert on a horizontal line, a trend alert on a trend line. */
+    fun alertFromLine(symbol: String, d: com.terminalwidget.core.Drawing) {
+        val q = _state.value.quotes[symbol] ?: run { _state.update { it.copy(message = "Erst Kurs laden, dann Alarm anlegen") }; return }
+        val cur = d.currency.ifBlank { q.currency }
+        val price = _state.value.fx.convert(q.price, q.currency, cur)
+            ?: run { _state.update { it.copy(message = "Kein Wechselkurs für $cur – bitte aktualisieren") }; return }
+        val a = com.terminalwidget.core.Alerts.fromLine(java.util.UUID.randomUUID().toString(), symbol, d, price, cur)
+            ?: run { _state.update { it.copy(message = "Für diese Zeichnung gibt es keinen Alarm") }; return }
+        saveAlert(a)
+        _state.update { it.copy(message = "Alarm angelegt: " + com.terminalwidget.core.Alerts.describe(a)) }
+    }
+
     /** Adds or replaces an alert. A trailing stop starts at today's price. */
     fun saveAlert(a: Alert) {
         val st = _state.value.evaluate(a)
@@ -1044,7 +1075,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncSnapshot() = com.terminalwidget.core.DesktopSync.Current(
-        store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets)
+        store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets, store.drawings)
 
     private fun openSyncReview(files: Map<String, String>, name: String, stamp: String, manual: Boolean) {
         val b = com.terminalwidget.core.DesktopSync.read(files, name, stamp, store.baseCurrency)
@@ -1118,6 +1149,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (on("watchlist")) b.watchlist?.let { store.watchlist = it; done += "Watchlist" }
             if (on("targets")) b.targets?.let { store.targets = it; done += "Zielkurse" }
             if (on("notes")) b.notes?.let { store.notes = it; done += "Notizen" }
+            if (on("drawings")) b.drawings?.let { store.drawings = it; done += "Chart-Linien" }
             if (on("events")) b.events?.let { store.events = store.events + it }
             store.syncSeen = maxOf(store.syncSeen, b.stamp)
             store.syncLast = System.currentTimeMillis()

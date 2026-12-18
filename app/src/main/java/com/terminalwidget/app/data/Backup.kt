@@ -45,6 +45,7 @@ object Backup {
             put("OwnTargets", el(com.terminalwidget.core.TickerMeta.encodeTargets(store.targets)))
             put("Notes", el(com.terminalwidget.core.TickerMeta.encodeNotes(store.notes)))
             put("SavingsPlans", el(SavingsPlans.encode(store.savingsPlans)))
+            put("Drawings", el(com.terminalwidget.core.Drawings.encode(store.drawings)))
             put("Settings", buildJsonObject {
                 put("Currency", store.baseCurrency)
                 put("Timeframe", store.timeframe.name)
@@ -95,6 +96,7 @@ object Backup {
         cash?.let { store.cash = it }
         com.terminalwidget.core.TickerMeta.decodeTargets(part("OwnTargets"))?.let { store.targets = it }
         com.terminalwidget.core.TickerMeta.decodeNotes(part("Notes"))?.let { store.notes = it }
+        com.terminalwidget.core.Drawings.decode(part("Drawings"))?.let { store.drawings = it }
         (o["Settings"] as? JsonObject)?.let { s ->
             fun str(k: String) = (s[k] as? JsonPrimitive)?.content
             fun bool(k: String, d: Boolean) = (s[k] as? JsonPrimitive)?.booleanOrNull ?: d

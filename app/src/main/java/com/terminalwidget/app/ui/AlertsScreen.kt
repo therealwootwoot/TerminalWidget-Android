@@ -183,8 +183,10 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
     var target2 by remember { mutableStateOf(initial?.target2?.let { Fmt.number(it, 2).replace(".", "") } ?: "") }
 
     val kind = AlertKind.of(cond)
-    val noNumber = kind == AlertKind.SMA
-    val t = if (noNumber) 0.0 else Fmt.parseDecimal(target)
+    val noNumber = kind == AlertKind.SMA || kind == AlertKind.TREND
+    val t = if (kind == AlertKind.TREND) initial?.target ?: 0.0 else if (noNumber) 0.0 else Fmt.parseDecimal(target)
+    // a trend alert comes from a chart line; its condition stays selectable while editing it
+    val conditions = Alerts.CONDITIONS + listOfNotNull(initial?.condition?.takeIf { AlertKind.of(it) == AlertKind.TREND })
     val t2 = if (AlertKind.of(cond2) == AlertKind.SMA) 0.0 else Fmt.parseDecimal(target2)
     val sym = if (kind.portfolio) Alerts.PORTFOLIO_TICKER else Yahoo.cleanSymbol(ticker)
     val comboErr = if (two) Alerts.combinationError(cond, cond2) else ""
@@ -197,10 +199,11 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!kind.portfolio) OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol") }, singleLine = true)
                 Text("Bedingung", color = TwColors.Muted, fontSize = 12.sp)
-                ChipRow(Alerts.CONDITIONS, cond) { cond = it }
+                ChipRow(conditions, cond) { cond = it }
+                if (kind == AlertKind.TREND) Text(Alerts.targetHint(cond), color = TwColors.Muted, fontSize = 12.sp)
                 if (!noNumber) OutlinedTextField(target, { target = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (kind == AlertKind.PRICE || kind == AlertKind.TRAIL || kind == AlertKind.EKPCT || kind == AlertKind.PFVAL) {
+                if (kind == AlertKind.PRICE || kind == AlertKind.TRAIL || kind == AlertKind.EKPCT || kind == AlertKind.PFVAL || kind == AlertKind.TREND) {
                     ChipRow(listOf("EUR", "USD", "CHF", "GBP"), cur) { cur = it }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

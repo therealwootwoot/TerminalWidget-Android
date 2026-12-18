@@ -137,6 +137,8 @@ object Repository {
             crossSpread = cross[a.ticker]?.spread,
             crossGoldenDays = cross[a.ticker]?.goldenDays,
             crossDeathDays = cross[a.ticker]?.deathDays,
+            relVol = q.relVol,
+            nowMs = System.currentTimeMillis(),
         )
     }
 
