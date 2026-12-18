@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.terminalwidget.app.AppState
+import com.terminalwidget.core.Costs
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.FxHistory
 import com.terminalwidget.core.Kest
@@ -274,6 +275,26 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
                 }
             }
             Text("Summe Nachzahlung " + pMoney(all.sumOf { it.taxDue }, base), style = TwType.Label, modifier = Modifier.padding(top = 4.dp))
+        }
+        val costs = remember(state.transactions, year, base, fxh, state.fx) { Costs.report(state.transactions, year, conv) }
+        if (costs.trades > 0 && costs.fees > 0.005) {
+            Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
+            Text("HANDELSKOSTEN $year", style = TwType.Overline, color = TwColors.Muted)
+            Spacer(Modifier.height(6.dp))
+            Text("${pMoney(costs.fees, base)} Gebühren bei ${costs.trades} Trades (Ø ${pMoney(costs.avgFee, base)}), ${Fmt.number(costs.feePct, 2)} % vom Umsatz.",
+                style = TwType.Caption, color = TwColors.Text)
+            costs.byTicker.take(4).forEach {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(it.first, style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
+                    Text("${it.second} Trades", style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(end = 12.dp))
+                    Text(pMoney(it.third, base), style = TwType.Label, color = TwColors.Text)
+                }
+            }
+            if (costs.byBroker.size > 1) Text(costs.byBroker.joinToString("  ·  ") { "${it.first} ${pMoney(it.second, base)}" },
+                style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(top = 4.dp))
+            if (costs.expensive.isNotEmpty()) Text("Teuer (Gebühr ab 1 % des Werts): " +
+                costs.expensive.take(4).joinToString { "${it.first} ${it.second} ${Fmt.number(it.third, 1)} %" } +
+                ". Größere, seltenere Käufe sparen Gebühren.", style = TwType.Caption, color = TwColors.Warn, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
         SecondaryButton("$year als CSV exportieren", {
