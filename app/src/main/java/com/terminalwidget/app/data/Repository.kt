@@ -95,7 +95,7 @@ object Repository {
         val summary = Portfolio.summarize(positions, quotes, fx, store.baseCurrency)
         val pfLive = positions.isNotEmpty() && positions.all { it.ticker in live } && summary.incomplete == 0
         val (updated, hits) = Alerts.check(alerts, now) { a ->
-            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null, cross)
+            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null, cross, store.targets)
         }
         if (updated != alerts) store.alerts = updated
         if (hits.isNotEmpty()) {
@@ -113,6 +113,7 @@ object Repository {
         positions: List<com.terminalwidget.core.Position>,
         summary: com.terminalwidget.core.PortfolioSummary?,
         cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
+        targets: Map<String, com.terminalwidget.core.OwnTarget> = emptyMap(),
     ): AlertContext? {
         val cur = a.currency.uppercase()
         if (a.kind.portfolio) {
@@ -138,6 +139,7 @@ object Repository {
             crossGoldenDays = cross[a.ticker]?.goldenDays,
             crossDeathDays = cross[a.ticker]?.deathDays,
             relVol = q.relVol,
+            targetPct = targets[a.ticker]?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, q, fx) },
             weightPct = summary?.let { s -> pos?.let { p -> s.positions.firstOrNull { it.position.ticker == p.ticker }?.marketValue?.takeIf { s.marketValue > 0 }?.let { it / s.marketValue * 100 } } },
             nowMs = System.currentTimeMillis(),
         )

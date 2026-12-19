@@ -101,7 +101,7 @@ data class AppState(
     /** Current state of an alert for display, from the cached quotes. */
     fun evaluate(a: Alert): AlertEval {
         val s = summary
-        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() }, cross)
+        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() }, cross, targets)
             ?: return AlertEval(false)
         return Alerts.evaluate(a, ctx)
     }
