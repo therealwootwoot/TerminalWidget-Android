@@ -152,6 +152,7 @@ object Yahoo {
             extSession = ext?.let { tp?.session(it.time) } ?: "",
             tp = tp,
             open = open,
+            relVol = Alerts.relativeVolume(regBars.map { it.time }, regBars.map { it.volume }, tp?.gmtOffset ?: gmtOffset),
         )
     }
 

@@ -55,6 +55,8 @@ data class Quote(
     val tp: TradingPeriod? = null,
     /** today's regular-session open (first regular bar), for the gap */
     val open: Double? = null,
+    /** relative volume of today (Volumen x alerts), null when unknown */
+    val relVol: Double? = null,
 ) {
     /** opening gap against the previous close in % (Gap% alerts) */
     val gapPct: Double? get() = open?.let { o -> prevClose?.takeIf { it > 0 && o > 0 }?.let { (o / it - 1) * 100.0 } }

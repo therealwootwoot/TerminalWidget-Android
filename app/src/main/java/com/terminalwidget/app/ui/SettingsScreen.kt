@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +69,7 @@ fun SettingsScreen(
         Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
 
         SectionHeader("Benachrichtigungen")
+        NotificationsBlockedHint()
         report()
 
         SectionHeader("Sicherheit")
@@ -100,6 +103,35 @@ fun SettingsScreen(
     }
 }
 
+/**
+ * Shown only while Android blocks the app's notifications (permission denied or switched off):
+ * alarms, savings-plan bookings and the daily report would otherwise be dropped without a trace.
+ */
+@Composable
+private fun NotificationsBlockedHint() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var enabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        enabled = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+    if (enabled) return
+    Group(TwIcons.Bell, "Benachrichtigungen sind blockiert", "Alarme, Sparplan-Buchungen und der Tagesbericht erscheinen erst, wenn Android sie erlaubt.", tint = TwColors.Warn) {
+        PrimaryButton("In den Einstellungen erlauben", {
+            val i = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(i) }.onFailure {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", context.packageName, null)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }, Modifier.fillMaxWidth())
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
 /** A settings block on a card: icon, title, hint, then its controls. */
 @Composable
 private fun Group(icon: ImageVector, title: String, hint: String? = null, tint: Color = TwColors.Accent, content: (@Composable ColumnScope.() -> Unit)? = null) {
@@ -123,7 +155,8 @@ private fun Group(icon: ImageVector, title: String, hint: String? = null, tint: 
 
 /** Daily backup into a folder of the user's choice (e.g. Google Drive), the newest 14 are kept. */
 @Composable
-fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit) {
+fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit,
+                    passSet: Boolean = false, onPass: (String) -> Unit = {}) {
     val on = conn.folder.isNotEmpty()
     Group(TwIcons.Shield, "Automatische Sicherung", "Legt täglich eine Sicherung in einem Ordner deiner Wahl ab, z. B. Google Drive oder Downloads. Die letzten ${com.terminalwidget.app.data.AutoBackup.KEEP} bleiben erhalten.") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,13 +175,22 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
                 SecondaryButton("Jetzt sichern", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
+            var pass by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+            androidx.compose.material3.OutlinedTextField(pass, { pass = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(if (passSet) "Verschlüsselt: neues Passwort setzen" else "Passwort zum Verschlüsseln (optional)") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Passwort speichern", { onPass(pass); pass = "" }, Modifier.weight(1f))
+                if (passSet) SecondaryButton("Verschlüsselung aus", { onPass("") }, Modifier.weight(1f))
+            }
+            Text("Neue automatische Sicherungen (AES-256) sind dann ohne das Passwort nicht lesbar, auch nicht in OneDrive oder Drive. Passwort vergessen = Sicherung verloren. Beim Wiederherstellen dasselbe Passwort hier eintragen.", style = TwType.Caption, color = TwColors.Faint)
         }
     }
 }
 
 /** Desktop -> phone: reads the desktop's daily copy (KOPIE) from a shared folder such as OneDrive. */
 @Composable
-fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit) {
+fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit, onExport: () -> Unit = {}) {
     val on = conn.folder.isNotEmpty()
     Group(TwIcons.Import, "Desktop-Sync", "Übernimmt Depot, Buchungen, Alarme, Cash, Sparpläne, Watchlist, Zielkurse und Notizen vom PC. Am PC mit KOPIE eine Zweitkopie in einen Cloud-Ordner (z. B. OneDrive) einrichten und hier denselben Ordner wählen. Vor dem Übernehmen siehst du, was sich ändert.") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -171,6 +213,8 @@ fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick:
                 SecondaryButton("Jetzt prüfen", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
+            SecondaryButton("Handy-Daten in den Ordner schreiben", onExport, Modifier.fillMaxWidth())
+            Text("Legt eine neue Datei TerminalWidget_Handy_….json im Ordner ab (Backup-Format der App). Vorhandene Dateien, auch die des PCs, werden nie überschrieben. Es bleiben die letzten 5.", style = TwType.Caption, color = TwColors.Faint)
         }
     }
 }
@@ -224,5 +268,15 @@ fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean)
             androidx.compose.material3.Switch(exDays, onExDays)
         }
         SecondaryButton("Jetzt Probe senden", onTest)
+    }
+}
+
+/** Quiet hours: alerts that fire then show up silently. */
+@Composable
+fun QuietHoursGroup(spec: String, onChange: (String) -> Unit) {
+    Group(TwIcons.Bell, "Ruhezeit für Alarme", "In dieser Zeit erscheinen Alarme weiterhin, aber ohne Ton und Vibration.") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.terminalwidget.core.QuietHours.PRESETS.forEach { (key, label) -> Chip(label, key == spec) { onChange(key) } }
+        }
     }
 }

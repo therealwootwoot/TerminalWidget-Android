@@ -26,6 +26,12 @@ data class ChartOptions(
     val logScale: Boolean = false,
     /** ex-dividend markers and the next earnings date in the chart */
     val showEvents: Boolean = true,
+    /** MACD 12/26/9 pane below the price (desktop v4.9) */
+    val showMacd: Boolean = false,
+    /** horizontal lines, trend lines, zones and Fibonacci from drawings.json */
+    val showDrawings: Boolean = true,
+    /** own buys and sells as triangles (desktop "Eigene Käufe / Verkäufe anzeigen") */
+    val showTrades: Boolean = true,
 )
 
 /** A comparison ticker's closes aligned to the chart bars (NaN = no value yet). */
@@ -48,6 +54,9 @@ data class ChartModel(
     val compare: List<CompareLine> = emptyList(),
     /** ex-dividend events (epoch seconds, amount) of the whole series */
     val dividends: List<Pair<Long, Double>> = emptyList(),
+    val macd: DoubleArray = DoubleArray(0),
+    val macdSignal: DoubleArray = DoubleArray(0),
+    val macdHist: DoubleArray = DoubleArray(0),
 ) {
     val isPositive: Boolean get() = bars.isNotEmpty() && bars.last().close >= basePrice
 
@@ -60,6 +69,7 @@ data class ChartModel(
         return copy(
             bars = bars.subList(a, b), candles = if (candles.size >= b) candles.subList(a, b) else candles,
             smaFast = smaFast.cut(), smaSlow = smaSlow.cut(), vwap = vwap.cut(), bbUpper = bbUpper.cut(), bbLower = bbLower.cut(), rsi = rsi.cut(),
+            macd = macd.cut(), macdSignal = macdSignal.cut(), macdHist = macdHist.cut(),
             compare = compare.map { it.copy(closes = it.closes.cut()) },
         )
     }
@@ -226,6 +236,7 @@ object Charts {
         val smaS = Indicators.sma(closes, o.smaSlow)
         val rsi = Indicators.rsi(closes, o.rsiPeriod)
         val (bbU, bbL) = bollinger(closes)
+        val md = Indicators.macd(closes)
         val vw = vwap(all, day)
         val shown = all.drop(start)
         fun DoubleArray.win() = copyOfRange(start, size)
@@ -245,6 +256,7 @@ object Charts {
             basePrice = base,
             compare = compare.map { c -> CompareLine(c.symbol, alignCompare(shown, c, !tf.intraday, s.gmtOffset)) },
             dividends = if (o.showEvents) s.dividends else emptyList(),
+            macd = md.macd.win(), macdSignal = md.signal.win(), macdHist = md.hist.win(),
         )
     }
 }

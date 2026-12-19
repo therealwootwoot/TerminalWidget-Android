@@ -96,7 +96,8 @@ fun WatchlistScreen(
     var sortCol by rememberSaveable { mutableStateOf("") }
     var desc by rememberSaveable { mutableStateOf(true) }
     var sortMenu by remember { mutableStateOf(false) }
-    val list = remember(state.watchlist, state.quotes, sortCol, desc) {
+    var screen by rememberSaveable { mutableStateOf("") }
+    val list0 = remember(state.watchlist, state.quotes, sortCol, desc) {
         if (sortCol.isEmpty()) state.watchlist else {
             val key: (String) -> Comparable<*>? = { s ->
                 val q = state.quotes[s]
@@ -126,6 +127,9 @@ fun WatchlistScreen(
             state.watchlist.sortedWith(cmp)
         }
     }
+    val list = remember(list0, screen, state.quotes) {
+        if (screen.isEmpty()) list0 else com.terminalwidget.core.Screener.filter(screen, list0, state.quotes)
+    }
     if (state.watchlist.isEmpty()) {
         Column(modifier.fillMaxSize()) {
             if (lists != null) ListBar(state, lists, Modifier.padding(top = 4.dp))
@@ -141,6 +145,11 @@ fun WatchlistScreen(
         }
         item(key = "movers") { MoversRow(state, onOpen) }
         if (lists != null) item(key = "lists") { ListBar(state, lists, Modifier.padding(top = 18.dp)) }
+        item(key = "screener") {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.terminalwidget.core.Screener.PRESETS.forEach { (key, label) -> Chip(label, key == screen) { screen = key } }
+            }
+        }
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = if (lists != null) 6.dp else 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))

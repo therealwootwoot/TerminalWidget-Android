@@ -100,11 +100,25 @@ class Store(context: Context) {
             showPrevClose = prefs.getBoolean("c_prev", true),
             logScale = prefs.getBoolean("c_log", false),
             showEvents = prefs.getBoolean("c_events", true),
+            showMacd = prefs.getBoolean("c_macd", false),
+            showDrawings = prefs.getBoolean("c_draw", true),
+            showTrades = prefs.getBoolean("c_trades", true),
         )
         set(v) = prefs.edit().putString("c_type", v.type.name).putBoolean("c_vol", v.showVolume).putBoolean("c_rsi", v.showRsi)
             .putBoolean("c_sma", v.showSma).putBoolean("c_vwap", v.showVwap).putBoolean("c_bb", v.showBollinger)
             .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose)
-            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents).apply()
+            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents)
+            .putBoolean("c_macd", v.showMacd).putBoolean("c_draw", v.showDrawings).putBoolean("c_trades", v.showTrades).apply()
+
+    /** Target weights in % per position for the rebalancing (phone only). */
+    var rebalanceTargets: Map<String, Double>
+        get() = com.terminalwidget.core.Planner.decodeTargets(prefs.getString("rebalance", null))
+        set(v) = prefs.edit().putString("rebalance", com.terminalwidget.core.Planner.encodeTargets(v)).apply()
+
+    /** Chart drawings per ticker, same format as the desktop drawings.json. */
+    var drawings: Map<String, List<com.terminalwidget.core.Drawing>>
+        get() = com.terminalwidget.core.Drawings.decode(prefs.getString("drawings", null)) ?: emptyMap()
+        set(v) = prefs.edit().putString("drawings", com.terminalwidget.core.Drawings.encode(v)).apply()
 
     /** Own price targets and notes per ticker (desktop OwnTargets / notes.json). */
     var targets: Map<String, com.terminalwidget.core.OwnTarget>
@@ -147,6 +161,10 @@ class Store(context: Context) {
         .putString("plans", com.terminalwidget.core.SavingsPlans.encode(plans))
         .commit()
 
+    /** plan id -> why a due month is not booked yet (last savings round) */
+    var plansWaiting: Map<String, String>
+        get() = com.terminalwidget.core.SavingsPlans.decodeWaiting(prefs.getString("plans_waiting", null))
+        set(v) = prefs.edit().putString("plans_waiting", com.terminalwidget.core.SavingsPlans.encodeWaiting(v)).apply()
     var plansChecked: String
         get() = prefs.getString("plans_checked", "") ?: ""
         set(v) = prefs.edit().putString("plans_checked", v).apply()
@@ -163,6 +181,11 @@ class Store(context: Context) {
         get() = prefs.getString("ibkr_query", "") ?: ""
         set(v) = prefs.edit().putString("ibkr_query", v).apply()
 
+    /** Password for encrypted automatic backups, kept with the Keystore key; "" = backups stay plain. */
+    var backupPass: String
+        get() = Secret.unprotect(prefs.getString("backup_pass", null))
+        set(v) = prefs.edit().putString("backup_pass", if (v.isEmpty()) "" else Secret.protect(v)).apply()
+
     /** Flex token, encrypted with a Keystore key; "" when not remembered. */
     var ibkrToken: String
         get() = Secret.unprotect(prefs.getString("ibkr_token", null))
@@ -176,6 +199,10 @@ class Store(context: Context) {
     var dividendReminder: Boolean
         get() = prefs.getBoolean("dividend_reminder", true)
         set(v) = prefs.edit().putBoolean("dividend_reminder", v).apply()
+    /** quiet hours for alert notifications, "22-7" or "" = off (see core QuietHours) */
+    var quietHours: String
+        get() = prefs.getString("quiet_hours", "") ?: ""
+        set(v) = prefs.edit().putString("quiet_hours", v).apply()
     var reportEvening: Boolean
         get() = prefs.getBoolean("report_evening", true)
         set(v) = prefs.edit().putBoolean("report_evening", v).apply()

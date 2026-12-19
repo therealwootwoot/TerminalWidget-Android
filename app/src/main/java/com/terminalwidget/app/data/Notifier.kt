@@ -18,6 +18,8 @@ import com.terminalwidget.core.AlertHit
 /** System notifications for alert hits. */
 object Notifier {
     private const val CHANNEL = "alerts"
+    /** savings-plan bookings and other plain information: not as loud as a price alarm */
+    private const val CHANNEL_INFO = "info"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -26,6 +28,13 @@ object Notifier {
                 nm.createNotificationChannel(
                     NotificationChannel(CHANNEL, "Kursalarme", NotificationManager.IMPORTANCE_HIGH).apply {
                         description = "Benachrichtigung, wenn ein Alarm auslöst"
+                    },
+                )
+            }
+            if (nm.getNotificationChannel(CHANNEL_INFO) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_INFO, "Hinweise", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "Sparplan-Buchungen und andere Hinweise der App"
                     },
                 )
             }
@@ -44,7 +53,7 @@ object Notifier {
                 .putExtra(MainActivity.EXTRA_TAB, "depot"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(context, CHANNEL)
+        val n = NotificationCompat.Builder(context, CHANNEL_INFO)
             .setSmallIcon(R.drawable.ic_stat_alert)
             .setContentTitle(title)
             .setContentText(text)
@@ -71,6 +80,7 @@ object Notifier {
             .setContentText(hit.text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(hit.text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(com.terminalwidget.core.QuietHours.isQuiet(Store(context).quietHours, System.currentTimeMillis()))
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()

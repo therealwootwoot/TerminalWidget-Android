@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -198,7 +199,7 @@ private val NavItems = listOf(
 internal enum class Tab(val title: String) { Watchlist("Watchlist"), Depot("Depot"), Market("Märkte"), Alerts("Alarme"), Settings("Einstellungen") }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Dividends("Dividenden"), Bookings("Buchungen"), Plans("Sparpläne"), Cash("Cash"), Years("Jahre & Steuer") }
+private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Dividends("Dividenden"), Bookings("Buchungen"), Plans("Sparpläne"), Rebalance("Rebalancing"), Cash("Cash"), Years("Jahre & Steuer") }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -274,6 +275,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         return
     }
     LaunchedEffect(detail) { detail?.let { vm.openChart(it) } }
+    // an open chart reloads itself: every minute intraday, every 5 minutes otherwise
+    androidx.compose.runtime.DisposableEffect(detail != null) {
+        if (detail != null) vm.startChartLive()
+        onDispose { vm.stopChartLive() }
+    }
     BackHandler(enabled = detail != null) { detail = null }
     BackHandler(enabled = detail == null && tab != Tab.Watchlist) { tab = Tab.Watchlist }
 
@@ -283,8 +289,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         Tab.Depot -> depotSection == DepotSection.Positions || depotSection == DepotSection.Bookings || depotSection == DepotSection.Years
         Tab.Settings, Tab.Market -> false
     }
-    val updated = remember(state.lastUpdate) {
-        if (state.lastUpdate > 0) "Stand " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(state.lastUpdate)) else ""
+    // re-read every 30 s so "vor 7 Min" keeps running while nothing new arrives
+    val nowTick by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) } }
+    val updated = com.terminalwidget.core.Freshness.label(state.lastUpdate, nowTick) { t ->
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(t))
     }
 
     Scaffold(
@@ -353,6 +361,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     onFullscreen = { vm.setChartFull(true) },
                     onMeta = { metaEdit = sc.symbol },
                     onCompare = vm::toggleCompare,
+                    lines = remember(vm) { com.terminalwidget.app.ui.ChartLineActions(vm::addLine, vm::removeDrawing, vm::alertFromLine) },
                 )
                 is Screen.TabScreen -> when (sc.tab) {
                     Tab.Watchlist -> Refreshable(state.refreshing, refresh) {
@@ -401,6 +410,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 }
                                 DepotSection.Plans -> com.terminalwidget.app.ui.SavingsPlansView(state, onSave = vm::savePlan, onDelete = vm::deletePlan,
                                     onRun = vm::runPlans, onOpen = { detail = it })
+                                DepotSection.Rebalance -> com.terminalwidget.app.ui.RebalanceView(state, onTarget = vm::setRebalanceTarget)
                                 DepotSection.Dividends -> {
                                     val dv by vm.dividends.collectAsState()
                                     LaunchedEffect(state.positions.size) { vm.loadDividends() }
@@ -444,18 +454,20 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         },
                         report = {
                             val r by vm.report.collectAsState()
+                            com.terminalwidget.app.ui.QuietHoursGroup(vm.quiet.collectAsState().value, vm::setQuiet)
                             com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm::setReport, onTest = vm::testReport, exDays = vm.exDays.collectAsState().value, onExDays = vm::setExDays)
                         },
                         appLock = vm.appLock.collectAsState().value,
                         onAppLock = vm::setAppLock,
                         backup = {
                             val b by vm.backupConn.collectAsState()
-                            AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff)
+                            AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff,
+                                passSet = vm.backupPassSet.collectAsState().value, onPass = vm::setBackupPass)
                         },
                         sync = {
                             val sc by vm.syncConn.collectAsState()
                             com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.syncCheck(true) },
-                                onOff = vm::syncOff, onAuto = vm::syncSetAuto)
+                                onOff = vm::syncOff, onAuto = vm::syncSetAuto, onExport = vm::syncExport)
                         })
                 }
             }

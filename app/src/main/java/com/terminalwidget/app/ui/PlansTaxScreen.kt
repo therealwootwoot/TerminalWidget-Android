@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.terminalwidget.app.AppState
+import com.terminalwidget.core.Costs
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.FxHistory
 import com.terminalwidget.core.Kest
@@ -90,6 +91,10 @@ fun SavingsPlansView(
                         if (p.increase != 0.0) Text("+" + Fmt.number(p.increase, 1) + " % p. a.", style = TwType.Caption, color = TwColors.Accent)
                         if (p.lastBooked.isNotEmpty()) Text("zuletzt " + deDate(p.lastBooked), style = TwType.Caption, color = TwColors.Faint)
                     }
+                }
+                state.planWaiting[p.id]?.takeIf { p.active }?.let { why ->
+                    Spacer(Modifier.height(8.dp))
+                    Text("Wartet: $why", style = TwType.Caption, color = TwColors.Warn, maxLines = 3)
                 }
             }
         }
@@ -179,6 +184,16 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
     }
     val est = remember(state.transactions, year, base, fxh, state.fx) { Kest.estimate(Kest.realized(state.transactions, year, base, conv)) }
     val all = remember(state.transactions, years, base, fxh, state.fx) { years.map { Kest.estimate(Kest.realized(state.transactions, it, base, conv)) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var exportText by remember { mutableStateOf<String?>(null) }
+    val saver = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val text = exportText
+        if (uri != null && text != null) {
+            val ok = runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            android.widget.Toast.makeText(context, if (ok) "Steuer-Export gespeichert" else "Speichern fehlgeschlagen", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     SectionHeader("Steuer-Schätzung (KESt)")
     TwCard {
         if (years.size > 1) {
@@ -204,6 +219,15 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 8.dp))
         if (est.lossUnused > 0.005) Text("Netto-Verlust ${pMoney(est.lossUnused, base)}: kein Vortrag ins nächste Jahr, aber Verlustausgleich mit anderen Kapitalerträgen bei der Veranlagung.",
             style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(top = 8.dp))
+        if (est.byTicker.size >= 2) {
+            val best = est.byTicker.maxByOrNull { it.third }
+            val worst = est.byTicker.minByOrNull { it.third }
+            if (best != null && worst != null && best.first != worst.first) {
+                Spacer(Modifier.height(10.dp))
+                Text("Beste Verkäufe: ${best.first} ${pSignedMoney(best.third, base)}  ·  Schwächste: ${worst.first} ${pSignedMoney(worst.third, base)}",
+                    style = TwType.Caption, color = TwColors.Muted)
+            }
+        }
         if (est.byTicker.isNotEmpty()) {
             Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
             est.byTicker.forEach { (sym, n, r) ->
@@ -252,6 +276,31 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             }
             Text("Summe Nachzahlung " + pMoney(all.sumOf { it.taxDue }, base), style = TwType.Label, modifier = Modifier.padding(top = 4.dp))
         }
+        val costs = remember(state.transactions, year, base, fxh, state.fx) { Costs.report(state.transactions, year, conv) }
+        if (costs.trades > 0 && costs.fees > 0.005) {
+            Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
+            Text("HANDELSKOSTEN $year", style = TwType.Overline, color = TwColors.Muted)
+            Spacer(Modifier.height(6.dp))
+            Text("${pMoney(costs.fees, base)} Gebühren bei ${costs.trades} Trades (Ø ${pMoney(costs.avgFee, base)}), ${Fmt.number(costs.feePct, 2)} % vom Umsatz.",
+                style = TwType.Caption, color = TwColors.Text)
+            costs.byTicker.take(4).forEach {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(it.first, style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
+                    Text("${it.second} Trades", style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(end = 12.dp))
+                    Text(pMoney(it.third, base), style = TwType.Label, color = TwColors.Text)
+                }
+            }
+            if (costs.byBroker.size > 1) Text(costs.byBroker.joinToString("  ·  ") { "${it.first} ${pMoney(it.second, base)}" },
+                style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(top = 4.dp))
+            if (costs.expensive.isNotEmpty()) Text("Teuer (Gebühr ab 1 % des Werts): " +
+                costs.expensive.take(4).joinToString { "${it.first} ${it.second} ${Fmt.number(it.third, 1)} %" } +
+                ". Größere, seltenere Käufe sparen Gebühren.", style = TwType.Caption, color = TwColors.Warn, modifier = Modifier.padding(top = 4.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        SecondaryButton("$year als CSV exportieren", {
+            exportText = Kest.csv(Kest.realized(state.transactions, year, base, conv), est)
+            saver.launch("Steuer_$year.csv")
+        }, Modifier.fillMaxWidth())
         Text("Nur eine Schätzung, keine Steuerberatung (Durchschnittskosten, Wechselkurs am Buchungstag" +
             (if (fxh == null) ", solange die Analyse nicht geladen ist mit heutigen Kursen" else "") + "). Gebühren beim Kauf stecken im Einstand.",
             style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 10.dp))

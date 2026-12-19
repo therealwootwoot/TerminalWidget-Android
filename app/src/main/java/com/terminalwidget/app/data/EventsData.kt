@@ -18,7 +18,6 @@ import java.net.URL
  */
 object EventsData {
     @Volatile private var crumb: String = ""
-    private const val RETRY_MS = 6 * 3_600_000L
 
     private fun ensureCookies() {
         if (CookieHandler.getDefault() == null) CookieHandler.setDefault(CookieManager(null, CookiePolicy.ACCEPT_ALL))
@@ -43,8 +42,10 @@ object EventsData {
         if (crumb.isNotEmpty()) return crumb
         ensureCookies()
         raw("https://fc.yahoo.com")
-        val (code, body) = raw("https://query1.finance.yahoo.com/v1/test/getcrumb")
-        if (code == 200 && Events.isCrumb(body)) crumb = body.trim()
+        for (host in listOf("query1", "query2")) {
+            val (code, body) = raw("https://$host.finance.yahoo.com/v1/test/getcrumb")
+            if (code == 200 && Events.isCrumb(body)) { crumb = body.trim(); break }
+        }
         return crumb
     }
 
@@ -53,27 +54,43 @@ object EventsData {
         .filterNot { it.startsWith("^") || it.contains('=') || it.endsWith("-USD") || it.endsWith("-EUR") }
 
     /**
-     * Refreshes stale entries (older than 20 h) of [symbols] and stores them. A failed crumb is
-     * retried after 6 hours at the earliest. Returns true when something changed.
+     * Refreshes stale entries (older than 20 h) of [symbols] and stores them. After a failed round
+     * (no crumb, rate limit, no connection) Yahoo is asked again after 6 hours at the earliest.
+     * Returns true when something changed.
      */
     suspend fun refresh(store: Store, symbols: Collection<String>, force: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
         val old = store.events
         val stale = relevant(symbols).filter { force || Events.isStale(old[it], now) }
         if (stale.isEmpty()) return false
-        if (!force && now - store.eventsTry < RETRY_MS && crumb.isEmpty()) return false
-        store.eventsTry = now
-        val c = crumb()
-        if (c.isEmpty()) return false
+        // store.eventsTry = time of the last failed round (0 after a good one)
+        if (!force && crumb.isEmpty() && !Events.mayFetch(store.eventsTry, now)) return false
+        var c = crumb()
+        if (c.isEmpty()) { store.eventsTry = now; return false }
         val today = java.time.LocalDate.now().toString()
         val got = HashMap<String, TickerEvents>()
-        for (s in stale.take(60)) {
+        var failed = false
+        var renewed = false
+        val queue = ArrayDeque(stale.take(60))
+        while (queue.isNotEmpty()) {
+            val s = queue.first()
             val (code, body) = raw(Events.summaryUrl(s, c))
-            if (code == 401) { crumb = ""; break }
-            if (code == 200) Events.parseSummary(body, today, now)?.let { got[s] = it }
-            // a symbol without data is not asked again today
-            else if (code == 404) got[s] = (old[s] ?: TickerEvents()).copy(fetchedAt = now)
+            when (Events.reply(code)) {
+                Events.Reply.OK -> Events.parseSummary(body, today, now)?.let { got[s] = it }
+                Events.Reply.NO_DATA -> got[s] = (old[s] ?: TickerEvents()).copy(fetchedAt = now)
+                Events.Reply.BAD_CRUMB -> {
+                    // the cookie expired: one new crumb per round, then give up
+                    crumb = ""
+                    if (!renewed) { renewed = true; c = crumb(); if (c.isNotEmpty()) continue }
+                    failed = true
+                }
+                Events.Reply.STOP -> failed = true
+                Events.Reply.SKIP -> Unit
+            }
+            if (failed) break
+            queue.removeFirst()
         }
+        store.eventsTry = if (failed) now else 0L
         if (got.isEmpty()) return false
         store.events = old + got
         return true

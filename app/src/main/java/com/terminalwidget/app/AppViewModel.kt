@@ -83,6 +83,12 @@ data class AppState(
     val cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
     val events: Map<String, com.terminalwidget.core.TickerEvents> = emptyMap(),
     val plans: List<com.terminalwidget.core.SavingsPlan> = emptyList(),
+    /** plan id -> why a due month is not booked yet */
+    val planWaiting: Map<String, String> = emptyMap(),
+    /** chart drawings per ticker (desktop drawings.json) */
+    val drawings: Map<String, List<com.terminalwidget.core.Drawing>> = emptyMap(),
+    /** target weights for the rebalancing, % per position */
+    val rebalance: Map<String, Double> = emptyMap(),
 ) {
     val summary: PortfolioSummary get() = Portfolio.summarize(positions, quotes, fx, base)
 
@@ -154,6 +160,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         cross = Repository.crossMap(store.crossCache),
         events = store.events,
         plans = store.savingsPlans,
+        planWaiting = store.plansWaiting,
+        drawings = store.drawings,
+        rebalance = store.rebalanceTargets,
     )
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -329,7 +338,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val l = store.savingsPlans
         val i = l.indexOfFirst { it.id == p.id }
         store.savingsPlans = if (i < 0) l + p else l.toMutableList().also { it[i] = p }
-        _state.update { it.copy(plans = store.savingsPlans) }
+        // a changed plan is checked again on the next refresh, its old waiting reason no longer applies
+        store.plansChecked = ""
+        store.plansWaiting = store.plansWaiting - p.id
+        _state.update { it.copy(plans = store.savingsPlans, planWaiting = store.plansWaiting) }
     }
 
     fun deletePlan(id: String) {
@@ -343,10 +355,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runPlans() {
         viewModelScope.launch {
             val n = runCatching { com.terminalwidget.app.data.SavingsData.run(getApplication()) }.getOrDefault(-1)
+            val waiting = store.plansWaiting.size
             _state.value = loadState().copy(message = when {
                 n < 0 -> "Sparpläne konnten nicht geprüft werden"
+                n == 0 && waiting > 0 -> if (waiting == 1) "Ein Sparplan wartet – Grund steht beim Plan" else "$waiting Sparpläne warten – Grund steht beim Plan"
                 n == 0 -> "Keine fälligen Sparplan-Käufe"
-                else -> "$n Sparplan-Kauf/Käufe gebucht"
+                n == 1 -> "1 Sparplan-Kauf gebucht"
+                else -> "$n Sparplan-Käufe gebucht"
             })
             if (n > 0) refresh()
         }
@@ -401,12 +416,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // desktop mirror ZIP (KOPIE): same review as the sync folder
             if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
                 val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Sicherung.zip"
+                if (!com.terminalwidget.core.DesktopSync.looksComplete(bytes)) {
+                    _state.update { it.copy(message = "Das ZIP ist unvollständig – ist es fertig heruntergeladen?") }; return@launch
+                }
                 val files = withContext(Dispatchers.Default) { runCatching { com.terminalwidget.core.DesktopSync.unzip(bytes) }.getOrNull() }
                 if (files.isNullOrEmpty()) { _state.update { it.copy(message = "Im ZIP sind keine Desktop-Daten") }; return@launch }
                 openSyncReview(files, name, com.terminalwidget.core.DesktopSync.stampOf(name) ?: "", manual = true)
                 return@launch
             }
-            val text = bytes.toString(Charsets.UTF_8)
+            var text = bytes.toString(Charsets.UTF_8)
+            if (com.terminalwidget.core.BackupCrypto.isEncrypted(text)) {
+                val plain = store.backupPass.takeIf { it.isNotEmpty() }?.let { com.terminalwidget.core.BackupCrypto.decrypt(text, it) }
+                if (plain == null) {
+                    _state.update { it.copy(message = "Verschlüsselte Sicherung: Passwort unter Mehr > Automatische Sicherung eintragen (dasselbe wie beim Sichern) und die Datei noch einmal wählen") }
+                    return@launch
+                }
+                text = plain
+            }
             if (Backup.isBackup(text)) {
                 _pendingBackup.value = text
                 return@launch
@@ -685,6 +711,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(alerts = list) }
     }
 
+    /** Sets (or with [pct] <= 0 removes) the target weight of a position. */
+    fun setRebalanceTarget(symbol: String, pct: Double) {
+        val m = store.rebalanceTargets.toMutableMap()
+        if (pct > 0 && pct <= 100) m[symbol] = pct else m.remove(symbol)
+        store.rebalanceTargets = m
+        _state.update { it.copy(rebalance = m) }
+    }
+
+    // ---- Chart lines (desktop drawings.json) ----
+    /** A horizontal line at [price] in the chart currency [currency]. */
+    fun addLine(symbol: String, price: Double, currency: String, text: String = "") {
+        if (!price.isFinite() || price <= 0) return
+        store.drawings = com.terminalwidget.core.Drawings.put(store.drawings, symbol,
+            com.terminalwidget.core.Drawings.horizontal(price, currency, System.currentTimeMillis(), text.trim()))
+        _state.update { it.copy(drawings = store.drawings) }
+    }
+
+    fun removeDrawing(symbol: String, id: String) {
+        val before = store.drawings
+        store.drawings = com.terminalwidget.core.Drawings.remove(before, symbol, id)
+        _state.update { it.copy(drawings = store.drawings) }
+        _undo.value = Undo("Linie gelöscht") { store.drawings = before; _state.update { it.copy(drawings = before) } }
+    }
+
+    /** Desktop "Alarm auf diese Linie": a price alert on a horizontal line, a trend alert on a trend line. */
+    fun alertFromLine(symbol: String, d: com.terminalwidget.core.Drawing) {
+        val q = _state.value.quotes[symbol] ?: run { _state.update { it.copy(message = "Erst Kurs laden, dann Alarm anlegen") }; return }
+        val cur = d.currency.ifBlank { q.currency }
+        val price = _state.value.fx.convert(q.price, q.currency, cur)
+            ?: run { _state.update { it.copy(message = "Kein Wechselkurs für $cur – bitte aktualisieren") }; return }
+        val a = com.terminalwidget.core.Alerts.fromLine(java.util.UUID.randomUUID().toString(), symbol, d, price, cur)
+            ?: run { _state.update { it.copy(message = "Für diese Zeichnung gibt es keinen Alarm") }; return }
+        saveAlert(a)
+        _state.update { it.copy(message = "Alarm angelegt: " + com.terminalwidget.core.Alerts.describe(a)) }
+    }
+
     /** Adds or replaces an alert. A trailing stop starts at today's price. */
     fun saveAlert(a: Alert) {
         val st = _state.value.evaluate(a)
@@ -720,6 +782,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _chart.update { it.copy(options = o) }
         if (reload && _chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol)
     }
+
+    private var chartLive: Job? = null
+
+    /**
+     * Keeps the open chart current: intraday charts reload every minute, longer ranges every 5 minutes,
+     * without the loading bar and without losing the zoom. Stops with [stopChartLive] or the next [openChart].
+     */
+    fun startChartLive() {
+        chartLive?.cancel()
+        chartLive = viewModelScope.launch {
+            while (isActive) {
+                val c = _chart.value
+                delay(com.terminalwidget.core.Freshness.chartReloadSeconds(c.timeframe) * 1000L)
+                val now = _chart.value
+                if (now.symbol.isEmpty() || now.loading || now.symbol != c.symbol || now.timeframe != c.timeframe) continue
+                val r = runCatching { YahooClient.chart(now.symbol, now.timeframe, now.options.showExtended) }.getOrNull() ?: continue
+                _chart.update { cur -> if (cur.symbol == now.symbol && cur.timeframe == now.timeframe) cur.copy(series = r, error = null) else cur }
+            }
+        }
+    }
+
+    fun stopChartLive() { chartLive?.cancel(); chartLive = null }
 
     fun openChart(symbol: String, tf: Timeframe = _chart.value.timeframe) {
         chartJob?.cancel()
@@ -907,6 +991,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _exDays = MutableStateFlow(store.dividendReminder)
     val exDays: StateFlow<Boolean> = _exDays.asStateFlow()
     fun setExDays(on: Boolean) { store.dividendReminder = on; _exDays.value = on }
+    private val _backupPassSet = MutableStateFlow(store.backupPass.isNotEmpty())
+    val backupPassSet: StateFlow<Boolean> = _backupPassSet.asStateFlow()
+    fun setBackupPass(p: String) {
+        store.backupPass = p; _backupPassSet.value = p.isNotEmpty()
+        _state.update { it.copy(message = if (p.isEmpty()) "Sicherungen werden nicht mehr verschlüsselt" else "Neue automatische Sicherungen sind verschlüsselt. Passwort gut merken: ohne es sind sie nicht lesbar.") }
+    }
+    private val _quiet = MutableStateFlow(store.quietHours)
+    val quiet: StateFlow<String> = _quiet.asStateFlow()
+    fun setQuiet(spec: String) { store.quietHours = spec; _quiet.value = spec }
     fun testReport() { viewModelScope.launch { com.terminalwidget.app.data.ReportWorker.test(getApplication()) } }
 
     private val _appLock = MutableStateFlow(store.appLock)
@@ -981,7 +1074,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncFolder(uri: Uri) {
-        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            .onFailure { runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         store.syncDir = uri.toString(); store.syncSeen = ""; store.syncError = ""
         syncCheck(true)
     }
@@ -993,6 +1087,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.syncDir = ""; store.syncError = ""
         syncConnRefresh()
+    }
+
+    /** Phone -> folder: a copy of the phone's data as a new file. Opt-in by tapping; nothing in the folder is overwritten. */
+    fun syncExport() {
+        if (store.syncDir.isEmpty() || _syncConn.value.busy) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { com.terminalwidget.app.data.DesktopSyncData.writeExport(getApplication(), store.syncDir, com.terminalwidget.app.data.Backup.encode(store)) }
+            }
+            val msg = r.fold({ "Handy-Daten geschrieben: $it" }, { "Export fehlgeschlagen: " + (com.terminalwidget.core.DesktopSync.errorText(it)) })
+            _state.update { it.copy(message = msg) }
+        }
     }
 
     fun syncSetAuto(on: Boolean) { store.syncAuto = on; syncConnRefresh() }
@@ -1013,7 +1119,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { com.terminalwidget.app.data.DesktopSyncData.find(getApplication(), store.syncDir) }
             }
             found.exceptionOrNull()?.let { e ->
-                store.syncError = e.message ?: "Ordner nicht lesbar"
+                store.syncError = com.terminalwidget.core.DesktopSync.errorText(e)
                 syncConnRefresh()
                 if (manual) _state.update { it.copy(message = "Desktop-Sync: ${store.syncError}") }
                 return@launch
@@ -1032,7 +1138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncSnapshot() = com.terminalwidget.core.DesktopSync.Current(
-        store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets)
+        store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets, store.drawings)
 
     private fun openSyncReview(files: Map<String, String>, name: String, stamp: String, manual: Boolean) {
         val b = com.terminalwidget.core.DesktopSync.read(files, name, stamp, store.baseCurrency)
@@ -1106,6 +1212,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (on("watchlist")) b.watchlist?.let { store.watchlist = it; done += "Watchlist" }
             if (on("targets")) b.targets?.let { store.targets = it; done += "Zielkurse" }
             if (on("notes")) b.notes?.let { store.notes = it; done += "Notizen" }
+            if (on("drawings")) b.drawings?.let { store.drawings = it; done += "Chart-Linien" }
             if (on("events")) b.events?.let { store.events = store.events + it }
             store.syncSeen = maxOf(store.syncSeen, b.stamp)
             store.syncLast = System.currentTimeMillis()

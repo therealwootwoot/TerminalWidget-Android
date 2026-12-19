@@ -137,6 +137,9 @@ object Repository {
             crossSpread = cross[a.ticker]?.spread,
             crossGoldenDays = cross[a.ticker]?.goldenDays,
             crossDeathDays = cross[a.ticker]?.deathDays,
+            relVol = q.relVol,
+            weightPct = summary?.let { s -> pos?.let { p -> s.positions.firstOrNull { it.position.ticker == p.ticker }?.marketValue?.takeIf { s.marketValue > 0 }?.let { it / s.marketValue * 100 } } },
+            nowMs = System.currentTimeMillis(),
         )
     }
 

@@ -70,6 +70,7 @@ object StateCodec {
                 q.rsi?.let { put("rsi", it) }; q.sma?.let { put("sma", it) }
                 q.extPrice?.let { put("ep", it); put("es", q.extSession) }
                 q.open?.let { put("o", it) }
+                q.relVol?.let { put("rv", it) }
                 q.tp?.let { tp ->
                     put("tp", buildJsonObject {
                         put("rs", tp.regStart); put("re", tp.regEnd); put("ps", tp.preStart); put("pe", tp.postEnd)
@@ -92,7 +93,7 @@ object StateCodec {
                 exchange = o.s("x") ?: "", time = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0,
                 spark = (o["sp"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: emptyList(),
                 high52 = o.d("h52"), low52 = o.d("l52"),
-                rsi = o.d("rsi"), sma = o.d("sma"), extPrice = o.d("ep"), extSession = o.s("es") ?: "", open = o.d("o"),
+                rsi = o.d("rsi"), sma = o.d("sma"), extPrice = o.d("ep"), extSession = o.s("es") ?: "", open = o.d("o"), relVol = o.d("rv"),
                 tp = (o["tp"] as? JsonObject)?.let { t ->
                     val rs = (t["rs"] as? JsonPrimitive)?.longOrNull
                     val re = (t["re"] as? JsonPrimitive)?.longOrNull
@@ -122,6 +123,7 @@ object StateCodec {
                 put("RearmMin", a.rearmMin); put("ExpiresAt", a.expiresAt); put("Peak", a.peak)
                 put("SnoozeUntil", isoOrEmpty(a.snoozeUntil))
                 a.condition2?.let { put("Condition2", it); put("Target2", a.target2) }
+                if (a.kind == AlertKind.TREND || a.t1 != 0L || a.t2 != 0L) { put("T1", a.t1); put("P1", a.p1); put("T2", a.t2); put("P2", a.p2) }
             })
         }
     }.toString()
@@ -147,6 +149,8 @@ object StateCodec {
                 peak = o.d("Peak") ?: 0.0,
                 condition2 = o.s("Condition2")?.takeIf { it.isNotBlank() },
                 target2 = o.d("Target2") ?: 0.0,
+                t1 = o.d("T1")?.toLong() ?: 0L, p1 = o.d("P1") ?: 0.0,
+                t2 = o.d("T2")?.toLong() ?: 0L, p2 = o.d("P2") ?: 0.0,
             )
         }
     }

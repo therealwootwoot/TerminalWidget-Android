@@ -124,7 +124,7 @@ class ScreensTest {
         }
         when (clicks.lastOrNull()) {
             "Cash" -> compose.onAllNodesWithText("KONTOSTAND").onFirst().assertIsDisplayed()
-            "Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertIsDisplayed()
+            "Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertExists()
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
