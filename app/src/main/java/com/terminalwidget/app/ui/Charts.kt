@@ -108,6 +108,8 @@ fun TerminalChart(
     drawings: List<com.terminalwidget.core.Drawing> = emptyList(),
     /** own buys and sells of this ticker */
     trades: List<TradeMark> = emptyList(),
+    /** long press on the chart: close price of the bar under the finger (null = gesture off) */
+    onLongPress: ((price: Double) -> Unit)? = null,
 ) {
     val bars = model.bars
     if (bars.size < 2) {
@@ -130,8 +132,18 @@ fun TerminalChart(
     }
 
     Box(modifier.fillMaxWidth().height(height)) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Canvas(
-        Modifier.fillMaxWidth().height(height).pointerInput(model) {
+        Modifier.fillMaxWidth().height(height).pointerInput(shown, onLongPress != null) {
+            if (onLongPress == null) return@pointerInput
+            androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { pos ->
+                val i = com.terminalwidget.core.Drawings.barIndexAt(pos.x, 6.dp.toPx(), size.width - 68.dp.toPx(), shown.bars.size)
+                shown.bars.getOrNull(i)?.close?.takeIf { it > 0 }?.let {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    onLongPress(it)
+                }
+            })
+        }.pointerInput(model) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 touchX = down.position.x

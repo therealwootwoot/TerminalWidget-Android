@@ -62,6 +62,8 @@ fun ChartScreen(
 ) {
     var compareSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var linesSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var holdLine by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val s = chart.series
     val quote = app.quotes[chart.symbol]
     val price = quote?.price ?: s?.price
@@ -116,7 +118,11 @@ fun ChartScreen(
                 val panes = (if (o.showRsi) 1 else 0) + (if (o.showMacd) 1 else 0)
                 TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = 320.dp + 80.dp * panes,
                     levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() },
-                    drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency))
+                    drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency),
+                    onLongPress = if (lines != null && holdLine) { price ->
+                        lines.add(chart.symbol, price, s.currency, "")
+                        android.widget.Toast.makeText(ctx, "Linie bei ${com.terminalwidget.core.Fmt.price(price)} gesetzt", android.widget.Toast.LENGTH_SHORT).show()
+                    } else null)
             } else if (chart.error != null) {
                 Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
                     EmptyState(TwIcons.Chart, "Chart nicht verfügbar", chart.error)
@@ -151,6 +157,7 @@ fun ChartScreen(
         if (onCompare != null || lines != null) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (lines != null) Chip("Halten = Linie", holdLine, color = TwColors.Accent) { holdLine = !holdLine }
                 if (lines != null) {
                     val count = app.drawings[chart.symbol].orEmpty().size
                     Chip(if (count == 0) "Linie zeichnen …" else "Linien ($count)", false, color = TwColors.Accent) { linesSheet = true }

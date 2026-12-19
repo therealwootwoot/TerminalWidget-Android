@@ -105,6 +105,10 @@ object Drawings {
     }
 
     /** Fibonacci prices from the start [p1] to the end [p2] of a move: 0 % = end, 100 % = start (retracement). */
+    /** Index of the bar under a touch at [x] (plot starts at [left], is [width] wide, [n] bars); clamped to the plot. */
+    fun barIndexAt(x: Float, left: Float, width: Float, n: Int): Int =
+        if (n <= 1 || width <= 0f) 0 else (((x - left) / width) * (n - 1)).toInt().coerceIn(0, n - 1)
+
     fun fibLevels(p1: Double, p2: Double): List<Pair<Double, Double>> = FIB.map { f -> f to (p2 - (p2 - p1) * f) }
 
     /** Converts a drawing's prices with [rate] (units of the chart currency per unit of the drawing currency). */
