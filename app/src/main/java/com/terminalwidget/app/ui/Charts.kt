@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.TextMeasurer
@@ -136,7 +137,7 @@ fun TerminalChart(
     Canvas(
         Modifier.fillMaxWidth().height(height).pointerInput(shown, onLongPress != null) {
             if (onLongPress == null) return@pointerInput
-            androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { pos ->
+            detectTapGestures(onLongPress = { pos ->
                 val i = com.terminalwidget.core.Drawings.barIndexAt(pos.x, 6.dp.toPx(), size.width - 68.dp.toPx(), shown.bars.size)
                 shown.bars.getOrNull(i)?.close?.takeIf { it > 0 }?.let {
                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
