@@ -174,13 +174,15 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
                 SecondaryButton("Jetzt sichern", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
+            SecondaryButton("Handy-Daten in den Ordner schreiben", onExport, Modifier.fillMaxWidth())
+            Text("Legt eine neue Datei TerminalWidget_Handy_….json im Ordner ab (Backup-Format der App). Vorhandene Dateien, auch die des PCs, werden nie überschrieben. Es bleiben die letzten 5.", style = TwType.Caption, color = TwColors.Faint)
         }
     }
 }
 
 /** Desktop -> phone: reads the desktop's daily copy (KOPIE) from a shared folder such as OneDrive. */
 @Composable
-fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit) {
+fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit, onExport: () -> Unit = {}) {
     val on = conn.folder.isNotEmpty()
     Group(TwIcons.Import, "Desktop-Sync", "Übernimmt Depot, Buchungen, Alarme, Cash, Sparpläne, Watchlist, Zielkurse und Notizen vom PC. Am PC mit KOPIE eine Zweitkopie in einen Cloud-Ordner (z. B. OneDrive) einrichten und hier denselben Ordner wählen. Vor dem Übernehmen siehst du, was sich ändert.") {
         Row(verticalAlignment = Alignment.CenterVertically) {

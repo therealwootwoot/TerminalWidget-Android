@@ -465,7 +465,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         sync = {
                             val sc by vm.syncConn.collectAsState()
                             com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.syncCheck(true) },
-                                onOff = vm::syncOff, onAuto = vm::syncSetAuto)
+                                onOff = vm::syncOff, onAuto = vm::syncSetAuto, onExport = vm::syncExport)
                         })
                 }
             }

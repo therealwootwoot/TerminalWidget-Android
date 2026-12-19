@@ -63,5 +63,29 @@ object DesktopSyncData {
         return Found("Desktop-Dateien", STAMP.format(Instant.ofEpochMilli(newest).atZone(ZoneId.systemDefault())), files)
     }
 
+    /**
+     * Writes [text] as a NEW file "TerminalWidget_Handy_<stamp>.json" into the sync folder. Existing files
+     * are never touched; only older phone exports beyond the newest five are removed. Needs write access
+     * to the folder (granted by the picker). Returns the file name; throws when the folder is read-only.
+     */
+    fun writeExport(context: Context, dir: String, text: String): String {
+        val tree = Uri.parse(dir)
+        val cr = context.contentResolver
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val name = DesktopSync.exportName(STAMP.format(Instant.now().atZone(ZoneId.systemDefault())))
+        val target = DocumentsContract.createDocument(cr, parent, "application/json", name) ?: error("Datei konnte nicht angelegt werden")
+        try {
+            cr.openOutputStream(target, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: error("Ordner nicht beschreibbar")
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(cr, target) }
+            throw e
+        }
+        val kids = children(context, tree)
+        DesktopSync.exportsToPrune(kids.map { it.name }).forEach { old ->
+            kids.firstOrNull { it.name == old }?.let { runCatching { DocumentsContract.deleteDocument(cr, it.uri) } }
+        }
+        return name
+    }
+
     fun folderLabel(uri: String): String = AutoBackup.folderLabel(uri)
 }

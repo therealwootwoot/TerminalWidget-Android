@@ -18,6 +18,17 @@ object DesktopSync {
     val FILES = listOf("config.json", "portfolio.json", "transactions.json", "alerts.json", "cash.json", "savingsplans.json", "notes.json", "events.json", "drawings.json")
     private const val MAX_ENTRY = 8L * 1024 * 1024
 
+    private val EXPORT_RX = Regex("^TerminalWidget_Handy_\\d{8}_\\d{6}\\.json$")
+
+    /** File the phone writes into the sync folder. Always a new name, so nothing of the desktop is ever overwritten. */
+    fun exportName(stamp: String) = "TerminalWidget_Handy_$stamp.json"
+
+    fun isPhoneExport(name: String) = EXPORT_RX.matches(name)
+
+    /** Own phone exports beyond the newest [keep]; only these are ever deleted. */
+    fun exportsToPrune(names: Collection<String>, keep: Int = 5): List<String> =
+        names.filter(::isPhoneExport).sortedDescending().drop(keep)
+
     /** "yyyyMMdd_HHmmss" of a mirror file name, or null. */
     fun stampOf(name: String): String? = ZIP_RX.find(name)?.let { it.groupValues[2] + "_" + it.groupValues[3] }
 

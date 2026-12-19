@@ -113,4 +113,13 @@ class DesktopSyncTest {
         assertEquals("1 Zeichnung bei 1 Wert", p.detail)
         assertFalse(DesktopSync.parts(b, cur.copy(drawings = b.drawings!!)).single { it.key == "drawings" }.changed)
     }
+
+    @Test fun phoneExportNamesAndPruning() {
+        assertEquals("TerminalWidget_Handy_20261219_101500.json", DesktopSync.exportName("20261219_101500"))
+        assertTrue(DesktopSync.isPhoneExport("TerminalWidget_Handy_20261219_101500.json"))
+        assertTrue(!DesktopSync.isPhoneExport("portfolio.json"))
+        assertTrue(!DesktopSync.isPhoneExport("TerminalWidget_Sicherung_PC_20261219_101500.zip"))
+        val names = (1..7).map { "TerminalWidget_Handy_2026121${it}_000000.json" } + listOf("portfolio.json", "TerminalWidget_Sicherung_PC_20261201_000000.zip")
+        assertEquals(listOf("TerminalWidget_Handy_20261212_000000.json", "TerminalWidget_Handy_20261211_000000.json"), DesktopSync.exportsToPrune(names, 5))
+    }
 }

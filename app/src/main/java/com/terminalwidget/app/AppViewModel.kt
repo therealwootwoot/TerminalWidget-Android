@@ -1057,7 +1057,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncFolder(uri: Uri) {
-        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            .onFailure { runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         store.syncDir = uri.toString(); store.syncSeen = ""; store.syncError = ""
         syncCheck(true)
     }
@@ -1069,6 +1070,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.syncDir = ""; store.syncError = ""
         syncConnRefresh()
+    }
+
+    /** Phone -> folder: a copy of the phone's data as a new file. Opt-in by tapping; nothing in the folder is overwritten. */
+    fun syncExport() {
+        if (store.syncDir.isEmpty() || _syncConn.value.busy) return
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { com.terminalwidget.app.data.DesktopSyncData.writeExport(getApplication(), store.syncDir, com.terminalwidget.app.data.Backup.encode(store)) }
+            }
+            val msg = r.fold({ "Handy-Daten geschrieben: $it" }, { "Export fehlgeschlagen: " + (com.terminalwidget.core.DesktopSync.errorText(it)) })
+            _state.update { it.copy(message = msg) }
+        }
     }
 
     fun syncSetAuto(on: Boolean) { store.syncAuto = on; syncConnRefresh() }
