@@ -174,8 +174,6 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
                 SecondaryButton("Jetzt sichern", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
-            SecondaryButton("Handy-Daten in den Ordner schreiben", onExport, Modifier.fillMaxWidth())
-            Text("Legt eine neue Datei TerminalWidget_Handy_….json im Ordner ab (Backup-Format der App). Vorhandene Dateien, auch die des PCs, werden nie überschrieben. Es bleiben die letzten 5.", style = TwType.Caption, color = TwColors.Faint)
         }
     }
 }
@@ -205,6 +203,8 @@ fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick:
                 SecondaryButton("Jetzt prüfen", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
+            SecondaryButton("Handy-Daten in den Ordner schreiben", onExport, Modifier.fillMaxWidth())
+            Text("Legt eine neue Datei TerminalWidget_Handy_….json im Ordner ab (Backup-Format der App). Vorhandene Dateien, auch die des PCs, werden nie überschrieben. Es bleiben die letzten 5.", style = TwType.Caption, color = TwColors.Faint)
         }
     }
 }
