@@ -2,6 +2,9 @@ package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +61,7 @@ object Markets {
 fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         item { MarketSummary(quotes) }
+        item(key = "exchanges") { ExchangesCard() }
         Markets.groups.forEach { g ->
             item(key = "h" + g.title) { SectionHeader(g.title) }
             when (g.style) {
@@ -174,4 +178,30 @@ private fun MarketRow(it: Markets.Item, q: Quote?, onClick: () -> Unit) {
             ChangePill(pct, style = TwType.Caption)
         }
     }
+}
+
+/** Opening status of the big exchanges in Vienna time, with holidays (static calendar). */
+@Composable
+private fun ExchangesCard() {
+    val now by androidx.compose.runtime.produceState(java.time.ZonedDateTime.now()) {
+        while (true) { value = java.time.ZonedDateTime.now(); kotlinx.coroutines.delay(30_000) }
+    }
+    val rows = androidx.compose.runtime.remember(now.toLocalDate(), now.hour, now.minute) { com.terminalwidget.core.Exchanges.statusAll(now) }
+    SectionHeader("Börsen · Wiener Zeit")
+    TwCard(padding = 0.dp) {
+        rows.forEachIndexed { i, st ->
+            if (i > 0) Hairline(start = 16.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (st.open) TwColors.Up else TwColors.Faint))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(st.exchange.name, style = TwType.Label, color = TwColors.Text)
+                    Text(st.note, style = TwType.Caption, color = if (st.open) TwColors.Up else TwColors.Muted)
+                }
+                Text(st.hours, style = TwType.Caption, color = TwColors.Muted)
+            }
+        }
+    }
+    Text("Reguläre Handelszeiten ohne Vor- und Nachbörse. Halbtage und Sonderschließungen sind nicht berücksichtigt.",
+        style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
 }

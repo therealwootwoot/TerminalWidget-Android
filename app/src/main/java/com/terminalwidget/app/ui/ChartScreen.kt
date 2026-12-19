@@ -219,6 +219,37 @@ fun ChartScreen(
             }
         }
 
+        if (quote != null) {
+            val own = app.targets[chart.symbol]
+            val p0 = app.positions.firstOrNull { it.ticker == chart.symbol }
+            val v0 = p0?.let { Portfolio.value(it, quote, app.fx, app.base) }
+            val total = app.summary.marketValue
+            val days = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() }?.let {
+                runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(it.take(10))).toInt() }.getOrNull()
+            }
+            val hints = androidx.compose.runtime.remember(quote, own, p0, app.summary, days) {
+                com.terminalwidget.core.Signals.hints(com.terminalwidget.core.Signals.Input(
+                    quote, targetPct = own?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, quote, app.fx) },
+                    gainPct = v0?.pnlPct, weightPct = v0?.marketValue?.takeIf { total > 0 }?.let { it / total * 100 }, earningsDays = days))
+            }
+            if (hints.isNotEmpty()) {
+                SectionHeader("Hinweise aus deinen Daten")
+                TwCard {
+                    hints.forEachIndexed { i, h ->
+                        if (i > 0) { Spacer(Modifier.height(8.dp)); Hairline(); Spacer(Modifier.height(8.dp)) }
+                        Text(h.title, style = TwType.Label, color = when (h.tone) {
+                            com.terminalwidget.core.Signals.Tone.POSITIVE -> TwColors.Up
+                            com.terminalwidget.core.Signals.Tone.NEGATIVE -> TwColors.Warn
+                            else -> TwColors.Text
+                        })
+                        Text(h.detail, style = TwType.Caption, color = TwColors.Muted)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(com.terminalwidget.core.Signals.DISCLAIMER, style = TwType.Caption, color = TwColors.Faint)
+                }
+            }
+        }
+
         val pos = app.positions.firstOrNull { it.ticker == chart.symbol }
         if (pos != null) {
             val v = Portfolio.value(pos, quote, app.fx, app.base)
