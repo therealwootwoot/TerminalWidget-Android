@@ -424,7 +424,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 openSyncReview(files, name, com.terminalwidget.core.DesktopSync.stampOf(name) ?: "", manual = true)
                 return@launch
             }
-            val text = bytes.toString(Charsets.UTF_8)
+            var text = bytes.toString(Charsets.UTF_8)
+            if (com.terminalwidget.core.BackupCrypto.isEncrypted(text)) {
+                val plain = store.backupPass.takeIf { it.isNotEmpty() }?.let { com.terminalwidget.core.BackupCrypto.decrypt(text, it) }
+                if (plain == null) {
+                    _state.update { it.copy(message = "Verschlüsselte Sicherung: Passwort unter Mehr > Automatische Sicherung eintragen (dasselbe wie beim Sichern) und die Datei noch einmal wählen") }
+                    return@launch
+                }
+                text = plain
+            }
             if (Backup.isBackup(text)) {
                 _pendingBackup.value = text
                 return@launch
@@ -983,6 +991,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _exDays = MutableStateFlow(store.dividendReminder)
     val exDays: StateFlow<Boolean> = _exDays.asStateFlow()
     fun setExDays(on: Boolean) { store.dividendReminder = on; _exDays.value = on }
+    private val _backupPassSet = MutableStateFlow(store.backupPass.isNotEmpty())
+    val backupPassSet: StateFlow<Boolean> = _backupPassSet.asStateFlow()
+    fun setBackupPass(p: String) {
+        store.backupPass = p; _backupPassSet.value = p.isNotEmpty()
+        _state.update { it.copy(message = if (p.isEmpty()) "Sicherungen werden nicht mehr verschlüsselt" else "Neue automatische Sicherungen sind verschlüsselt. Passwort gut merken: ohne es sind sie nicht lesbar.") }
+    }
+    private val _quiet = MutableStateFlow(store.quietHours)
+    val quiet: StateFlow<String> = _quiet.asStateFlow()
+    fun setQuiet(spec: String) { store.quietHours = spec; _quiet.value = spec }
     fun testReport() { viewModelScope.launch { com.terminalwidget.app.data.ReportWorker.test(getApplication()) } }
 
     private val _appLock = MutableStateFlow(store.appLock)

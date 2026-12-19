@@ -181,6 +181,11 @@ class Store(context: Context) {
         get() = prefs.getString("ibkr_query", "") ?: ""
         set(v) = prefs.edit().putString("ibkr_query", v).apply()
 
+    /** Password for encrypted automatic backups, kept with the Keystore key; "" = backups stay plain. */
+    var backupPass: String
+        get() = Secret.unprotect(prefs.getString("backup_pass", null))
+        set(v) = prefs.edit().putString("backup_pass", if (v.isEmpty()) "" else Secret.protect(v)).apply()
+
     /** Flex token, encrypted with a Keystore key; "" when not remembered. */
     var ibkrToken: String
         get() = Secret.unprotect(prefs.getString("ibkr_token", null))
@@ -194,6 +199,10 @@ class Store(context: Context) {
     var dividendReminder: Boolean
         get() = prefs.getBoolean("dividend_reminder", true)
         set(v) = prefs.edit().putBoolean("dividend_reminder", v).apply()
+    /** quiet hours for alert notifications, "22-7" or "" = off (see core QuietHours) */
+    var quietHours: String
+        get() = prefs.getString("quiet_hours", "") ?: ""
+        set(v) = prefs.edit().putString("quiet_hours", v).apply()
     var reportEvening: Boolean
         get() = prefs.getBoolean("report_evening", true)
         set(v) = prefs.edit().putBoolean("report_evening", v).apply()

@@ -80,6 +80,7 @@ object Notifier {
             .setContentText(hit.text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(hit.text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(com.terminalwidget.core.QuietHours.isQuiet(Store(context).quietHours, System.currentTimeMillis()))
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()

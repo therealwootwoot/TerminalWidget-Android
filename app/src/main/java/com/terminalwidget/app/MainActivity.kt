@@ -454,13 +454,15 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         },
                         report = {
                             val r by vm.report.collectAsState()
+                            com.terminalwidget.app.ui.QuietHoursGroup(vm.quiet.collectAsState().value, vm::setQuiet)
                             com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm::setReport, onTest = vm::testReport, exDays = vm.exDays.collectAsState().value, onExDays = vm::setExDays)
                         },
                         appLock = vm.appLock.collectAsState().value,
                         onAppLock = vm::setAppLock,
                         backup = {
                             val b by vm.backupConn.collectAsState()
-                            AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff)
+                            AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff,
+                                passSet = vm.backupPassSet.collectAsState().value, onPass = vm::setBackupPass)
                         },
                         sync = {
                             val sc by vm.syncConn.collectAsState()

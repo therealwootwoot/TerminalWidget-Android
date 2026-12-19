@@ -155,7 +155,8 @@ private fun Group(icon: ImageVector, title: String, hint: String? = null, tint: 
 
 /** Daily backup into a folder of the user's choice (e.g. Google Drive), the newest 14 are kept. */
 @Composable
-fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit) {
+fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit,
+                    passSet: Boolean = false, onPass: (String) -> Unit = {}) {
     val on = conn.folder.isNotEmpty()
     Group(TwIcons.Shield, "Automatische Sicherung", "Legt täglich eine Sicherung in einem Ordner deiner Wahl ab, z. B. Google Drive oder Downloads. Die letzten ${com.terminalwidget.app.data.AutoBackup.KEEP} bleiben erhalten.") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,6 +175,15 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
                 SecondaryButton("Jetzt sichern", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
+            var pass by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+            androidx.compose.material3.OutlinedTextField(pass, { pass = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(if (passSet) "Verschlüsselt: neues Passwort setzen" else "Passwort zum Verschlüsseln (optional)") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Passwort speichern", { onPass(pass); pass = "" }, Modifier.weight(1f))
+                if (passSet) SecondaryButton("Verschlüsselung aus", { onPass("") }, Modifier.weight(1f))
+            }
+            Text("Neue automatische Sicherungen (AES-256) sind dann ohne das Passwort nicht lesbar, auch nicht in OneDrive oder Drive. Passwort vergessen = Sicherung verloren. Beim Wiederherstellen dasselbe Passwort hier eintragen.", style = TwType.Caption, color = TwColors.Faint)
         }
     }
 }
@@ -258,5 +268,15 @@ fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean)
             androidx.compose.material3.Switch(exDays, onExDays)
         }
         SecondaryButton("Jetzt Probe senden", onTest)
+    }
+}
+
+/** Quiet hours: alerts that fire then show up silently. */
+@Composable
+fun QuietHoursGroup(spec: String, onChange: (String) -> Unit) {
+    Group(TwIcons.Bell, "Ruhezeit für Alarme", "In dieser Zeit erscheinen Alarme weiterhin, aber ohne Ton und Vibration.") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.terminalwidget.core.QuietHours.PRESETS.forEach { (key, label) -> Chip(label, key == spec) { onChange(key) } }
+        }
     }
 }

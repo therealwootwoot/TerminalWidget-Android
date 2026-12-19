@@ -39,7 +39,7 @@ data class Alert(
 }
 
 enum class AlertKind(val portfolio: Boolean = false) {
-    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, PFVAL(true), PFPCT(true);
+    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, WEIGHT, PFVAL(true), PFPCT(true);
 
     companion object {
         /** Order matters: "Depot Tag% >=" is a portfolio alert, "Tag% >=" a ticker alert. */
@@ -56,6 +56,7 @@ enum class AlertKind(val portfolio: Boolean = false) {
             c.startsWith("Volumen") -> VOL
             c.startsWith("Trend") -> TREND
             c.startsWith("Gap%") -> GAP      // 28.0: opening gap against the previous close
+            c.startsWith("Gewicht") -> WEIGHT
             c.endsWith("Cross") -> CROSS     // 28.0: SMA50 / SMA200 cross (daily bars)
             else -> PRICE
         }
@@ -84,6 +85,8 @@ data class AlertContext(
     val crossDeathDays: Int? = null,
     /** today's volume so far against the usual volume up to the same time of day (Get-RelativeVolume) */
     val relVol: Double? = null,
+    /** share of the position in the depot value, in % */
+    val weightPct: Double? = null,
     /** for trend lines; 0 = now */
     val nowMs: Long = 0,
 )
@@ -100,7 +103,7 @@ object Alerts {
         ">=", "<=", "Tag% >=", "Tag% <=", "RSI >=", "RSI <=", "> SMA", "< SMA",
         "Trailing %", "EK% >=", "EK% <=", "52W Hoch", "52W Tief", "Volumen x",
         "Gap% >=", "Gap% <=", "Golden Cross", "Death Cross",
-        "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
+        "Gewicht >=", "Gewicht <=", "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
     )
 
     fun targetHint(condition: String): String = when (AlertKind.of(condition)) {
@@ -112,6 +115,7 @@ object Alerts {
         AlertKind.HIGH52 -> "Abstand zum 52W-Hoch in %, 0 = neues Hoch"
         AlertKind.LOW52 -> "Abstand zum 52W-Tief in %, 0 = neues Tief"
         AlertKind.VOL -> "Vielfaches des normalen Volumens, z. B. 2"
+        AlertKind.WEIGHT -> "Anteil der Position am Depot in %, z. B. 25"
         AlertKind.PFVAL -> "Depotwert in der Alarmwährung"
         AlertKind.PFPCT -> "Tagesänderung des Depots in %"
         AlertKind.GAP -> "Eröffnungslücke zum Vortagesschluss in %, z. B. 3 oder -3"
@@ -238,6 +242,9 @@ object Alerts {
                     AlertEval(true, v, qp <= l * (1 + abs(t) / 100) + 1e-9, "Kurs ${n2(qp)}, 52W-Tief ${n2(l)} (${sgn(v)})")
                 }
             }
+            AlertKind.WEIGHT -> ctx.weightPct?.let { v ->
+                AlertEval(true, v, cmp(v, condition, t), "Anteil am Depot ${n1(v)} % (Ziel ${condition.substring(7).trim()} ${n1(t)} %)")
+            } ?: no
             AlertKind.PFVAL -> ctx.pfValue?.let { v ->
                 AlertEval(true, v, cmp(v, condition, t), "Depotwert ${n2(v)} $currency (Ziel ${condition.substring(5).trim()} ${n2(t)})")
             } ?: no
@@ -341,6 +348,7 @@ object Alerts {
             AlertKind.TREND -> "${a.condition} Linie (${n2(a.p1)} → ${n2(a.p2)})"
             AlertKind.GAP -> "${a.condition} ${n2(t)} %"
             AlertKind.CROSS -> "${a.condition} (≤ ${Fmt.number(maxOf(1.0, t), 0)} T)"
+            AlertKind.WEIGHT -> "${a.condition} ${n1(t)} %"
             AlertKind.PFVAL -> "${a.condition} ${Fmt.number(t, 0)} ${a.currency}"
             else -> "${a.condition} ${n2(t)} ${a.currency}"
         }
