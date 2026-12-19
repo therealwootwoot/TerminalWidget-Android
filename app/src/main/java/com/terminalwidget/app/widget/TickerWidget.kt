@@ -131,6 +131,8 @@ class TickerWidget : GlanceAppWidget() {
             runCatching { TickerWidget().updateAll(context) }
             runCatching { DepotWidget().updateAll(context) }
             runCatching { AlertsWidget().updateAll(context) }
+            runCatching { ReportWidget().updateAll(context) }
+            runCatching { MiniChartWidget().updateAll(context) }
         }
     }
 }

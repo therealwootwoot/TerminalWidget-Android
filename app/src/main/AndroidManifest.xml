@@ -38,6 +38,28 @@
                 android:resource="@xml/ticker_widget_info" />
         </receiver>
         <receiver
+            android:name=".widget.ReportWidgetReceiver"
+            android:exported="true"
+            android:label="@string/report_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/report_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiniChartWidgetReceiver"
+            android:exported="true"
+            android:label="@string/minichart_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/minichart_widget_info" />
+        </receiver>
+        <receiver
             android:name=".widget.AlertsWidgetReceiver"
             android:exported="true"
             android:label="@string/alerts_widget_name">
