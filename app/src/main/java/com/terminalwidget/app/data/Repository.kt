@@ -94,10 +94,13 @@ object Repository {
         val now = System.currentTimeMillis()
         val summary = Portfolio.summarize(positions, quotes, fx, store.baseCurrency)
         val pfLive = positions.isNotEmpty() && positions.all { it.ticker in live } && summary.incomplete == 0
-        val (updated, hits) = Alerts.check(alerts, now) { a ->
-            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null, cross)
+        // the quote round took a while: check the alerts as they are NOW, so edits made meanwhile
+        // (new, deleted, snoozed, re-armed) are not overwritten with the list from before the round
+        val current = store.alerts
+        val (updated, hits) = Alerts.check(current, now) { a ->
+            alertContext(a, quotes, live, fx, store.positions, if (pfLive) summary else null, cross)
         }
-        if (updated != alerts) store.alerts = updated
+        if (updated != current) store.alerts = updated
         if (hits.isNotEmpty()) {
             store.alertLog = store.alertLog + hits.map { StateCodec.LogEntry(now, it.alert.ticker, it.text) }
             hits.forEach { Notifier.alert(context, it) }

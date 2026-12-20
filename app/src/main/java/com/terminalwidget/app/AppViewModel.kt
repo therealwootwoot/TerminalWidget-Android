@@ -287,9 +287,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeSymbol(symbol: String) {
         val before = store.watchlist
+        val listId = store.activeWatchlist
         _undo.value = Undo("$symbol entfernt") {
-            store.watchlist = before
-            _state.update { it.copy(watchlist = store.watchlist) }
+            // back into the list it came from, even if another list is open by now
+            store.setWatchlistOf(listId, before)
+            _state.update { it.copy(watchlist = store.watchlist, listSymbols = store.watchlists.associate { r -> r.id to store.watchlistOf(r.id) }) }
         }
         store.watchlist = store.watchlist - symbol
         _state.update { it.copy(watchlist = store.watchlist) }
