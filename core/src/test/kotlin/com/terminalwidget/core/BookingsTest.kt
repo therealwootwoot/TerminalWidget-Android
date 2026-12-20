@@ -34,7 +34,7 @@ class BookingsTest {
         )
         val sp = listOf("2024-06-10" to 10.0)
         val p = assertNotNull(Bookings.position(l, "NVDA", sp))
-        assertEquals(70.0, p.shares, 1e-9)                       // 10*10 + 20 - 30
+        assertEquals(90.0, p.shares, 1e-9)                       // 10*10 + 20 - 30
         assertEquals((100 * 60.0 + 20 * 120.0) / 120, p.avgPrice, 1e-9)
         assertEquals((130 - 70.0) * 30, p.realized, 1e-9)
         assertEquals(1, p.splits)
@@ -45,7 +45,7 @@ class BookingsTest {
     @Test fun splitAfterLastBookingAndMapApi() {
         val l = listOf(tx("2024-01-10", "Kauf", 4.0, 400.0))
         val ps = Bookings.positions(l, mapOf("NVDA" to listOf("2024-07-01" to 4.0, "2025-01-01" to 2.0)))
-        assertEquals(listOf(Position("NVDA", 32.0, 12.5, "USD")), ps)
+        assertEquals(listOf(Position("NVDA", 32.0, 50.0, "USD")), ps)
         // a split in front of the first booking does nothing; no holding, nothing to multiply
         assertEquals(4.0, Bookings.position(l, "NVDA", listOf("2023-01-01" to 10.0))!!.shares, 1e-9)
         // nonsense ratios are ignored
