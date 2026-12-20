@@ -49,6 +49,8 @@ data class BookedPosition(
     val used: Int,
     val skipped: Int,
     val clamped: Boolean,
+    /** how many stock splits were applied to the holding */
+    val splits: Int = 0,
 )
 
 object Bookings {
@@ -90,9 +92,11 @@ object Bookings {
 
     /**
      * Replays buys and sells in date order. Bookings in another currency than the first
-     * are skipped; a sell larger than the holding is clamped.
+     * are skipped; a sell larger than the holding is clamped. [splits] (date "yyyy-MM-dd" to ratio, e.g. 10.0 for
+     * 10:1) multiply the holding and divide the average price from their date on, a booking on the split date
+     * counts as after the split (Get-PositionFromTransactions -Splits).
      */
-    fun position(all: List<Transaction>, ticker: String): BookedPosition? {
+    fun position(all: List<Transaction>, ticker: String, splits: List<Pair<String, Double>> = emptyList()): BookedPosition? {
         val sym = ticker.trim().uppercase()
         val rows = all.withIndex().filter { it.value.ticker.uppercase() == sym && it.value.isTrade }
             .sortedWith(compareBy({ it.value.date }, { it.index })).map { it.value }
@@ -104,7 +108,12 @@ object Bookings {
         var used = 0
         var skipped = 0
         var clamped = false
+        val spl = splits.filter { it.second > 0 && it.second.isFinite() }.sortedBy { it.first }
+        var k = 0
+        var splitN = 0
+        fun applySplit(ratio: Double) { if (sh > 0) { sh *= ratio; avg /= ratio; splitN++ } }
         for (t in rows) {
+            while (k < spl.size && spl[k].first <= t.date) applySplit(spl[k++].second)
             val c = t.currency.uppercase().ifBlank { "EUR" }
             if (cur.isEmpty()) cur = c
             if (c != cur || t.shares <= 0 || t.price <= 0) { skipped++; continue }
@@ -120,13 +129,15 @@ object Bookings {
             }
             used++
         }
-        return BookedPosition(sym, sh, avg, cur, real, used, skipped, clamped)
+        // splits after the last booking change today's holding too
+        while (k < spl.size) applySplit(spl[k++].second)
+        return BookedPosition(sym, sh, avg, cur, real, used, skipped, clamped, splitN)
     }
 
     /** Positions from all bookings (only tickers still held). */
-    fun positions(all: List<Transaction>): List<Position> =
+    fun positions(all: List<Transaction>, splits: Map<String, List<Pair<String, Double>>> = emptyMap()): List<Position> =
         all.filter { it.isTrade }.map { it.ticker.uppercase() }.distinct().mapNotNull { s ->
-            position(all, s)?.takeIf { it.shares > 0.000001 }?.let { Position(it.ticker, it.shares, it.avgPrice, it.currency) }
+            position(all, s, splits[s] ?: emptyList())?.takeIf { it.shares > 0.000001 }?.let { Position(it.ticker, it.shares, it.avgPrice, it.currency) }
         }
 
     /** The realized result of a new sell, stored with the booking like the desktop does. */

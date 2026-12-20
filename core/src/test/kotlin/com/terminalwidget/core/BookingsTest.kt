@@ -26,6 +26,32 @@ class BookingsTest {
         assertEquals(listOf(Position("NVDA", 15.0, 110.5, "USD")), Bookings.positions(l))
     }
 
+    @Test fun splitsMultiplyHoldingAndDivideAverage() {
+        val l = listOf(
+            tx("2024-01-10", "Kauf", 10.0, 600.0),
+            tx("2024-06-10", "Kauf", 20.0, 120.0),   // on the split date: already after the split
+            tx("2024-09-01", "Verkauf", 30.0, 130.0),
+        )
+        val sp = listOf("2024-06-10" to 10.0)
+        val p = assertNotNull(Bookings.position(l, "NVDA", sp))
+        assertEquals(70.0, p.shares, 1e-9)                       // 10*10 + 20 - 30
+        assertEquals((100 * 60.0 + 20 * 120.0) / 120, p.avgPrice, 1e-9)
+        assertEquals((130 - 70.0) * 30, p.realized, 1e-9)
+        assertEquals(1, p.splits)
+        // without the split event the old result stays
+        assertEquals(0.0, Bookings.position(l, "NVDA")!!.shares, 1e-9)
+    }
+
+    @Test fun splitAfterLastBookingAndMapApi() {
+        val l = listOf(tx("2024-01-10", "Kauf", 4.0, 400.0))
+        val ps = Bookings.positions(l, mapOf("NVDA" to listOf("2024-07-01" to 4.0, "2025-01-01" to 2.0)))
+        assertEquals(listOf(Position("NVDA", 32.0, 12.5, "USD")), ps)
+        // a split in front of the first booking does nothing; no holding, nothing to multiply
+        assertEquals(4.0, Bookings.position(l, "NVDA", listOf("2023-01-01" to 10.0))!!.shares, 1e-9)
+        // nonsense ratios are ignored
+        assertEquals(4.0, Bookings.position(l, "NVDA", listOf("2024-02-01" to 0.0, "2024-03-01" to Double.NaN))!!.shares, 1e-9)
+    }
+
     @Test fun sellClampedAndRealizedStored() {
         val l = listOf(tx("2025-01-10", "Kauf", 2.0, 100.0))
         val s = Bookings.withRealized(l, tx("2025-02-01", "Verkauf", 2.0, 130.0, 1.0))

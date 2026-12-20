@@ -489,15 +489,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteTransaction(id: String) = setTransactions(store.transactions.filterNot { it.id == id })
 
+    /**
+     * Rebuilds the positions of [tickers] from the bookings, with the stock splits Yahoo knows (a position bought
+     * before a split must show the shares after it). Tickers whose splits could not be loaded stay as they are;
+     * they are returned.
+     */
+    private suspend fun rebuildPositions(tickers: Set<String>): Set<String> {
+        val want = tickers.map { it.uppercase() }.toSet()
+        val sp = com.terminalwidget.app.data.SplitData.load(store.transactions, want)
+        val ok = want - sp.failed
+        val tx = store.transactions.filter { it.ticker.uppercase() in ok }
+        var list = store.positions.filterNot { it.ticker.uppercase() in ok }
+        Bookings.positions(tx, sp.splits).forEach { list = Portfolio.upsert(list, it) }
+        store.positions = list
+        _state.update { it.copy(positions = list) }
+        return sp.failed
+    }
+
     /** Rebuilds all positions that have bookings from the bookings (Get-PositionFromTransactions). */
     fun rebuildPositionsFromBookings() {
-        val tx = store.transactions
-        val booked = tx.filter { it.isTrade }.map { it.ticker }.toSet()
-        val fromTx = Bookings.positions(tx)
-        var list = store.positions.filterNot { it.ticker in booked }
-        fromTx.forEach { list = Portfolio.upsert(list, it) }
-        store.positions = list
-        _state.update { it.copy(positions = list, message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet") }
+        val booked = store.transactions.filter { it.isTrade }.map { it.ticker.uppercase() }.toSet()
+        if (booked.isEmpty()) { _state.update { it.copy(message = "Keine Käufe oder Verkäufe gebucht") }; return }
+        _state.update { it.copy(message = "Positionen werden neu berechnet (Splits prüfen) …") }
+        viewModelScope.launch {
+            val failed = rebuildPositions(booked)
+            _state.update {
+                it.copy(message = "Positionen aus ${booked.size - failed.size} Werten mit Buchungen neu berechnet" +
+                    if (failed.isEmpty()) "" else "; nicht angepasst, weil die Splits nicht ladbar waren (offline?): " + failed.sorted().joinToString(", "))
+            }
+            refresh()
+        }
     }
 
     // ---- Dividend center ----
@@ -669,16 +690,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         add.sortedBy { it.date }.forEach { all = all + Bookings.withRealized(all, it) }
         setTransactions(all)
         _csv.value = null
-        if (updatePositions) {
-            val touched = add.filter { it.isTrade }.map { it.ticker }.toSet()
-            var list = store.positions.filterNot { it.ticker in touched }
-            Bookings.positions(all).filter { it.ticker in touched }.forEach { list = Portfolio.upsert(list, it) }
-            store.positions = list
-        }
         val okTrades = review.rows.count { it.ok && !it.cash }
-        _state.value = loadState().copy(message = "${add.size} Buchungen übernommen" + (if (add.size < okTrades) ", Doppelte übersprungen" else "") +
-            (if (nCash > 0) ", $nCash Cash-Einträge" else ""))
-        refresh()
+        val msg = "${add.size} Buchungen übernommen" + (if (add.size < okTrades) ", Doppelte übersprungen" else "") +
+            (if (nCash > 0) ", $nCash Cash-Einträge" else "")
+        _state.value = loadState().copy(message = msg)
+        if (!updatePositions) { refresh(); return }
+        val touched = add.filter { it.isTrade }.map { it.ticker.uppercase() }.toSet()
+        viewModelScope.launch {
+            val failed = rebuildPositions(touched)
+            _state.update { it.copy(message = msg + if (failed.isEmpty()) "" else "; Positionen von ${failed.sorted().joinToString(", ")} nicht angepasst (Splits nicht ladbar, später unter Buchungen neu berechnen)") }
+            refresh()
+        }
     }
 
     // ---- Alerts ----
@@ -1191,10 +1213,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun ibkrClose() { ibkrJob?.cancel(); _ibkr.value = IbkrUi() }
 
     /** Books the chosen rows, rebuilds their positions, compares with IBKR and optionally takes over IBKR's positions. */
-    fun ibkrImport(applyPositions: Boolean) {
+    fun ibkrImport(applyPositions: Boolean) { viewModelScope.launch { ibkrImportNow(applyPositions) } }
+
+    private suspend fun ibkrImportNow(applyPositions: Boolean) {
         store.ibkrLastNew = 0
         ibkrConnRefresh()
         val u = _ibkr.value
+        if (u.busy) return // a second tap while the first import still loads the splits
         val r = u.report ?: return
         val rows = u.use.sorted().map { u.plan[it] }.filter { it.state != PlanState.KNOWN && it.symbol.isNotEmpty() }
         val withPos = r.hasPositions && applyPositions
@@ -1206,6 +1231,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!c.enabled) c = c.switchOn(store.transactions, 0.0, today(), ::newId)
             setCash(c.copy(entries = c.entries + cashRows.map { Ibkr.toCashEntry(it.item, newId()) }))
         }
+        // stock splits of the traded tickers: positions rebuilt from bookings must show the shares after a split
+        _ibkr.update { it.copy(busy = true) }
+        val tickers = rows.map { it.symbol.uppercase() }.toSet()
+        val sp = com.terminalwidget.app.data.SplitData.load(store.transactions + rows.map { Ibkr.toTransaction(it.item, it.symbol, "") }, tickers)
         var all = store.transactions
         val syms = HashSet<String>()
         rows.forEach { row ->
@@ -1220,11 +1249,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         u.symbols.forEach { (k, v) -> if (v.isNotEmpty()) map[k] = v }
         store.ibkrSymbols = map
         // positions of the touched tickers from the bookings
-        var list = store.positions.filterNot { it.ticker in syms }
-        Bookings.positions(all).filter { it.ticker in syms }.forEach { list = Portfolio.upsert(list, it) }
+        // tickers whose splits could not be loaded keep their position (a rebuild without the split would be wrong)
+        val rebuild = syms - sp.failed
+        var list = store.positions.filterNot { it.ticker in rebuild }
+        Bookings.positions(all, sp.splits).filter { it.ticker in rebuild }.forEach { list = Portfolio.upsert(list, it) }
         val symbolOf: (FlexPosition) -> String = { p -> map[Ibkr.key(p)] ?: Ibkr.symbol(p.ident, p.exchange, p.currency) }
         val checks = if (r.hasPositions) Ibkr.compare(r.positions, all, symbolOf) else null
         val notes = ArrayList<String>()
+        if (sp.failed.intersect(syms).isNotEmpty()) notes += "Positionen von ${sp.failed.intersect(syms).sorted().joinToString(", ")} nicht angepasst: Splits nicht ladbar (offline?). Später unter Buchungen neu berechnen."
         var applied = false
         if (withPos) {
             val newest = all.maxOfOrNull { it.date } ?: ""
