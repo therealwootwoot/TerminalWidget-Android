@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.Planner
 import com.terminalwidget.core.ChartOptions
 import com.terminalwidget.core.ChartType
 import com.terminalwidget.core.StateCodec
@@ -29,6 +30,7 @@ object Backup {
 
     fun encode(store: Store): String {
         val o = store.chartOptions
+        val snapshot = store.snapshot()
         return buildJsonObject {
             put(MARK, 1)
             put("Created", java.time.Instant.now().toString())
@@ -37,14 +39,16 @@ object Backup {
                 buildJsonObject { put("Id", w.id); put("Name", w.name); put("Symbols", el(StateCodec.encodeWatchlist(store.watchlistOf(w.id)))) }
             }))
             put("ActiveWatchlist", store.activeWatchlist)
-            put("Portfolio", el(StateCodec.encodePositions(store.positions)))
-            put("Transactions", el(StateCodec.encodeTransactions(store.transactions)))
+            put("WidgetWatchlist", store.widgetWatchlist)
+            put("RebalanceTargets", el(Planner.encodeTargets(store.rebalanceTargets)))
+            put("Portfolio", el(StateCodec.encodePositions(snapshot.positions)))
+            put("Transactions", el(StateCodec.encodeTransactions(snapshot.transactions)))
             put("Alerts", el(StateCodec.encodeAlerts(store.alerts)))
             put("AlertLog", el(StateCodec.encodeLog(store.alertLog)))
             put("Cash", el(StateCodec.encodeCash(store.cash)))
             put("OwnTargets", el(com.terminalwidget.core.TickerMeta.encodeTargets(store.targets)))
             put("Notes", el(com.terminalwidget.core.TickerMeta.encodeNotes(store.notes)))
-            put("SavingsPlans", el(SavingsPlans.encode(store.savingsPlans)))
+            put("SavingsPlans", el(SavingsPlans.encode(snapshot.plans)))
             put("Drawings", el(com.terminalwidget.core.Drawings.encode(store.drawings)))
             put("Settings", buildJsonObject {
                 put("Currency", store.baseCurrency)
@@ -52,6 +56,11 @@ object Backup {
                 put("ChartType", o.type.name)
                 put("Volume", o.showVolume); put("Rsi", o.showRsi); put("Sma", o.showSma); put("Vwap", o.showVwap)
                 put("Bollinger", o.showBollinger); put("Extended", o.showExtended); put("PrevClose", o.showPrevClose)
+                put("LogScale", o.logScale)
+                put("Events", o.showEvents)
+                put("Macd", o.showMacd)
+                put("Drawings", o.showDrawings)
+                put("Trades", o.showTrades)
                 put("IbkrQueryId", store.ibkrQuery)
                 put("IbkrSymbols", JsonObject(store.ibkrSymbols.mapValues { JsonPrimitive(it.value) }))
             })
@@ -78,11 +87,25 @@ object Backup {
         if (!valid) return null
         val al = StateCodec.decodeAlerts(part("Alerts"))
         val cash = StateCodec.decodeCash(part("Cash"))
-        val lists = (o["Watchlists"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull<JsonElement, Triple<String, String, List<String>>> { e ->
-            val w = e as? JsonObject ?: return@mapNotNull null
-            val id = (w["Id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-            val name = (w["Name"] as? JsonPrimitive)?.content ?: id
-            Triple(id, name, StateCodec.decodeWatchlist(w["Symbols"]?.toString()) ?: emptyList())
+        val weights = Planner.decodeTargets(part("RebalanceTargets"))
+        if ("RebalanceTargets" in o && el(Planner.encodeTargets(weights)) != o["RebalanceTargets"]) return null
+        if ("Watchlist" in o && (wl == null || el(StateCodec.encodeWatchlist(wl)) != o["Watchlist"])) return null
+        if ("Alerts" in o && (al == null || al.size != (o["Alerts"] as? kotlinx.serialization.json.JsonArray)?.size)) return null
+        if ("Cash" in o && (cash == null || el(StateCodec.encodeCash(cash)) != o["Cash"])) return null
+        val lists = o["Watchlists"]?.let { raw ->
+            val rows = raw as? kotlinx.serialization.json.JsonArray ?: return null
+            val ids = mutableSetOf<String>()
+            if (rows.isEmpty()) return null
+            rows.map { e ->
+                val w = e as? JsonObject ?: return null
+                fun string(key: String) = (w[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val id = string("Id") ?: return null
+                if (id.isBlank() || id.any { it in "|\r\n" } || !ids.add(id)) return null
+                val name = string("Name") ?: return null
+                val symbols = StateCodec.decodeWatchlist(w["Symbols"]?.toString()) ?: return null
+                if (el(StateCodec.encodeWatchlist(symbols)) != w["Symbols"]) return null
+                Triple(id, name, symbols)
+            }
         }
         if (!store.savePortfolioSnapshot(tx, pos, plans ?: store.savingsPlans)) return null
         if (!lists.isNullOrEmpty()) {
@@ -90,7 +113,11 @@ object Backup {
             store.watchlists = lists.map { WatchlistRef(it.first, it.second) }
             lists.forEach { store.setWatchlistOf(it.first, it.third) }
             (o["ActiveWatchlist"] as? JsonPrimitive)?.content?.let { store.activeWatchlist = it }
+            (o["WidgetWatchlist"] as? JsonPrimitive)?.content?.let { store.widgetWatchlist = it }
         } else wl?.let { store.watchlist = it }
+        if ("RebalanceTargets" in o) store.rebalanceTargets = weights
+        store.plansChecked = ""
+        store.plansWaiting = emptyMap()
         al?.let { store.alerts = it }
         part("AlertLog")?.let { store.alertLog = StateCodec.decodeLog(it) }
         cash?.let { store.cash = it }
@@ -102,12 +129,15 @@ object Backup {
             fun bool(k: String, d: Boolean) = (s[k] as? JsonPrimitive)?.booleanOrNull ?: d
             str("Currency")?.takeIf { it.length == 3 }?.let { store.baseCurrency = it }
             str("Timeframe")?.let { n -> Timeframe.entries.firstOrNull { it.name == n } }?.let { store.timeframe = it }
-            val d = ChartOptions()
+            val d = store.chartOptions
             store.chartOptions = ChartOptions(
                 type = str("ChartType")?.let { n -> ChartType.entries.firstOrNull { it.name == n } } ?: d.type,
                 showVolume = bool("Volume", d.showVolume), showRsi = bool("Rsi", d.showRsi), showSma = bool("Sma", d.showSma),
                 showVwap = bool("Vwap", d.showVwap), showBollinger = bool("Bollinger", d.showBollinger),
                 showExtended = bool("Extended", d.showExtended), showPrevClose = bool("PrevClose", d.showPrevClose),
+                logScale = bool("LogScale", d.logScale), showEvents = bool("Events", d.showEvents),
+                showMacd = bool("Macd", d.showMacd), showDrawings = bool("Drawings", d.showDrawings),
+                showTrades = bool("Trades", d.showTrades),
             )
             str("IbkrQueryId")?.let { store.ibkrQuery = it }
             (s["IbkrSymbols"] as? JsonObject)?.let { m -> store.ibkrSymbols = m.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.filterValues { it.isNotEmpty() } }

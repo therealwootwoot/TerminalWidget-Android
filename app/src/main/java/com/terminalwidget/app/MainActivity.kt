@@ -276,9 +276,9 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     }
     LaunchedEffect(detail) { detail?.let { vm.openChart(it) } }
     // an open chart reloads itself: every minute intraday, every 5 minutes otherwise
-    androidx.compose.runtime.DisposableEffect(detail != null) {
+    androidx.lifecycle.compose.LifecycleStartEffect(detail) {
         if (detail != null) vm.startChartLive()
-        onDispose { vm.stopChartLive() }
+        onStopOrDispose { vm.stopChartLive() }
     }
     BackHandler(enabled = detail != null) { detail = null }
     BackHandler(enabled = detail == null && tab != Tab.Watchlist) { tab = Tab.Watchlist }
@@ -405,7 +405,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
                                 DepotSection.Years -> {
                                     val an by vm.analysis.collectAsState()
-                                    LaunchedEffect(state.transactions.size) { if (state.transactions.isNotEmpty()) vm.loadAnalysis() }
+                                    LaunchedEffect(state.transactions, state.positions, state.base) { if (state.transactions.isNotEmpty()) vm.loadAnalysis() }
                                     YearsView(state, fxh = an.fx)
                                 }
                                 DepotSection.Plans -> com.terminalwidget.app.ui.SavingsPlansView(state, onSave = vm::savePlan, onDelete = vm::deletePlan,

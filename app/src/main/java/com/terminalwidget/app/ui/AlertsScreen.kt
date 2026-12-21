@@ -190,7 +190,10 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
     val t2 = if (AlertKind.of(cond2) == AlertKind.SMA) 0.0 else Fmt.parseDecimal(target2)
     val sym = if (kind.portfolio) Alerts.PORTFOLIO_TICKER else Yahoo.cleanSymbol(ticker)
     val comboErr = if (two) Alerts.combinationError(cond, cond2) else ""
-    val ok = sym.isNotEmpty() && t != null && (!two || (t2 != null && comboErr.isEmpty()))
+    val needsTarget = kind == AlertKind.TARGET || (two && AlertKind.of(cond2) == AlertKind.TARGET)
+    val missingTarget = needsTarget && sym !in state.targets
+    val ok = sym.isNotEmpty() && !missingTarget && t != null && t.isFinite() && (kind != AlertKind.TARGET || t >= 0) &&
+        (!two || (t2 != null && t2.isFinite() && (AlertKind.of(cond2) != AlertKind.TARGET || t2 >= 0) && comboErr.isEmpty()))
 
     TwSheet(
         onDismissRequest = onDismiss,
@@ -199,7 +202,11 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!kind.portfolio) OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol") }, singleLine = true)
                 Text("Bedingung", color = TwColors.Muted, fontSize = 12.sp)
-                ChipRow(conditions, cond) { cond = it }
+                ChipRow(conditions, cond) {
+                    if (cond != it && AlertKind.of(it) == AlertKind.TARGET) target = "0"
+                    cond = it
+                }
+                if (missingTarget) Text("Bitte zuerst einen eigenen Zielkurs für dieses Symbol festlegen.", color = TwColors.Warn, fontSize = 12.sp)
                 if (kind == AlertKind.TREND) Text(Alerts.targetHint(cond), color = TwColors.Muted, fontSize = 12.sp)
                 if (!noNumber) OutlinedTextField(target, { target = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -210,7 +217,10 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
                     Checkbox(two, { two = it }); Text("Zweite Bedingung (UND)")
                 }
                 if (two) {
-                    ChipRow(Alerts.CONDITIONS, cond2) { cond2 = it }
+                    ChipRow(Alerts.CONDITIONS, cond2) {
+                        if (cond2 != it && AlertKind.of(it) == AlertKind.TARGET) target2 = "0"
+                        cond2 = it
+                    }
                     if (AlertKind.of(cond2) != AlertKind.SMA) OutlinedTextField(target2, { target2 = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond2)) },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (comboErr.isNotEmpty()) Text(comboErr, color = TwColors.Down, fontSize = 12.sp)

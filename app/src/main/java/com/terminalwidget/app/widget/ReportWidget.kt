@@ -47,22 +47,25 @@ class ReportWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val store = Store(context)
         val hide = context.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
-        val sum = Portfolio.summarize(store.positions, store.quotes, store.fx, store.baseCurrency)
+        val positions = store.positions
+        val sum = Portfolio.summarize(positions, store.quotes, store.fx, store.baseCurrency)
         val movers = sum.positions.filter { it.quote?.changePct != null }.sortedByDescending { it.quote!!.changePct!! }
         fun pct(v: Double) = (if (v >= 0) "+" else "−") + Fmt.number(abs(v), 2) + " %"
         val lines = ArrayList<Triple<String, String, Color>>()
-        movers.firstOrNull()?.let { lines += Triple("Bester: " + it.position.ticker, pct(it.quote!!.changePct!!), UP) }
+        movers.firstOrNull()?.let { lines += Triple("Bester: " + it.position.ticker, pct(it.quote!!.changePct!!), if (it.quote!!.changePct!! < 0) DOWN else UP) }
         movers.lastOrNull()?.takeIf { movers.size > 1 }?.let { lines += Triple("Schwächster: " + it.position.ticker, pct(it.quote!!.changePct!!), if (it.quote!!.changePct!! < 0) DOWN else UP) }
-        val head = if (sum.positions.isEmpty()) "Noch keine Positionen" else {
+        val head = if (sum.positions.isEmpty()) "Noch keine Positionen"
+        else if (sum.incomplete > 0 || sum.positions.any { it.dayPnl == null }) "Tagesdaten fehlen"
+        else {
             val money = Fmt.money(sum.dayPnl, sum.base).let { if (hide) it.replace(Regex("[0-9][0-9.,]*"), "••••") else it }
             (sum.dayPct?.let { pct(it) } ?: "–") + "  ·  " + money
         }
-        val syms = (store.positions.map { it.ticker } + store.watchlistOf(store.widgetWatchlist)).distinct()
+        val syms = (positions.map { it.ticker } + store.watchlistOf(store.widgetWatchlist)).distinct()
         val next = Events.calendar(store.events, syms, days = 7).sortedBy { it.date }.take(3)
         val dates = if (next.isEmpty()) "Keine Termine in 7 Tagen" else next.joinToString("  ·  ") { "${it.ticker} ${if (it.kind == Events.EARNINGS) "Zahlen" else it.kind} ${it.date.dayOfMonth}.${it.date.monthValue}." }
         val st = Exchanges.statusAll(ZonedDateTime.now())
-        val open = st.filter { it.open }.joinToString(", ") { it.exchange.name.substringBefore(' ') }.ifEmpty { "alle Börsen geschlossen" }
-        val data = Data(lines, head, if (sum.dayPnl >= 0) UP else DOWN, dates, open)
+        val open = "Stand " + java.time.LocalTime.now().withSecond(0).withNano(0) + " · " + st.filter { it.open }.joinToString(", ") { it.exchange.name.substringBefore(' ') }.let { if (it.isEmpty()) "alle Börsen geschlossen" else "Offen: $it" }
+        val data = Data(lines, head, if (sum.dayPnl == 0.0 || sum.incomplete > 0) MUTED else if (sum.dayPnl > 0) UP else DOWN, dates, open)
         provideContent { Content(data) }
     }
 
@@ -85,7 +88,7 @@ class ReportWidget : GlanceAppWidget() {
                 Spacer(GlanceModifier.height(6.dp))
                 Text(d.dates, maxLines = 2, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                 Spacer(GlanceModifier.height(4.dp))
-                Text("Offen: " + d.open, maxLines = 2, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                Text(d.open, maxLines = 2, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
         }
     }

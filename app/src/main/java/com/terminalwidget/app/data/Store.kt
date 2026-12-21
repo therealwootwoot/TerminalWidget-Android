@@ -13,7 +13,9 @@ import com.terminalwidget.core.StateCodec
 data class WatchlistRef(val id: String, val name: String)
 
 /** Persists the app state in SharedPreferences (JSON via :core StateCodec). */
-class Store(context: Context) {
+class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
+    override fun snapshot() = com.terminalwidget.core.PortfolioSnapshot(transactions, positions, savingsPlans)
+
     private val prefs = context.applicationContext.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
 
     /** First-run introduction done; users who already have data never see it. */
@@ -72,7 +74,22 @@ class Store(context: Context) {
 
     var alerts: List<Alert>
         get() = StateCodec.decodeAlerts(prefs.getString(K_ALERTS, null)) ?: emptyList()
-        set(v) = prefs.edit().putString(K_ALERTS, StateCodec.encodeAlerts(v)).apply()
+        set(v) = synchronized(alertLock) { prefs.edit().putString(K_ALERTS, StateCodec.encodeAlerts(v)).apply() }
+
+    internal fun checkAlerts(now: Long, context: (Alert) -> com.terminalwidget.core.AlertContext?) =
+        synchronized(alertLock) {
+            val before = alerts
+            val (updated, hits) = com.terminalwidget.core.Alerts.check(before, now, context)
+            if (updated != before || hits.isNotEmpty()) {
+                val editor = prefs.edit().putString(K_ALERTS, StateCodec.encodeAlerts(updated))
+                if (hits.isNotEmpty()) {
+                    val log = alertLog + hits.map { StateCodec.LogEntry(now, it.alert.ticker, it.text) }
+                    editor.putString(K_LOG, StateCodec.encodeLog(log.takeLast(LOG_MAX)))
+                }
+                editor.apply()
+            }
+            hits
+        }
 
     /** Alert history, newest last, at most [LOG_MAX] entries. */
     var alertLog: List<StateCodec.LogEntry>
@@ -269,6 +286,7 @@ class Store(context: Context) {
         set(v) = prefs.edit().putString("ibkr_symbols", kotlinx.serialization.json.JsonObject(v.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString()).apply()
 
     companion object {
+        private val alertLock = Any()
         // same start list as the desktop widget
         val DEFAULT_WATCHLIST = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN")
         private const val K_WATCHLIST = "watchlist"

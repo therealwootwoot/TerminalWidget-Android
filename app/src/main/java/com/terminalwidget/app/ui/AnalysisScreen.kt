@@ -53,7 +53,7 @@ private val BENCHMARKS = listOf("" to "Kein Vergleich", "URTH" to "MSCI World", 
 @Composable
 fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
     var range by rememberSaveable { mutableStateOf("1J") }
-    LaunchedEffect(Unit) { onLoad(data.benchSymbol, false) }
+    LaunchedEffect(state.transactions, state.positions, state.base) { onLoad(data.benchSymbol, false) }
     val base = state.base
     val fx = data.fx
     val vs = remember(data, base) {

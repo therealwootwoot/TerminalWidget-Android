@@ -62,7 +62,7 @@ fun DepotScreen(
     }
     val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("tw_ui", 0)
     var sortBy by remember { mutableStateOf(prefs.getInt("depot_sort", 0)) }
-    val byValue = remember(sum) { sum.positions.sortedByDescending { it.marketValue ?: -1.0 } }
+    val byValue = sum.positions
     val sorted = remember(sum, sortBy) {
         when (sortBy) {
             1 -> sum.positions.sortedByDescending { it.quote?.changePct ?: Double.NEGATIVE_INFINITY }
@@ -139,7 +139,7 @@ fun DepotScreen(
             TwCard(padding = 0.dp) {
                 sorted.forEachIndexed { i, v ->
                     if (i > 0) Hairline(start = 68.dp)
-                    PositionRow(v, sum.marketValue, state.base, onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
+                    PositionRow(v, sum.marketValue.takeIf { sum.incomplete == 0 }, state.base, onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
                 }
             }
         }
@@ -153,7 +153,7 @@ fun DepotScreen(
 private fun signedMoneyText(v: Double, cur: String) = (if (v >= 0) "+" else "−") + pMoney(kotlin.math.abs(v), cur)
 
 @Composable
-private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: () -> Unit, onLong: () -> Unit) {
+private fun PositionRow(v: PositionValue, total: Double?, base: String, onClick: () -> Unit, onLong: () -> Unit) {
     val p = v.position
     Row(
         Modifier.fillMaxWidth().pressable(onClick, onLong).padding(horizontal = 14.dp, vertical = 14.dp),
@@ -166,7 +166,7 @@ private fun PositionRow(v: PositionValue, total: Double, base: String, onClick: 
             v.quote?.name?.takeIf { it.isNotBlank() && !it.equals(p.ticker, true) }?.let {
                 Text(it, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val share = v.marketValue?.takeIf { total > 0 }?.let { it / total * 100 }
+            val share = if (total != null && total > 0) v.marketValue?.let { it / total * 100 } else null
             Text(
                 "${Fmt.number(p.shares, if (p.shares % 1.0 == 0.0) 0 else 4)} Stk" + (share?.let { " · ${Fmt.number(it, 1)} %" } ?: ""),
                 style = TwType.Caption, color = TwColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis,

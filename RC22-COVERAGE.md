@@ -33,3 +33,11 @@ Missing reference files or an unexplained difference leaves T3 open.
 The private Actions artifact contains the signed APK and provenance for verification.
 Before any personal handoff, check the downloaded digest and signer against that run
 and confirm all T0–T4 evidence for the same commit.
+
+## RC22 stabilization checks
+
+- Use an isolated profile for restore testing. Export a portfolio with cash, two watchlists, target weights and chart preferences. Change the data, restore once and reopen. A damaged list must leave the current holdings intact. The local safety copy is private to the app but unencrypted. The three financial collections commit together. Other settings still use separate preference edits, so a process interruption needs testing.
+- Android system backup remains enabled. Manual JSON exports contain financial data. Protect the file and verify a usable export before any signing migration. The Flex token and backup password use a device-bound Keystore key and may need re-entry on another device.
+- Exercise a target alert with notification permission denied and then granted. Check the log, quiet hours, channel settings and the notification link. A logged trigger does not guarantee delivery. Check the report widget with hidden amounts and incomplete prices.
+- Compare the installed signer and version code with the candidate. A missing or invalid TW_KEYSTORE path falls back to the repository debug key. This public key provides no trustworthy publisher identity. Retain the existing package and signer for compatibility testing. Use CI's increasing version code for an upgrade. Never uninstall a live copy to bypass a downgrade or signer mismatch.
+- Check foreground resume, offline indicators and widget refresh on a device. Exchange schedules are estimates and exclude half days and exceptional closures. Measure cold start, memory and battery on the same device before claiming quantitative gains.

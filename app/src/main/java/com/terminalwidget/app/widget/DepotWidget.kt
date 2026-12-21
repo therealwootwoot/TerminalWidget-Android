@@ -64,7 +64,7 @@ class DepotWidget : GlanceAppWidget() {
             modifier = GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 16.dp, vertical = 12.dp).clickable(depotTab),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Depot", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Text(if (sum.incomplete > 0) "Depot · Teilsumme" else "Depot", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
                 Spacer(GlanceModifier.defaultWeight())
                 val t = if (updated > 0) SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
                 Text("$t  ↻", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),

@@ -83,7 +83,7 @@ fun WatchlistScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     val uiPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("tw_ui", 0)
     var tiles by remember { mutableStateOf(uiPrefs.getBoolean("wl_tiles", false)) }
-    var order by remember(state.watchlist) { mutableStateOf(state.watchlist) }
+    var order by remember(state.activeList, state.watchlist) { mutableStateOf(state.watchlist) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
@@ -97,7 +97,7 @@ fun WatchlistScreen(
     var desc by rememberSaveable { mutableStateOf(true) }
     var sortMenu by remember { mutableStateOf(false) }
     var screen by rememberSaveable { mutableStateOf("") }
-    val list0 = remember(state.watchlist, state.quotes, sortCol, desc) {
+    val list0 = remember(state.watchlist, state.quotes, state.targets, state.fx, sortCol, desc, if (sortCol == "Markt") now / 60 else 0L) {
         if (sortCol.isEmpty()) state.watchlist else {
             val key: (String) -> Comparable<*>? = { s ->
                 val q = state.quotes[s]

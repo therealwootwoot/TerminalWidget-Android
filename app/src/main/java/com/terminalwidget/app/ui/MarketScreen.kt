@@ -1,5 +1,7 @@
 package com.terminalwidget.app.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +62,14 @@ object Markets {
 @Composable
 fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
-        item { MarketSummary(quotes) }
+        item {
+            MarketSummary(quotes)
+            if (!loading) {
+                val stamp = if (updated > 0) "Stand " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(updated))
+                    else "Kurse fehlen oder sind veraltet. Zum Aktualisieren nach unten ziehen."
+                Text(stamp, style = TwType.Caption, color = if (updated > 0) TwColors.Muted else TwColors.Warn)
+            }
+        }
         item(key = "exchanges") { ExchangesCard() }
         Markets.groups.forEach { g ->
             item(key = "h" + g.title) { SectionHeader(g.title) }
@@ -183,8 +192,14 @@ private fun MarketRow(it: Markets.Item, q: Quote?, onClick: () -> Unit) {
 /** Opening status of the big exchanges in Vienna time, with holidays (static calendar). */
 @Composable
 private fun ExchangesCard() {
-    val now by androidx.compose.runtime.produceState(java.time.ZonedDateTime.now()) {
-        while (true) { value = java.time.ZonedDateTime.now(); kotlinx.coroutines.delay(30_000) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val now by androidx.compose.runtime.produceState(java.time.ZonedDateTime.now(), owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                value = java.time.ZonedDateTime.now()
+                kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+            }
+        }
     }
     val rows = androidx.compose.runtime.remember(now.toLocalDate(), now.hour, now.minute) { com.terminalwidget.core.Exchanges.statusAll(now) }
     SectionHeader("Börsen · Wiener Zeit")

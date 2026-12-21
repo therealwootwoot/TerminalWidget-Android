@@ -34,18 +34,18 @@ object Signals {
         val out = ArrayList<Hint>()
         q.rsi?.let { r ->
             when {
-                r < 30 -> out += Hint(Tone.POSITIVE, "Überverkauft", "RSI ${n1(r)} liegt unter 30: der Kurs ist zuletzt stark gefallen. Das kann ein Einstiegspunkt sein, kann aber auch weiter fallen.")
-                r > 70 -> out += Hint(Tone.NEGATIVE, "Überkauft", "RSI ${n1(r)} liegt über 70: der Kurs ist zuletzt stark gestiegen. Teilgewinne oder Abwarten sind übliche Reaktionen.")
+                r < 30 -> out += Hint(Tone.POSITIVE, "Überverkauft", "RSI ${n1(r)} liegt unter 30: der Kurs ist zuletzt stark gefallen.")
+                r > 70 -> out += Hint(Tone.NEGATIVE, "Überkauft", "RSI ${n1(r)} liegt über 70: der Kurs ist zuletzt stark gestiegen.")
             }
         }
         q.sma?.takeIf { it > 0 && q.price > 0 }?.let { sma ->
             val d = (q.price / sma - 1) * 100
-            if (abs(d) >= 5) out += Hint(if (d > 0) Tone.NEUTRAL else Tone.NEUTRAL, if (d > 0) "Weit über dem Schnitt" else "Weit unter dem Schnitt",
+            if (abs(d) >= 5) out += Hint(Tone.NEUTRAL, if (d > 0) "Weit über dem Schnitt" else "Weit unter dem Schnitt",
                 "Der Kurs liegt ${n1(abs(d))} % ${if (d > 0) "über" else "unter"} dem gleitenden Durchschnitt (SMA 20, Stundenwerte).")
         }
         i.crossSpread?.let { s ->
             if (abs(s) < 2) out += Hint(Tone.NEUTRAL, if (s >= 0) "SMA50 knapp über SMA200" else "SMA50 knapp unter SMA200",
-                "Die Durchschnitte liegen ${n1(abs(s))} % auseinander: ein Golden oder Death Cross ist nah.")
+                "Die Durchschnitte liegen ${n1(abs(s))} % auseinander.")
         }
         q.high52DistPct()?.let { d ->
             if (d >= -3) out += Hint(Tone.NEUTRAL, "Nahe 52-Wochen-Hoch", "Nur ${n1(abs(d))} % unter dem Jahreshoch.")
@@ -56,13 +56,13 @@ object Signals {
         }
         i.targetPct?.let { t ->
             when {
-                t <= 0 -> out += Hint(Tone.NEGATIVE, "Eigenes Ziel erreicht", "Der Kurs liegt ${n1(abs(t))} % über deinem Ziel. Du wolltest hier prüfen.")
+                t <= 0 -> out += Hint(Tone.NEGATIVE, "Eigenes Ziel erreicht", "Dein Zielkurs wurde erreicht oder überschritten.")
                 t <= 5 -> out += Hint(Tone.NEUTRAL, "Nahe am eigenen Ziel", "Bis zu deinem Ziel fehlen ${n1(t)} %.")
             }
         }
         i.gainPct?.let { g ->
             when {
-                g >= 50 -> out += Hint(Tone.NEUTRAL, "Großer Buchgewinn", "${n1(g)} % über dem Einstand. Ein Teilverkauf würde Gewinn sichern, löst aber Steuer aus.")
+                g >= 50 -> out += Hint(Tone.NEUTRAL, "Großer Buchgewinn", "${n1(g)} % über dem Einstand.")
                 g <= -20 -> out += Hint(Tone.NEGATIVE, "Großer Buchverlust", "${n1(abs(g))} % unter dem Einstand. Prüfe, ob deine Begründung für den Kauf noch gilt.")
             }
         }

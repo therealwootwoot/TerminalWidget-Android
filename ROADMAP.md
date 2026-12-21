@@ -29,6 +29,27 @@ Guideline allocation: features 30%, stability/security 25%, UI/UX 20%, architect
 
 Future 1.2+ possibilities: portfolio intelligence, screening/research, historical analytics/replay, financial planning. Not authorized implementation scope.
 
-## 
-## RC22 status
-Work branch: development/rc22-stabilization, based on PR #1 head 363b7236265b12e8f162e5a274b8790f6f531e70. Main remains unchanged until review and approval. The existing PR remains open until the integrated changes are validated and an approved merge strategy is chosen.
+## RC22 development status
+
+The development branch `development/rc22-stabilization` incorporates PR #2 and the
+two commits from PR #3 through `ef8db0f`. The latter adds exchange calendars,
+rule-based chart hints, own-target alerts and two Glance widgets. Qualification
+still follows TESTING.md and RC22-COVERAGE.md. Main and stable publication require
+owner approval. Continuous live trading stays disabled.
+
+### Supabase preparation
+
+RC22 has a local `PortfolioRepository` backed by the existing Store. Its snapshot
+contains transactions, positions and savings plans. The backup writer consumes
+that snapshot. The core `PortfolioSync` interface has no transport, credentials,
+scheduler or production writes. Existing user-directed desktop flows remain separate.
+
+For the approved RC26 scope, first agree on stable record IDs, schemas, per-user
+access controls, deletion markers and a migration plan with the backend. Retain the
+last accepted revision, compare both sides against it and show changes for review.
+Send an operation ID and expected revision with each write. Reject stale writes
+and re-review conflicts. A missing remote must never erase a local portfolio.
+Before enabling writes, require a verified rollback copy, transactional local
+application, offline retry and duplicate replay tests. Expand coverage to other
+data types only after defining their merge rules. Keep tokens, cached quotes and
+device permissions out of sync.

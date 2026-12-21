@@ -4,11 +4,9 @@ import android.content.Context
 import com.terminalwidget.core.AlertContext
 import com.terminalwidget.core.AlertHit
 import com.terminalwidget.core.AlertKind
-import com.terminalwidget.core.Alerts
 import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Portfolio
 import com.terminalwidget.core.Quote
-import com.terminalwidget.core.StateCodec
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,7 +24,6 @@ object Repository {
     private val parallel = Semaphore(6)
     const val RSI_PERIOD = 14
     const val SMA_PERIOD = 20
-    /** quotes per ticker are kept for the widget and the next start */
 
     data class Result(val loaded: Int, val failed: List<String>, val hits: List<AlertHit>)
 
@@ -56,6 +53,7 @@ object Repository {
         var fx = store.fx
         val needed = Portfolio.neededCurrencies(positions, quotes, store.baseCurrency) +
             quotes.values.map { it.currency }.filter { it != "EUR" } +
+            store.targets.filterKeys { it in quotes }.values.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 } +
             alerts.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 }
         coroutineScope {
             needed.map { c -> async { parallel.withPermit { c to runCatching { YahooClient.fxPerEur(c) }.getOrNull() } } }
@@ -88,20 +86,19 @@ object Repository {
             }.awaitAll()
         }.forEach { (s, v) -> if (v != null) crossNew[s] = v }
         if (crossNew != crossOld) store.crossCache = crossNew
-        val cross = crossMap(crossNew)
+        val cross = crossMap(crossNew.filterValues { it.startsWith("$today|") })
 
         // alerts: never fire on a cached quote from an earlier round
         val now = System.currentTimeMillis()
-        val summary = Portfolio.summarize(positions, quotes, fx, store.baseCurrency)
-        val pfLive = positions.isNotEmpty() && positions.all { it.ticker in live } && summary.incomplete == 0
-        val (updated, hits) = Alerts.check(alerts, now) { a ->
-            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null, cross, store.targets)
+        val current = store.positions
+        val targets = store.targets
+        val summary = Portfolio.summarize(current, quotes, fx, store.baseCurrency)
+            .takeIf { it.incomplete == 0 && current.isNotEmpty() && current.all { p -> p.ticker in live } }
+        // Read rules again after network I/O. Serialize the short read/check/write with UI edits.
+        val hits = store.checkAlerts(now) { a ->
+            alertContext(a, quotes, live, fx, current, summary, cross, targets)
         }
-        if (updated != alerts) store.alerts = updated
-        if (hits.isNotEmpty()) {
-            store.alertLog = store.alertLog + hits.map { StateCodec.LogEntry(now, it.alert.ticker, it.text) }
-            hits.forEach { Notifier.alert(context, it) }
-        }
+        hits.forEach { Notifier.alert(context, it) }
         Result(live.size, failed, hits)
     }
 

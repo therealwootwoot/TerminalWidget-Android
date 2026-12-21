@@ -74,6 +74,30 @@ class PortfolioRecoveryTest {
         assertTrue(Store(context).plansWaiting.isEmpty())
     }
 
+    @Test fun restorePreferencesAndRejectDamagedListsBeforeWriting() {
+        val store = Store(context)
+        store.chartOptions = store.chartOptions.copy(showMacd = true, showTrades = false)
+        store.rebalanceTargets = mapOf("SAP.DE" to 25.0)
+        store.watchlist = listOf("SAP.DE")
+        val backup = Json.parseToJsonElement(Backup.encode(store)).jsonObject
+        store.chartOptions = store.chartOptions.copy(showMacd = false, showTrades = true)
+        store.rebalanceTargets = emptyMap()
+        store.watchlist = listOf("MSFT")
+        val current = listOf(Position("MSFT", 1.0, 100.0, "USD"))
+        store.positions = current
+        for (raw in listOf("[null]", """[{"Id":"main","Name":"x","Symbols":[{}]}]""")) {
+            val damaged = JsonObject(backup + ("Watchlists" to Json.parseToJsonElement(raw)))
+            assertNull(Backup.restore(store, damaged.toString()))
+            assertEquals(current, store.positions)
+            assertEquals(listOf("MSFT"), store.watchlist)
+        }
+        assertNotNull(Backup.restore(store, backup.toString()))
+        assertEquals(listOf("SAP.DE"), store.watchlist)
+        assertTrue(store.chartOptions.showMacd)
+        assertFalse(store.chartOptions.showTrades)
+        assertEquals(mapOf("SAP.DE" to 25.0), store.rebalanceTargets)
+    }
+
     @Test fun invalidBackupCannotPartiallyReplaceHoldings() {
         val store = Store(context)
         val before = listOf(Position("SAP.DE", 4.0, 15.0, "EUR"))

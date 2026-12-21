@@ -27,6 +27,7 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.width
 import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -59,7 +60,7 @@ class MiniChartWidget : GlanceAppWidget() {
     }
 
     private fun sparkline(q: Quote): Bitmap? {
-        val v = q.spark.filter { it > 0 }
+        val v = q.spark.filter { it.isFinite() && it > 0 }
         if (v.size < 3) return null
         val w = 240; val h = 64
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -74,7 +75,7 @@ class MiniChartWidget : GlanceAppWidget() {
         val path = Path()
         v.forEachIndexed { i, y ->
             val px = 4f + i * (w - 8f) / (v.size - 1)
-            val py = (h - 6f) - ((y - lo) / span).toFloat() * (h - 12f)
+            val py = if (hi == lo) h / 2f else (h - 6f) - ((y - lo) / span).toFloat() * (h - 12f)
             if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
         c.drawPath(path, paint)
@@ -95,7 +96,7 @@ class MiniChartWidget : GlanceAppWidget() {
                         Text(r.price, maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                     }
                     r.spark?.let { Image(ImageProvider(it), null, GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
-                    Spacer(GlanceModifier.defaultWeight())
+                    Spacer(GlanceModifier.width(6.dp))
                     val p = r.pct
                     Text(p?.let { (if (it >= 0) "+" else "−") + Fmt.number(abs(it), 2) + " %" } ?: "–",
                         style = TextStyle(color = ColorProvider(if (p == null) MUTED else if (p >= 0) UP else DOWN), fontSize = 12.sp, fontWeight = FontWeight.Medium))

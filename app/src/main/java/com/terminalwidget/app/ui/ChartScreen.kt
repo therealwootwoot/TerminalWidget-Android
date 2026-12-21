@@ -227,10 +227,10 @@ fun ChartScreen(
             val days = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() }?.let {
                 runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(it.take(10))).toInt() }.getOrNull()
             }
-            val hints = androidx.compose.runtime.remember(quote, own, p0, app.summary, days) {
+            val hints = androidx.compose.runtime.remember(quote, own, p0, app.summary, app.fx, days) {
                 com.terminalwidget.core.Signals.hints(com.terminalwidget.core.Signals.Input(
                     quote, targetPct = own?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, quote, app.fx) },
-                    gainPct = v0?.pnlPct, weightPct = v0?.marketValue?.takeIf { total > 0 }?.let { it / total * 100 }, earningsDays = days))
+                    gainPct = v0?.pnlPct, weightPct = v0?.marketValue?.takeIf { total > 0 && app.summary.incomplete == 0 }?.let { it / total * 100 }, earningsDays = days))
             }
             if (hints.isNotEmpty()) {
                 SectionHeader("Hinweise aus deinen Daten")

@@ -34,7 +34,7 @@ object YahooClient {
     suspend fun quote(symbol: String): Quote? = Yahoo.parseQuote(get(Yahoo.quoteUrl(symbol)))
 
     suspend fun chart(symbol: String, tf: Timeframe, extended: Boolean = true): ChartSeries? =
-        Yahoo.parseChart(get(Yahoo.chartUrl(symbol, tf, extended)))
+        withContext(Dispatchers.Default) { Yahoo.parseChart(get(Yahoo.chartUrl(symbol, tf, extended))) }
 
     suspend fun search(query: String): List<SearchHit> = Yahoo.parseSearch(get(Yahoo.searchUrl(query)))
 
