@@ -179,6 +179,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // lock again after more than 30 s in the background
         if (vm.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) { vm.unlocked = false; locked.value = true }
         vm.startAutoRefresh()
+        com.terminalwidget.app.data.CloudManager.startup(applicationContext)
     }
 
     override fun onStop() {
@@ -465,6 +466,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 passSet = vm.backupPassSet.collectAsState().value, onPass = vm::setBackupPass)
                         },
                         sync = {
+                            com.terminalwidget.app.ui.CloudSettings(vm)
                             val sc by vm.syncConn.collectAsState()
                             com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.syncCheck(true) },
                                 onOff = vm::syncOff, onAuto = vm::syncSetAuto, onExport = vm::syncExport)

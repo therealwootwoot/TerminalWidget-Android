@@ -1,6 +1,9 @@
 package com.terminalwidget.app
 
 import android.app.Application
+import com.terminalwidget.app.data.CloudManager
+import com.terminalwidget.core.Approval
+import kotlinx.coroutines.flow.drop
 import androidx.glance.appwidget.updateAll
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -940,6 +943,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun restoreBackup(text: String): String {
         val n = Backup.restore(store, text) ?: return "Sicherung konnte nicht gelesen werden"
+        CloudManager.observe(getApplication())
         _state.value = loadState()
         _undo.value = null
         _chart.update { it.copy(options = store.chartOptions, timeframe = store.timeframe, series = null, compare = emptyMap()) }
@@ -1430,4 +1434,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = loadState().copy(message = "IBKR: ${rows.size} Buchungen und ${cashRows.size} Cash-Bewegungen übernommen")
         refresh()
     }
+    init {
+        viewModelScope.launch {
+            CloudManager.installed.drop(1).collect {
+                _undo.value = null
+                _syncReview.value = null
+                _dividends.value = DividendState()
+                riskJob?.cancel()
+                _risk.value = RiskData()
+                _state.value = loadState().copy(refreshing = _state.value.refreshing)
+                refresh()
+            }
+        }
+    }
+
+    fun cloudLogin(url: String, key: String, email: String, password: String, depot: String) {
+        viewModelScope.launch { CloudManager.login(getApplication(), url, key, email, password, depot) }
+    }
+    fun cloudRecovery() {
+        viewModelScope.launch {
+            val text = CloudManager.recovery(getApplication())
+            if (text == null) _state.update { it.copy(message = "Keine Cloud-Sicherheitskopie vorhanden") }
+            else _pendingBackup.value = text
+        }
+    }
+
+    fun cloudLogout() { viewModelScope.launch { CloudManager.logout(getApplication()) } }
+    fun cloudAuto(enabled: Boolean) { viewModelScope.launch { CloudManager.automatic(getApplication(), enabled) } }
+    fun cloudCheck(approval: Approval? = null) {
+        viewModelScope.launch { CloudManager.sync(getApplication(), approval = approval) }
+    }
+
 }

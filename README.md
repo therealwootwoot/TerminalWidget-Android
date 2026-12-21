@@ -20,13 +20,25 @@ Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widget
 
 Bewusst nicht dabei: News.
 
+## Cloud-Sync in 1.2.0
+
+Der Abgleich ist freiwillig und zunächst ausgeschaltet. Bestehende Daten, JSON-Sicherungen und der Desktop-Ordner bleiben lokal verfügbar. Für die Erprobung ein separates Supabase-Testprojekt und Beispieldaten verwenden.
+
+1. Das Projekt nach der [Anleitung des PowerShell-Widgets](https://github.com/therealwootwoot/TerminalWidget/blob/8892d36/docs/CLOUD.md) einrichten. Der PC legt den ersten Stand an. Android installiert kein SQL und legt keine neue Cloud-Datenbank an.
+2. Handy-Daten exportieren. In **Einstellungen → Daten → Cloud-Sync** die Projekt-URL, den öffentlichen Publishable- oder anon-Schlüssel, E-Mail und Passwort eingeben. `main` bezeichnet das Hauptdepot. Für ein anderes bestehendes Depot dessen ID eintragen. Das Handy verbindet jeweils ein Depot.
+3. **Anmelden und vergleichen** lädt die Vorschau. Bei Unterschieden pro Bereich Handy oder Cloud auswählen. Die Auswahl ersetzt den gesamten Bereich auf der Gegenseite, einschließlich fehlender Einträge. Positionen, Buchungen, Cash und Sparpläne bilden eine Einheit. Bei Unsicherheit beide Stände sichern und den Abgleich offen lassen.
+4. Über **Auswahl prüfen → Synchronisieren** bestätigen. **Jetzt prüfen** öffnet später erneut die Vorschau. Wer die Automatik aktiviert, erhält einen Abgleich beim App-Start und etwa alle 15 Minuten bei Netzwerkverbindung. Android kann Hintergrundarbeit verzögern. Konflikte und Löschungen halten die Automatik bis zur Prüfung an.
+5. Die letzte Kopie vor einem Cloud-Schreibvorgang lässt sich über die Cloud-Einstellungen mit dem vorhandenen Wiederherstellungsdialog laden. Eine Wiederherstellung pausiert die Automatik. **Lokal abmelden** entfernt die verschlüsselte Sitzung. Lokale Daten bleiben erhalten.
+
+Die Hauptliste entspricht der Watchlist am PC. Weitere Listen entsprechen benannten Gruppen. Beim Hochladen übernimmt die Hauptliste auch Gruppensymbole, weil der PC Gruppen als Filter verwendet. Eindeutige Gruppennamen verwenden. Eigene Ziel- und Gewichtungsalarme bleiben auf Android. Das PC-Widget unterstützt diese Bedingungen noch nicht. Die Anwendung führt keine Orders aus.
+
+[Technik, Datenschutz und Grenzen](docs/cloud-sync.md) · [Versionshinweise](release-notes/1.2.0.md)
+
 ## Installieren
 
-Die neueste APK liegt immer unter der Vorabversion **[android-preview](https://github.com/therealwootwoot/TerminalWidget-Android/releases/tag/android-preview)**: auf dem Handy `TerminalWidget.apk` herunterladen, öffnen und installieren (einmalig "Unbekannte Apps installieren" für den Browser erlauben). Jeder Push baut sie neu.
+Entwicklungsstände liegen als Artefakte des jeweiligen Android-Workflows vor. Nur der Hauptzweig aktualisiert [android-preview](https://github.com/therealwootwoot/TerminalWidget-Android/releases/tag/android-preview). Die [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) bleiben getrennt.
 
-Versionierte Stände (zuletzt **1.1.0-rc21**) stehen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) mit Release-Notes aus `release-notes/`. Ein neuer `twVersionName` in `gradle.properties` und ein Commit mit `[release]` in der Nachricht veröffentlichen die nächste Version.
-
-Alle Builds tragen dieselbe Signatur, darum lässt sich eine neue Version einfach über die alte installieren; die Daten bleiben. Signiert wird mit einem festen Debug-Schlüssel aus dem Repo (`app/debug.keystore`, Passwort `android`), das reicht für den eigenen Gebrauch. Für einen privaten Schlüssel die Umgebungsvariablen `TW_KEYSTORE`, `TW_KEYSTORE_PASSWORD`, `TW_KEY_ALIAS` und `TW_KEY_PASSWORD` setzen; dann lässt sich die neue Version aber nicht über eine mit dem Debug-Schlüssel signierte installieren.
+Für ein Update müssen Paketname und Signatur übereinstimmen und der Versionscode darf nicht sinken. Vorher sichern. Den vorhandenen Datenbestand bei einer Installationssperre nicht deinstallieren. Der mitgelieferte Debug-Schlüssel ist öffentlich und für produktive Konten ungeeignet. Private Signierung verwendet `TW_KEYSTORE`, `TW_KEYSTORE_PASSWORD`, `TW_KEY_ALIAS` und `TW_KEY_PASSWORD`. Vor einer Umstellung Signatur und Migration prüfen.
 
 ## Aufbau
 

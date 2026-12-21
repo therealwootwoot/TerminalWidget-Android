@@ -134,7 +134,7 @@ private fun NotificationsBlockedHint() {
 
 /** A settings block on a card: icon, title, hint, then its controls. */
 @Composable
-private fun Group(icon: ImageVector, title: String, hint: String? = null, tint: Color = TwColors.Accent, content: (@Composable ColumnScope.() -> Unit)? = null) {
+internal fun Group(icon: ImageVector, title: String, hint: String? = null, tint: Color = TwColors.Accent, content: (@Composable ColumnScope.() -> Unit)? = null) {
     TwCard {
         Row(verticalAlignment = Alignment.Top) {
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {

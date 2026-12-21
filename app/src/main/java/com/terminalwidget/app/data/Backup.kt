@@ -68,7 +68,11 @@ object Backup {
     }
 
     /** Replaces the app data with the backup. Returns a German summary, or null when it cannot be read. */
-    fun restore(store: Store, text: String): String? {
+    fun restore(store: Store, text: String): String? = synchronized(Store.dataLock) {
+        restoreLocked(store, text)
+    }
+
+    private fun restoreLocked(store: Store, text: String): String? {
         val o = runCatching { Json.parseToJsonElement(text.trim().removePrefix("\uFEFF")) as JsonObject }.getOrNull() ?: return null
         if (o[MARK] != JsonPrimitive(1)) return null
         fun part(k: String) = o[k]?.takeIf { it !is JsonNull }?.toString()
@@ -108,6 +112,10 @@ object Backup {
             }
         }
         if (!store.savePortfolioSnapshot(tx, pos, plans ?: store.savingsPlans)) return null
+        if (store.prefs.contains("cloud.account")) {
+            store.prefs.edit().putBoolean("cloud.review", true)
+                .putString("cloud.message", "Sicherung geladen. Vor dem Abgleich erneut prüfen.").apply()
+        }
         if (!lists.isNullOrEmpty()) {
             store.watchlists.forEach { store.removeWatchlistData(it.id) }
             store.watchlists = lists.map { WatchlistRef(it.first, it.second) }

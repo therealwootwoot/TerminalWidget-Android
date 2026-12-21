@@ -1,0 +1,168 @@
+package com.terminalwidget.core
+
+import kotlinx.serialization.json.*
+import java.security.MessageDigest
+import java.util.Base64
+
+fun cloudHash(text: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+fun publicEndpoint(url: String, key: String): Boolean {
+    if (!Regex("https://[a-z0-9]{20}\\.supabase\\.co").matches(url)) return false
+    if (Regex("sb_publishable_[A-Za-z0-9_-]+").matches(key)) return true
+    if (!Regex("[\\w-]+\\.[\\w-]+\\.[\\w-]+").matches(key)) return false
+    return runCatching {
+        val claims = String(Base64.getUrlDecoder().decode(key.split('.')[1]), Charsets.UTF_8)
+        Json.parseToJsonElement(claims).jsonObject["role"] == JsonPrimitive("anon")
+    }.getOrDefault(false)
+}
+
+data class Revision(val number: Long, val checksum: String) {
+    init { require(number > 0 && checksum.matches(Regex("[a-f0-9]{64}"))) }
+}
+
+/** All calls scoped to one authenticated project/user. Only an existing desktop may seed. */
+interface RevisionStore {
+    fun head(): Revision?
+    fun read(revision: Revision): String
+    fun append(expected: Long, document: String): Long
+}
+
+enum class Dataset(val label: String, vararg val keys: String) {
+    ACCOUNT("Depot, Buchungen, Cash, Sparpläne", "positions", "transactions", "cash", "plans"),
+    WATCH("Watchlist und Gruppen", "Watchlist", "WatchGroups"),
+    ALERTS("Alarme", "alerts"),
+    DRAWINGS("Zeichnungen", "drawings"),
+    NOTES("Notizen", "notes"),
+    TARGETS("Kursziele", "targets"),
+    WEIGHTS("Zielgewichte", "rebalance");
+
+    fun slice(data: JsonObject) = JsonObject(keys.associateWith { data.getValue(it) })
+    fun hash(data: JsonObject) = cloudHash(slice(data).toString())
+
+    // Identify removals even when the number of records stays constant.
+    fun identities(data: JsonObject): Set<String> = buildSet {
+        fun records(prefix: String, rows: JsonArray) {
+            rows.forEach { add("$prefix/" + it.jsonObject.getValue("Id").jsonPrimitive.content) }
+        }
+        for (k in keys) {
+            val value = data.getValue(k)
+            when (k) {
+                "Watchlist" -> value.jsonArray.forEach { add("$k/$it") }
+                "WatchGroups" -> value.jsonArray.forEach { group ->
+                    val name = group.jsonObject.getValue("Name")
+                    add("$k/$name")
+                    group.jsonObject.getValue("Symbols").jsonArray.forEach { add("$k/$name/$it") }
+                }
+                "cash" -> {
+                    records(k, value.jsonObject.getValue("Entries").jsonArray)
+                    value.jsonObject.getValue("BaselineIds").jsonArray.forEach { add("baseline/$it") }
+                }
+                "drawings" -> value.jsonObject.forEach { (symbol, rows) -> records(symbol, rows.jsonArray) }
+                else -> if (value is JsonArray) records(k, value) else value.jsonObject.keys.forEach { add("$k/$it") }
+            }
+        }
+    }
+}
+
+enum class Direction { UPLOAD, DOWNLOAD, REVIEW }
+data class Difference(val dataset: Dataset, val direction: Direction, val local: Int, val cloud: Int,
+                      val onlyLocal: Int, val onlyCloud: Int, val changed: String)
+data class SyncPlan(val revision: Revision, val fingerprint: String, val changes: List<Difference>, val first: Boolean) {
+    val requiresReview get() = first || changes.any { it.direction == Direction.REVIEW }
+}
+
+/** Only disjoint datasets reconcile automatically. Never split the financial ledger. */
+object Reconcile {
+    fun plan(base: Revision?, hashes: Map<Dataset, String>, head: Revision, local: JsonObject, remote: JsonObject): SyncPlan {
+        require(base == null || head.number > base.number || head == base)
+        val changes = Dataset.entries.mapNotNull { d ->
+            val left = d.slice(local)
+            val right = d.slice(remote)
+            if (left == right) return@mapNotNull null
+            val l = d.identities(local)
+            val r = d.identities(remote)
+            val direction = when {
+                base == null -> Direction.REVIEW
+                hashes[d] == d.hash(remote) && l.containsAll(r) -> Direction.UPLOAD
+                hashes[d] == d.hash(local) && r.containsAll(l) -> Direction.DOWNLOAD
+                else -> Direction.REVIEW
+            }
+            Difference(d, direction, l.size, r.size, (l-r).size, (r-l).size,
+                d.keys.filter { left[it] != right[it] }.joinToString { key ->
+                    val label = when (key) {
+                        "positions" -> "Positionen"
+                        "transactions" -> "Buchungen"
+                        "plans" -> "Sparpläne"
+                        "cash" -> "Cash"
+                        "WatchGroups" -> "Gruppen"
+                        else -> d.label.substringBefore(" und ")
+                    }
+                    val a = left[key]
+                    val b = right[key]
+                    val symbols = if (a is JsonObject && b is JsonObject && key != "cash")
+                        (a.keys + b.keys).filter { a[it] != b[it] }.take(5) else emptyList()
+                    if (symbols.isEmpty()) label else "$label (${symbols.joinToString()})"
+                })
+        }
+        return SyncPlan(head, cloudHash("$base/$head/$local"), changes, base == null)
+    }
+
+    fun resolve(plan: SyncPlan, choices: Map<Dataset, Direction>, local: JsonObject, remote: JsonObject): JsonObject {
+        val out = remote.toMutableMap()
+        for (change in plan.changes) {
+            val direction = choices[change.dataset] ?: change.direction
+            require(direction != Direction.REVIEW)
+            if (direction == Direction.UPLOAD) out.putAll(change.dataset.slice(local))
+        }
+        // Desktop group membership is a filter of the master watchlist.
+        if (Dataset.WATCH.slice(remote) != Dataset.WATCH.slice(JsonObject(out))) {
+            val main = out.getValue("Watchlist").jsonArray
+            val members = out.getValue("WatchGroups").jsonArray.flatMap { it.jsonObject.getValue("Symbols").jsonArray }
+            out["Watchlist"] = JsonArray((main + members).distinct())
+        }
+        return JsonObject(out)
+    }
+}
+
+data class Checkpoint(val revision: Revision, val hashes: Map<Dataset, String>)
+data class Approval(val fingerprint: String, val choices: Map<Dataset, Direction>)
+
+interface LocalReplica {
+    fun snapshot(): JsonObject
+    /** Create and verify recovery data and reject stale edits before any write. */
+    fun prepare(expected: JsonObject)
+    /** Compare local state once more and commit data and checkpoint together. */
+    fun install(expected: JsonObject, next: JsonObject, checkpoint: Checkpoint)
+}
+
+class SyncFailure(val reason: String) : Exception(reason)
+
+/** Stateless cycle. A lost append response is reconciled against the next head before retry. */
+class CloudCycle(private val server: RevisionStore, private val local: LocalReplica, private val depot: String) {
+    fun run(base: Checkpoint?, preview: Boolean = false, approval: Approval? = null): SyncPlan? {
+        val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
+        if (base != null && head.number <= base.revision.number && head != base.revision)
+            throw SyncFailure("Revision rückläufig oder Prüfsumme geändert.")
+        val current = local.snapshot()
+        val unchanged = base != null && base.revision == head && Dataset.entries.all { base.hashes[it] == it.hash(current) }
+        val document = if (unchanged) null else WidgetDocument.read(server.read(head), head, depot)
+        val remote = document?.data ?: current
+        val plan = Reconcile.plan(base?.revision, base?.hashes.orEmpty(), head, current, remote)
+        if (approval != null && approval.fingerprint != plan.fingerprint) throw SyncFailure("Vorschau veraltet. Erneut prüfen.")
+        if (preview || (plan.requiresReview && approval == null)) return plan
+        val next = Reconcile.resolve(plan, approval?.choices.orEmpty(), current, remote)
+        val upload = if (next != remote) requireNotNull(document).patch(next) else null
+        if (upload != null || next != current) local.prepare(current)
+        val revision = if (upload != null) {
+            val number = server.append(head.number, upload)
+            require(number == head.number + 1)
+            Revision(number, cloudHash(upload))
+        } else {
+            if (next != current && server.head() != head) throw SyncFailure("Cloud geändert. Erneut prüfen.")
+            head
+        }
+        local.install(current, next, Checkpoint(revision, Dataset.entries.associateWith { it.hash(next) }))
+        return null
+    }
+}
