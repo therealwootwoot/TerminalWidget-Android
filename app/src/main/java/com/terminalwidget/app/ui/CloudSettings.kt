@@ -79,7 +79,9 @@ fun CloudSettings(vm: AppViewModel) {
             }
             var choices by remember(plan.fingerprint) { mutableStateOf(emptyMap<Dataset, Direction>()) }
             var confirm by remember(plan.fingerprint) { mutableStateOf(false) }
-            val uploads = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.UPLOAD }
+            val merges = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.MERGE }
+            // a merged list is written to the cloud as well
+            val uploads = merges + plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.UPLOAD }
             val unresolved = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.REVIEW }
             Text((if (plan.first) "Erster Vergleich" else "Vorschau") + " · Cloud-Revision ${plan.revision.number}", color = TwColors.Text, style = TwType.BodyStrong)
             Text("Die gewählte Seite ersetzt die andere pro Bereich. Fehlende Einträge werden entfernt. Beim Upload kommen Gruppensymbole auch in die Hauptliste. Vor Änderungen wird eine lokale Kopie erstellt. Bei offener Vorschau pausiert die Automatik.",
@@ -96,6 +98,7 @@ fun CloudSettings(vm: AppViewModel) {
                 Text(change.dataset.label, color = TwColors.Text, style = TwType.BodyStrong)
                 Text("Handy ${change.local} · Cloud ${change.cloud} · nur Handy ${change.onlyLocal} · nur Cloud ${change.onlyCloud}\n${change.changed}",
                     color = TwColors.Muted, style = TwType.Caption)
+                if (selected == Direction.MERGE) Text("Änderungen beider Geräte werden zusammengeführt. Alternativ eine Seite wählen.", color = TwColors.Up, style = TwType.Caption)
                 if (selected == Direction.REVIEW) Text("Auswahl erforderlich", color = TwColors.Warn, style = TwType.Caption)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (dir in listOf(Direction.DOWNLOAD, Direction.UPLOAD)) {
@@ -106,15 +109,19 @@ fun CloudSettings(vm: AppViewModel) {
                     }
                 }
             }
-            Text("$unresolved offen · $uploads Uploads · ${plan.changes.size - unresolved - uploads} Downloads",
+            Text("$unresolved offen · $uploads Uploads · ${plan.changes.size - unresolved - uploads} Downloads" +
+                if (merges > 0) " · $merges zusammengeführt" else "",
                 color = if (uploads > 0) TwColors.Warn else TwColors.Text, style = TwType.Label)
             Button(onClick = { confirm = true }, enabled = unresolved == 0 && !status.busy) { Text("Auswahl prüfen") }
             if (confirm) AlertDialog(
                 onDismissRequest = { confirm = false },
                 title = { Text(if (uploads > 0) "$uploads Bereiche in die Cloud schreiben?" else "Ohne Upload abgleichen?") },
                 text = { Text(plan.changes.joinToString("\n") {
-                    it.dataset.label + if ((choices[it.dataset] ?: it.direction) == Direction.UPLOAD)
-                        " → Cloud (−${it.onlyCloud})" else " → Handy (−${it.onlyLocal})"
+                    it.dataset.label + when (choices[it.dataset] ?: it.direction) {
+                        Direction.UPLOAD -> " → Cloud (−${it.onlyCloud})"
+                        Direction.MERGE -> " ↔ zusammengeführt"
+                        else -> " → Handy (−${it.onlyLocal})"
+                    }
                 }.ifEmpty { "Gemeinsamen Stand bestätigen" }, Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = { TextButton(onClick = {
                     confirm = false

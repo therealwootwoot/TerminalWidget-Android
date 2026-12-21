@@ -462,7 +462,7 @@ object Ibkr {
     }
 
     /** IBKR's open positions against the shares the bookings add up to (Compare-IbkrPositions). */
-    fun compare(positions: List<FlexPosition>, transactions: List<Transaction>, symbolOf: (FlexPosition) -> String): List<PositionCheck> {
+    fun compare(positions: List<FlexPosition>, transactions: List<Transaction>, splits: Map<String, List<Pair<String, Double>>> = emptyMap(), symbolOf: (FlexPosition) -> String): List<PositionCheck> {
         val ibkr = LinkedHashMap<String, Double>()
         for (p in positions) {
             val sym = symbolOf(p).uppercase().ifEmpty { p.ident.uppercase() }
@@ -471,7 +471,7 @@ object Ibkr {
         val names = LinkedHashSet(ibkr.keys)
         transactions.filter { it.isTrade }.forEach { names.add(it.ticker.uppercase()) }
         return names.mapNotNull { sym ->
-            val mine = Bookings.position(transactions, sym)
+            val mine = Bookings.position(transactions, sym, splits[sym].orEmpty())
             val have = mine?.shares ?: 0.0
             val their = ibkr[sym] ?: 0.0
             val clamped = mine?.clamped == true

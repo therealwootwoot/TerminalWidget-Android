@@ -59,6 +59,7 @@ object Backup {
                 put("LogScale", o.logScale)
                 put("Events", o.showEvents)
                 put("Macd", o.showMacd)
+                put("Ema20", o.showEma)
                 put("Drawings", o.showDrawings)
                 put("Trades", o.showTrades)
                 put("IbkrQueryId", store.ibkrQuery)
@@ -144,7 +145,7 @@ object Backup {
                 showVwap = bool("Vwap", d.showVwap), showBollinger = bool("Bollinger", d.showBollinger),
                 showExtended = bool("Extended", d.showExtended), showPrevClose = bool("PrevClose", d.showPrevClose),
                 logScale = bool("LogScale", d.logScale), showEvents = bool("Events", d.showEvents),
-                showMacd = bool("Macd", d.showMacd), showDrawings = bool("Drawings", d.showDrawings),
+                showEma = bool("Ema20", d.showEma), showMacd = bool("Macd", d.showMacd), showDrawings = bool("Drawings", d.showDrawings),
                 showTrades = bool("Trades", d.showTrades),
             )
             str("IbkrQueryId")?.let { store.ibkrQuery = it }

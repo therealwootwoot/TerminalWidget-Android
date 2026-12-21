@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.terminalwidget.app.data.Repository
+import com.terminalwidget.app.data.SplitData
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.app.data.YahooClient
 import com.terminalwidget.app.data.IbkrClient
@@ -536,14 +537,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Rebuilds all positions that have bookings from the bookings (Get-PositionFromTransactions). */
     fun rebuildPositionsFromBookings() {
-        val tx = store.transactions
-        val booked = tx.filter { it.isTrade }.map { it.ticker }.toSet()
-        val fromTx = Bookings.positions(tx)
-        var list = store.positions.filterNot { it.ticker in booked }
-        fromTx.forEach { list = Portfolio.upsert(list, it) }
-        store.positions = list
-        _state.update { it.copy(positions = list, message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet") }
+        val booked = store.transactions.filter { it.isTrade }.map { it.ticker.uppercase() }.toSet()
+        if (booked.isEmpty()) { _state.update { it.copy(message = "Keine Käufe oder Verkäufe gebucht") }; return }
+        if (positionJob?.isActive == true) return
+        _state.update { it.copy(message = "Positionen werden berechnet, Splits werden geprüft …") }
+        positionJob = viewModelScope.launch {
+            val note = rebuildPositions(booked)
+            _state.update { it.copy(message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet$note") }
+            refresh()
+        }
     }
+
+    private var positionJob: Job? = null
+
+    /** Rebuilds [tickers] on the data as it is after the split download. Returns a note about unknown splits. */
+    private suspend fun rebuildPositions(tickers: Set<String>, imported: Set<String> = emptySet()): String {
+        val splits = SplitData.load(store.transactions, tickers)
+        if (imported.isNotEmpty() && splits.splits.values.any { it.isNotEmpty() }) {
+            // the results of imported sells were worked out before the splits were known
+            val all = store.transactions
+            setTransactions(all.map { t ->
+                if (t.id in imported) Bookings.withRealized(all, t, splits.splits[t.ticker.uppercase()].orEmpty()) else t
+            })
+        }
+        val list = Bookings.rebuild(store.positions, store.transactions, tickers, splits.splits, splits.failed)
+        store.positions = list
+        _state.update { it.copy(positions = list) }
+        return splitNote(splits.failed)
+    }
+
+    private fun splitNote(failed: Set<String>) = if (failed.isEmpty()) "" else
+        ". Splits nicht prüfbar: ${failed.sorted().joinToString()}. Vorhandene Positionen bleiben unverändert, später unter Buchungen neu berechnen."
 
     // ---- Dividend center ----
     data class DividendState(val loading: Boolean = false, val center: com.terminalwidget.core.Dividends.Center? = null, val loadedAt: Long = 0, val failed: Boolean = false)
@@ -716,16 +740,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         add.sortedBy { it.date }.forEach { all = all + Bookings.withRealized(all, it) }
         setTransactions(all)
         _csv.value = null
-        if (updatePositions) {
-            val touched = add.filter { it.isTrade }.map { it.ticker }.toSet()
-            var list = store.positions.filterNot { it.ticker in touched }
-            Bookings.positions(all).filter { it.ticker in touched }.forEach { list = Portfolio.upsert(list, it) }
-            store.positions = list
-        }
         val okTrades = review.rows.count { it.ok && !it.cash }
-        _state.value = loadState().copy(message = "${add.size} Buchungen übernommen" + (if (add.size < okTrades) ", Doppelte übersprungen" else "") +
-            (if (nCash > 0) ", $nCash Cash-Einträge" else ""))
-        refresh()
+        val message = "${add.size} Buchungen übernommen" + (if (add.size < okTrades) ", Doppelte übersprungen" else "") +
+            (if (nCash > 0) ", $nCash Cash-Einträge" else "")
+        _state.value = loadState().copy(message = message)
+        val touched = add.filter { it.isTrade }.map { it.ticker.uppercase() }.toSet()
+        if (!updatePositions || touched.isEmpty()) { refresh(); return }
+        val previous = positionJob
+        positionJob = viewModelScope.launch {
+            previous?.join()
+            val note = rebuildPositions(touched, add.map { it.id }.toSet())
+            _state.update { it.copy(message = message + note) }
+            refresh()
+        }
     }
 
     // ---- Alerts ----
@@ -1053,11 +1080,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _exDays = MutableStateFlow(store.dividendReminder)
     val exDays: StateFlow<Boolean> = _exDays.asStateFlow()
     fun setExDays(on: Boolean) { store.dividendReminder = on; _exDays.value = on }
-    private val _backupPassSet = MutableStateFlow(store.backupPass.isNotEmpty())
+    private val _backupPassSet = MutableStateFlow(store.backupEncrypted)
     val backupPassSet: StateFlow<Boolean> = _backupPassSet.asStateFlow()
     fun setBackupPass(p: String) {
-        store.backupPass = p; _backupPassSet.value = p.isNotEmpty()
-        _state.update { it.copy(message = if (p.isEmpty()) "Sicherungen werden nicht mehr verschlüsselt" else "Neue automatische Sicherungen sind verschlüsselt. Passwort gut merken: ohne es sind sie nicht lesbar.") }
+        val saved = store.saveBackupPass(p)
+        _backupPassSet.value = store.backupEncrypted
+        _state.update { it.copy(message = if (!saved) "Passwort konnte nicht sicher gespeichert werden. Die bisherige Einstellung bleibt." else if (p.isEmpty()) "Sicherungen werden nicht mehr verschlüsselt" else "Neue automatische Sicherungen sind verschlüsselt. Passwort gut merken: ohne es sind sie nicht lesbar.") }
     }
     private val _quiet = MutableStateFlow(store.quietHours)
     val quiet: StateFlow<String> = _quiet.asStateFlow()
@@ -1392,6 +1420,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Books the chosen rows, rebuilds their positions, compares with IBKR and optionally takes over IBKR's positions. */
     fun ibkrImport(applyPositions: Boolean) {
+        val ui = _ibkr.value
+        val report = ui.report ?: return
+        if (ui.busy) return // a second tap while the splits are loading
+        val chosen = ui.use.mapNotNull { ui.plan.getOrNull(it) }.filter { it.symbol.isNotEmpty() }
+            .map { Ibkr.toTransaction(it.item, it.symbol, "") }
+        val bookings = store.transactions + chosen
+        val tickers = (if (report.hasPositions) bookings else chosen).filter { it.isTrade }.map { it.ticker.uppercase() }.toSet()
+        _ibkr.value = ui.copy(busy = true, status = "Splits werden geprüft …", problem = false)
+        ibkrJob = viewModelScope.launch {
+            val splits = SplitData.load(bookings, tickers)
+            // closed or replaced while loading: nothing has been booked yet
+            if (_ibkr.value.report !== report) return@launch
+            _ibkr.update { it.copy(busy = false, status = "") }
+            ibkrBook(applyPositions, splits)
+        }
+    }
+
+    private fun ibkrBook(applyPositions: Boolean, splits: SplitData.Result) {
         store.ibkrLastNew = 0
         ibkrConnRefresh()
         val u = _ibkr.value
@@ -1413,8 +1459,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val syms = HashSet<String>()
         rows.forEach { row ->
             val t = Ibkr.toTransaction(row.item, row.symbol, java.util.UUID.randomUUID().toString())
-            all = all + Bookings.withRealized(all, t)
-            if (t.isTrade) syms.add(t.ticker)
+            all = all + Bookings.withRealized(all, t, splits.splits[t.ticker.uppercase()].orEmpty())
+            if (t.isTrade) syms.add(t.ticker.uppercase())
         }
         setTransactions(all)
         // remember the symbols for the next import
@@ -1423,11 +1469,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         u.symbols.forEach { (k, v) -> if (v.isNotEmpty()) map[k] = v }
         store.ibkrSymbols = map
         // positions of the touched tickers from the bookings
-        var list = store.positions.filterNot { it.ticker in syms }
-        Bookings.positions(all).filter { it.ticker in syms }.forEach { list = Portfolio.upsert(list, it) }
+        // a row ticked while the splits were loading was not part of that download
+        val unknown = syms - splits.splits.keys
+        var list = Bookings.rebuild(store.positions, all, syms, splits.splits, unknown)
         val symbolOf: (FlexPosition) -> String = { p -> map[Ibkr.key(p)] ?: Ibkr.symbol(p.ident, p.exchange, p.currency) }
-        val checks = if (r.hasPositions) Ibkr.compare(r.positions, all, symbolOf) else null
+        val checks = if (r.hasPositions) Ibkr.compare(r.positions, all, splits.splits, symbolOf) else null
         val notes = ArrayList<String>()
+        if (unknown.isNotEmpty()) notes += "Splits nicht prüfbar: ${unknown.sorted().joinToString()}. Vorhandene Positionen bleiben unverändert."
         var applied = false
         if (withPos) {
             val newest = all.maxOfOrNull { it.date } ?: ""

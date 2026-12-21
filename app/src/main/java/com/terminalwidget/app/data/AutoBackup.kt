@@ -32,6 +32,8 @@ object AutoBackup {
         val store = Store(context)
         val dir = store.autoBackupDir.takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return false
         return try {
+            // built first: a failure here must not leave an emptied or plain file behind
+            val bytes = payload(store).toByteArray(Charsets.UTF_8)
             val cr = context.contentResolver
             val parent = DocumentsContract.buildDocumentUriUsingTree(dir, DocumentsContract.getTreeDocumentId(dir))
             val existing = children(context, dir)
@@ -39,7 +41,7 @@ object AutoBackup {
             val target = existing.firstOrNull { it.first == name }?.second
                 ?: DocumentsContract.createDocument(cr, parent, "application/json", name)
                 ?: error("Datei konnte nicht angelegt werden")
-            cr.openOutputStream(target, "wt")?.use { it.write(com.terminalwidget.app.data.AutoBackup.payload(store).toByteArray(Charsets.UTF_8)) } ?: error("Ordner nicht beschreibbar")
+            cr.openOutputStream(target, "wt")?.use { it.write(bytes) } ?: error("Ordner nicht beschreibbar")
             existing.filter { it.first.startsWith(PREFIX) && it.first != name }.sortedByDescending { it.first }.drop(KEEP - 1)
                 .forEach { runCatching { DocumentsContract.deleteDocument(cr, it.second) } }
             store.autoBackupLast = System.currentTimeMillis()
@@ -51,10 +53,13 @@ object AutoBackup {
         }
     }
 
-    /** The backup text; encrypted with the chosen password when there is one. */
+    class PasswordUnreadable : IllegalStateException("Das Backup-Passwort ist nicht mehr lesbar. Bitte neu setzen. Bis dahin wird nichts unverschlüsselt gesichert.")
+
+    /** The backup text; encrypted when a password was set. Throws rather than falling back to plain text. */
     fun payload(store: Store): String {
         val plain = Backup.encode(store)
         val pass = store.backupPass
+        if (pass.isEmpty() && store.backupEncrypted) throw PasswordUnreadable()
         return if (pass.isEmpty()) plain else com.terminalwidget.core.BackupCrypto.encrypt(plain, pass)
     }
 
@@ -73,8 +78,15 @@ object AutoBackup {
 
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
-            if (Store(applicationContext).autoBackupDir.isEmpty()) return Result.success()
-            return if (run(applicationContext)) Result.success() else Result.retry()
+            val store = Store(applicationContext)
+            if (store.autoBackupDir.isEmpty()) return Result.success()
+            if (run(applicationContext)) return Result.success()
+            if (store.backupEncrypted && store.backupPass.isEmpty()) {
+                // retrying cannot help: the password has to be entered again
+                Notifier.info(applicationContext, "Automatische Sicherung angehalten", store.autoBackupError)
+                return Result.success()
+            }
+            return Result.retry()
         }
     }
 }

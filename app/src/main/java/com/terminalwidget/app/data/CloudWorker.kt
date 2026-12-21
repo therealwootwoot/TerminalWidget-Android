@@ -46,6 +46,53 @@ object CloudManager {
         }
     }
 
+    private fun desktopFile(context: Context) = android.util.AtomicFile(java.io.File(context.noBackupFilesDir, "desktop-view"))
+
+    /** The last desktop snapshot kept on this phone, verified against its checksum. */
+    private fun savedDesktop(context: Context): Pair<Long, DesktopView>? = runCatching {
+        val text = String(desktopFile(context).readFully())
+        val (account, number, checksum, at) = text.substringBefore('\n').split(' ')
+        if (account != Store(context).prefs.getString("cloud.account", null)) return null
+        at.toLong() to DesktopView.read(text.substringAfter('\n'), Revision(number.toLong(), checksum))
+    }.getOrNull()
+
+    /** [error] is set when only the saved state could be shown. */
+    data class Desktop(val view: DesktopView? = null, val at: Long = 0, val error: String = "")
+
+    /** All desktop depots and simulators, read-only. Never touches the checkpoint, the queue or local data. */
+    suspend fun desktop(context: Context, online: Boolean): Desktop = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val saved = savedDesktop(context)
+            val offline = Desktop(saved?.second, saved?.first ?: 0)
+            if (!online || !Store(context).prefs.getBoolean("cloud.connected", false)) return@withLock offline
+            try {
+                val server = Supabase.resume(context)
+                val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
+                val now = System.currentTimeMillis()
+                val file = desktopFile(context)
+                val document = if (saved?.second?.revision == head) String(file.readFully()).substringAfter('\n') else server.read(head)
+                val view = DesktopView.read(document, head)
+                val stream = file.startWrite()
+                try {
+                    stream.write("${server.account} ${head.number} ${head.checksum} $now\n$document".toByteArray())
+                    file.finishWrite(stream)
+                } catch (e: Exception) {
+                    file.failWrite(stream)
+                    throw e
+                }
+                Desktop(view, now)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SyncFailure) {
+                offline.copy(error = e.reason)
+            } catch (_: IOException) {
+                offline.copy(error = "Cloud nicht erreichbar.")
+            } catch (_: Exception) {
+                offline.copy(error = "Desktop-Stand nicht lesbar. Prüfsumme oder Schema 43 passt nicht.")
+            }
+        }
+    }
+
     fun startup(context: Context) {
         observe(context)
         if (Store(context).prefs.getBoolean("cloud.auto", false)) schedule(context)
@@ -82,6 +129,7 @@ object CloudManager {
         lock.withLock {
             cancel(context)
             Supabase.forget(context)
+            desktopFile(context).delete()
             Store(context).prefs.edit().putBoolean("cloud.connected", false).putBoolean("cloud.auto", false)
                 .remove("cloud.message").apply()
             status.value = CloudStatus()

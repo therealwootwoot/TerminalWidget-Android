@@ -50,7 +50,7 @@ fun SettingsScreen(
     onAppLock: (Boolean) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize()) {
-        TabStrip(listOf("Anzeige", "Sync", "Daten", "Hinweise & Schutz", "Widgets"), page, onPage)
+        TabStrip(listOf("Anzeige", "Sync", "Daten", "Hinweise & Schutz", "Widgets", "Diagnose"), page, onPage)
         androidx.compose.runtime.key(page) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp)) {
                 if (page == 0) {
@@ -99,6 +99,7 @@ fun SettingsScreen(
 
                     WidgetSettings()
                 }
+                if (page == 5) DiagnosticsPage()
                 val t = if (state.lastUpdate > 0) SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(state.lastUpdate)) else "noch nie"
                 Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("TerminalWidget", style = TwType.BodyStrong, color = TwColors.Muted)

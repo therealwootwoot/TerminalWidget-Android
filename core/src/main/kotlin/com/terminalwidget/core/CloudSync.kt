@@ -65,18 +65,21 @@ enum class Dataset(val label: String, vararg val keys: String) {
     }
 }
 
-enum class Direction { UPLOAD, DOWNLOAD, REVIEW }
+/** MERGE: both sides changed, but every alert has one clear result (see [AlertMerge]). */
+enum class Direction { UPLOAD, DOWNLOAD, REVIEW, MERGE }
 data class Difference(val dataset: Dataset, val direction: Direction, val local: Int, val cloud: Int,
                       val onlyLocal: Int, val onlyCloud: Int, val changed: String)
-data class SyncPlan(val revision: Revision, val fingerprint: String, val changes: List<Difference>, val first: Boolean) {
+data class SyncPlan(val revision: Revision, val fingerprint: String, val changes: List<Difference>, val first: Boolean,
+                    val mergedAlerts: JsonArray? = null) {
     fun keepCloud() = changes.associate { it.dataset to Direction.DOWNLOAD }
     val requiresReview get() = first || changes.any { it.direction == Direction.REVIEW }
 }
 
 /** Only disjoint datasets reconcile automatically. Never split the financial ledger. */
 object Reconcile {
-    fun plan(base: Revision?, hashes: Map<Dataset, String>, head: Revision, local: JsonObject, remote: JsonObject): SyncPlan {
+    fun plan(base: Revision?, hashes: Map<Dataset, String>, head: Revision, local: JsonObject, remote: JsonObject, baseAlerts: JsonArray? = null): SyncPlan {
         require(base == null || head.number > base.number || head == base)
+        var merged: JsonArray? = null
         val changes = Dataset.entries.mapNotNull { d ->
             val left = d.slice(local)
             val right = d.slice(remote)
@@ -87,6 +90,10 @@ object Reconcile {
                 base == null -> Direction.REVIEW
                 hashes[d] == d.hash(remote) && l.containsAll(r) -> Direction.UPLOAD
                 hashes[d] == d.hash(local) && r.containsAll(l) -> Direction.DOWNLOAD
+                d == Dataset.ALERTS && baseAlerts != null -> {
+                    merged = AlertMerge.merge(baseAlerts, local.getValue("alerts").jsonArray, remote.getValue("alerts").jsonArray)
+                    if (merged == null) Direction.REVIEW else Direction.MERGE
+                }
                 else -> Direction.REVIEW
             }
             Difference(d, direction, l.size, r.size, (l-r).size, (r-l).size,
@@ -106,7 +113,7 @@ object Reconcile {
                     if (symbols.isEmpty()) label else "$label (${symbols.joinToString()})"
                 })
         }
-        return SyncPlan(head, cloudHash("$base/$head/$local"), changes, base == null)
+        return SyncPlan(head, cloudHash("$base/$head/$local"), changes, base == null, merged)
     }
 
     fun resolve(plan: SyncPlan, choices: Map<Dataset, Direction>, local: JsonObject, remote: JsonObject): JsonObject {
@@ -115,6 +122,10 @@ object Reconcile {
             val direction = choices[change.dataset] ?: change.direction
             require(direction != Direction.REVIEW)
             if (direction == Direction.UPLOAD) out.putAll(change.dataset.slice(local))
+            if (direction == Direction.MERGE) {
+                require(change.dataset == Dataset.ALERTS)
+                out["alerts"] = requireNotNull(plan.mergedAlerts)
+            }
         }
         // Desktop group membership is a filter of the master watchlist.
         if (Dataset.WATCH.slice(remote) != Dataset.WATCH.slice(JsonObject(out))) {
@@ -126,7 +137,8 @@ object Reconcile {
     }
 }
 
-data class Checkpoint(val revision: Revision, val hashes: Map<Dataset, String>)
+/** [alerts] is the last common alert list, null for checkpoints written before 1.5. */
+data class Checkpoint(val revision: Revision, val hashes: Map<Dataset, String>, val alerts: JsonArray? = null)
 data class Approval(val fingerprint: String, val choices: Map<Dataset, Direction>)
 
 interface LocalReplica {
@@ -149,7 +161,7 @@ class CloudCycle(private val server: RevisionStore, private val local: LocalRepl
         val unchanged = base != null && base.revision == head && Dataset.entries.all { base.hashes[it] == it.hash(current) }
         val document = if (unchanged) null else WidgetDocument.read(server.read(head), head, depot)
         val remote = document?.data ?: current
-        val plan = Reconcile.plan(base?.revision, base?.hashes.orEmpty(), head, current, remote)
+        val plan = Reconcile.plan(base?.revision, base?.hashes.orEmpty(), head, current, remote, base?.alerts)
         if (approval != null && approval.fingerprint != plan.fingerprint) throw SyncFailure("Vorschau veraltet. Erneut prüfen.")
         if (preview || (plan.requiresReview && approval == null)) return plan
         val next = Reconcile.resolve(plan, approval?.choices.orEmpty(), current, remote)
@@ -163,7 +175,7 @@ class CloudCycle(private val server: RevisionStore, private val local: LocalRepl
             if (next != current && server.head() != head) throw SyncFailure("Cloud geändert. Erneut prüfen.")
             head
         }
-        local.install(current, next, Checkpoint(revision, Dataset.entries.associateWith { it.hash(next) }))
+        local.install(current, next, Checkpoint(revision, Dataset.entries.associateWith { it.hash(next) }, next.getValue("alerts").jsonArray))
         return null
     }
 }

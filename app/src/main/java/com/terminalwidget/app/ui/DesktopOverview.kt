@@ -1,0 +1,96 @@
+package com.terminalwidget.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.terminalwidget.app.AppState
+import com.terminalwidget.app.data.CloudManager
+import com.terminalwidget.app.data.MarketGateway
+import com.terminalwidget.core.*
+import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Every desktop depot and both simulators from the last cloud snapshot. Read-only, also offline. */
+@Composable
+internal fun DesktopOverview(state: AppState) {
+    val context = LocalContext.current
+    val connected = CloudManager.status.collectAsState().value.connected
+    var request by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var data by remember { mutableStateOf(CloudManager.Desktop()) }
+    var extra by remember { mutableStateOf(emptyMap<String, Quote>()) }
+    LaunchedEffect(request, connected) {
+        busy = request > 0
+        try {
+            data = CloudManager.desktop(context, online = request > 0)
+            val missing = data.view?.symbols.orEmpty().filter { it !in state.quotes }.take(60)
+            if (request > 0 && missing.isNotEmpty()) extra = MarketGateway.load(context, missing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // prices are optional here: missing ones are marked in the list
+        } finally { busy = false }
+    }
+    if (!connected) return
+    Group(TwIcons.Depot, "Desktop im Überblick", "Alle Depots und beide Simulatoren aus dem letzten Cloud-Stand. Nur lesen: Das Handy ändert hier nichts und sendet keine Aufträge.") {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (data.error.isNotEmpty()) Text(data.error, style = TwType.Label, color = TwColors.Warn)
+        data.view?.let { DesktopContent(it, data.at, state.base, state.fx, state.quotes + extra) }
+        SecondaryButton(if (data.view == null) "Vom Desktop laden" else "Aktualisieren", { if (!busy) request++ }, Modifier.fillMaxWidth())
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+internal fun DesktopContent(view: DesktopView, at: Long, base: String, fx: FxRates, quotes: Map<String, Quote>) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Revision ${view.revision.number} · geladen ${marketStamp(Instant.ofEpochMilli(at).epochSecond)}", style = TwType.Caption, color = TwColors.Muted)
+        view.depots.forEach { d ->
+            Hairline()
+            Text(d.name, style = TwType.BodyStrong)
+            val positions = d.positions
+            if (positions == null) Text("Depot nicht lesbar", style = TwType.Label, color = TwColors.Warn)
+            else {
+                val sum = Portfolio.summarize(positions, quotes, fx, base)
+                Text("${positions.size} Positionen · ${d.bookings} Buchungen", style = TwType.Caption, color = TwColors.Muted)
+                if (positions.isNotEmpty()) Text(pMoney(sum.marketValue, base), style = TwType.Num)
+                if (sum.incomplete > 0) Text("${sum.incomplete} ohne Kurs, Summe unvollständig", style = TwType.Caption, color = TwColors.Warn)
+            }
+        }
+        view.simulators.forEach { s ->
+            Hairline()
+            Text("${s.label} · ${s.status}", style = TwType.BodyStrong)
+            val variants = s.variants
+            if (variants == null) Text("Simulator-Konto nicht lesbar", style = TwType.Label, color = TwColors.Warn)
+            else if (variants.isEmpty()) Text("Noch kein Konto", style = TwType.Caption, color = TwColors.Muted)
+            else variants.forEach { VariantCard(it, quotes) }
+        }
+    }
+}
+
+@Composable
+private fun VariantCard(v: DesktopVariant, quotes: Map<String, Quote>) {
+    val b = PaperEngine.balance(v.book, quotes.mapValues { it.value.price })
+    val pct = if (v.book.start > 0) b.netPnl / v.book.start * 100 else null
+    val color = if (b.netPnl >= 0) TwColors.Up else TwColors.Down
+    TwCard {
+        Text(v.name + if (v.enabled) "" else " · aus", style = TwType.BodyStrong)
+        Spacer(Modifier.height(10.dp))
+        StatGrid(listOf(
+            Triple("Spielgeld-Konto", Fmt.number(b.equity), TwColors.Text),
+            Triple("Ergebnis", signedNum(b.netPnl) + (pct?.let { " (" + signedPct(it, 1) + ")" } ?: ""), color),
+            Triple("Offen", signedNum(b.unrealized), TwColors.Text),
+            Triple("Abgeschlossen", signedNum(b.realized), TwColors.Text),
+            Triple("Positionen / Aufträge", "${v.book.positions.size} / ${v.pending}", TwColors.Text),
+            Triple("Gebühren", Fmt.number(v.book.fees), TwColors.Text),
+        ))
+        if (b.missing.isNotEmpty()) Text("Ohne Kurs, zum Einstand gerechnet: ${b.missing.joinToString()}", Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Warn)
+        if (v.lastFills.isNotEmpty()) Text("Zuletzt: " + v.lastFills.take(3).joinToString("\n") {
+            val side = when (it.side) { "BUY" -> "Kauf"; "SELL" -> "Verkauf"; "SHORT" -> "Leerverkauf"; "COVER" -> "Eindeckung"; else -> it.side }
+            "${it.time.take(16)} $side ${Fmt.number(it.qty)} × ${it.symbol} zu ${Fmt.price(it.price)}"
+        }, Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Muted)
+    }
+}

@@ -1,0 +1,428 @@
+{
+  "contract": "terminalwidget-engine",
+  "version": 1,
+  "source": "core/45-Paper.ps1",
+  "desktopVersion": "50.5.0",
+  "optionModel": [
+    {
+      "spot": 100,
+      "strike": 100,
+      "iv": 0.3,
+      "days": 30,
+      "put": false,
+      "price": 3.430151590096969,
+      "delta": 0.5171507579504848,
+      "gamma": 0.046341815337094534,
+      "vega": 0.11426748987228788,
+      "theta": -0.05713374493614394
+    },
+    {
+      "spot": 100,
+      "strike": 100,
+      "iv": 0.3,
+      "days": 30,
+      "put": true,
+      "price": 3.430151590096969,
+      "delta": -0.4828492420495152,
+      "gamma": 0.046341815337094534,
+      "vega": 0.11426748987228788,
+      "theta": -0.05713374493614394
+    },
+    {
+      "spot": 100,
+      "strike": 110,
+      "iv": 0.25,
+      "days": 90,
+      "put": false,
+      "price": 1.654153546375035,
+      "delta": 0.24019109666368332,
+      "gamma": 0.025052839233411783,
+      "vega": 0.15443531034294933,
+      "theta": -0.021449348658742963
+    },
+    {
+      "spot": 100,
+      "strike": 110,
+      "iv": 0.25,
+      "days": 90,
+      "put": true,
+      "price": 11.654153546375028,
+      "delta": -0.7598089033363167,
+      "gamma": 0.025052839233411783,
+      "vega": 0.15443531034294933,
+      "theta": -0.021449348658742963
+    },
+    {
+      "spot": 431.25,
+      "strike": 400,
+      "iv": 0.62,
+      "days": 7,
+      "put": false,
+      "price": 34.988862113859966,
+      "delta": 0.8209628771215474,
+      "gamma": 0.007062791020104475,
+      "vega": 0.15618216451493314,
+      "theta": -0.6916638714232753
+    },
+    {
+      "spot": 431.25,
+      "strike": 400,
+      "iv": 0.62,
+      "days": 7,
+      "put": true,
+      "price": 3.738862113859952,
+      "delta": -0.17903712287845264,
+      "gamma": 0.007062791020104475,
+      "vega": 0.15618216451493314,
+      "theta": -0.6916638714232753
+    },
+    {
+      "spot": 18.4,
+      "strike": 20,
+      "iv": 1.1,
+      "days": 365,
+      "put": false,
+      "price": 7.240252674159092,
+      "delta": 0.6823208243434574,
+      "gamma": 0.017614523752489848,
+      "vega": 0.06559930477807258,
+      "theta": -0.0098848267473808
+    },
+    {
+      "spot": 18.4,
+      "strike": 20,
+      "iv": 1.1,
+      "days": 365,
+      "put": true,
+      "price": 8.840252674159094,
+      "delta": -0.3176791756565426,
+      "gamma": 0.017614523752489848,
+      "vega": 0.06559930477807258,
+      "theta": -0.0098848267473808
+    },
+    {
+      "spot": 5200,
+      "strike": 5000,
+      "iv": 0.14,
+      "days": 1,
+      "put": false,
+      "price": 200.0000002826664,
+      "delta": 0.9999999573370808,
+      "gamma": 6.1794746928098825E-09,
+      "vega": 6.409046410164682E-07,
+      "theta": -4.486332487115278E-06
+    },
+    {
+      "spot": 5200,
+      "strike": 5000,
+      "iv": 0.14,
+      "days": 1,
+      "put": true,
+      "price": 2.8266691209921646E-07,
+      "delta": -4.26629191974115E-08,
+      "gamma": 6.1794746928098825E-09,
+      "vega": 6.409046410164682E-07,
+      "theta": -4.486332487115278E-06
+    }
+  ],
+  "execution": [
+    {
+      "side": "BUY",
+      "qty": 10,
+      "reference": 100,
+      "capacity": 1000,
+      "slipPct": 0.1,
+      "spreadPct": 0.02,
+      "limit": 0,
+      "ok": true,
+      "fillQty": 10.0,
+      "fillPrice": 100.11
+    },
+    {
+      "side": "SELL",
+      "qty": 10,
+      "reference": 100,
+      "capacity": 4.56789,
+      "slipPct": 0.1,
+      "spreadPct": 0,
+      "limit": 0,
+      "ok": true,
+      "fillQty": 4.5678,
+      "fillPrice": 99.9
+    },
+    {
+      "side": "BUY",
+      "qty": 10,
+      "reference": 100,
+      "capacity": 1000,
+      "slipPct": 1,
+      "spreadPct": 0,
+      "limit": 100.5,
+      "ok": false,
+      "fillQty": 0,
+      "fillPrice": 0
+    },
+    {
+      "side": "SHORT",
+      "qty": 3,
+      "reference": 51.337,
+      "capacity": 1000,
+      "slipPct": 0.05,
+      "spreadPct": 0.1,
+      "limit": 0,
+      "ok": true,
+      "fillQty": 3.0,
+      "fillPrice": 51.285663
+    },
+    {
+      "side": "COVER",
+      "qty": 3,
+      "reference": 51.337,
+      "capacity": 1000,
+      "slipPct": 0.05,
+      "spreadPct": 0.1,
+      "limit": 60,
+      "ok": true,
+      "fillQty": 3.0,
+      "fillPrice": 51.388337
+    },
+    {
+      "side": "BUY",
+      "qty": 1E-05,
+      "reference": 100,
+      "capacity": 10,
+      "slipPct": 0,
+      "spreadPct": 0,
+      "limit": 0,
+      "ok": false,
+      "fillQty": 0,
+      "fillPrice": 0
+    },
+    {
+      "side": "HOLD",
+      "qty": 1,
+      "reference": 1,
+      "capacity": 1,
+      "slipPct": 0,
+      "spreadPct": 0,
+      "limit": 0,
+      "ok": false,
+      "fillQty": 0,
+      "fillPrice": 0
+    },
+    {
+      "side": "SELL",
+      "qty": 1,
+      "reference": -5,
+      "capacity": 1,
+      "slipPct": 0,
+      "spreadPct": 0,
+      "limit": 0,
+      "ok": false,
+      "fillQty": 0,
+      "fillPrice": 0
+    }
+  ],
+  "fee": [
+    {
+      "value": 1000,
+      "feeMin": 1,
+      "feePct": 0.05,
+      "fixedFee": 0,
+      "transactionPct": 0,
+      "multiplier": 1,
+      "fee": 1.0
+    },
+    {
+      "value": 50000,
+      "feeMin": 1,
+      "feePct": 0.05,
+      "fixedFee": 0.5,
+      "transactionPct": 0.01,
+      "multiplier": 2,
+      "fee": 56.0
+    },
+    {
+      "value": 0,
+      "feeMin": 3,
+      "feePct": 1,
+      "fixedFee": 0,
+      "transactionPct": 0,
+      "multiplier": 1,
+      "fee": 3.0
+    }
+  ],
+  "balance": [
+    {
+      "book": {
+        "Start": 10000.0,
+        "Cash": 9100.0,
+        "Positions": [
+          {
+            "Symbol": "AAA",
+            "Shares": 10.0,
+            "Avg": 90.0
+          }
+        ],
+        "Fills": [
+          {
+            "Fee": 1.5
+          },
+          {
+            "Fee": 2.0
+          }
+        ],
+        "Financing": 0.0
+      },
+      "prices": {
+        "AAA": 101.5
+      },
+      "equity": 10115.0,
+      "gross": 1015.0,
+      "net": 1015.0,
+      "collateral": 0.0,
+      "available": 9100.0,
+      "marginViolation": false,
+      "missing": [],
+      "fees": 3.5,
+      "realized": 0.0,
+      "unrealized": 115.0,
+      "netPnl": 115.0
+    },
+    {
+      "book": {
+        "Start": 10000.0,
+        "Cash": 9300.0,
+        "Positions": [
+          {
+            "Symbol": "AAA",
+            "Shares": 10.0,
+            "Avg": 90.0
+          },
+          {
+            "Symbol": "BBB",
+            "Shares": -4.0,
+            "Avg": 50.0
+          }
+        ],
+        "Fills": [],
+        "TotalFees": 7.25,
+        "Financing": 1.5
+      },
+      "prices": {
+        "BBB": 61.0,
+        "AAA": 88.0
+      },
+      "equity": 9936.0,
+      "gross": 1124.0,
+      "net": 636.0,
+      "collateral": 366.0,
+      "available": 8934.0,
+      "marginViolation": false,
+      "missing": [],
+      "fees": 7.25,
+      "realized": 0.0,
+      "unrealized": -64.0,
+      "netPnl": -64.0
+    },
+    {
+      "book": {
+        "Start": 500.0,
+        "Cash": 500.0,
+        "Positions": [],
+        "Fills": []
+      },
+      "prices": {},
+      "equity": 500.0,
+      "gross": 0.0,
+      "net": 0.0,
+      "collateral": 0.0,
+      "available": 500.0,
+      "marginViolation": false,
+      "missing": [],
+      "fees": 0.0,
+      "realized": 0.0,
+      "unrealized": 0.0,
+      "netPnl": 0.0
+    },
+    {
+      "book": {
+        "Start": 10000.0,
+        "Cash": 9300.0,
+        "Positions": [
+          {
+            "Symbol": "AAA",
+            "Shares": 10.0,
+            "Avg": 90.0
+          },
+          {
+            "Symbol": "BBB",
+            "Shares": -4.0,
+            "Avg": 50.0
+          }
+        ],
+        "Fills": [],
+        "TotalFees": 7.25,
+        "Financing": 1.5
+      },
+      "prices": {
+        "BBB": 40.0
+      },
+      "equity": 10040.0,
+      "gross": 1060.0,
+      "net": 740.0,
+      "collateral": 240.0,
+      "available": 9060.0,
+      "marginViolation": false,
+      "missing": [
+        "AAA"
+      ],
+      "fees": 7.25,
+      "realized": 0.0,
+      "unrealized": 40.0,
+      "netPnl": 40.0
+    }
+  ],
+  "quoteError": [
+    {
+      "price": 10.0,
+      "asOf": 1000,
+      "now": 1100,
+      "maxAge": 300,
+      "tradable": true,
+      "error": ""
+    },
+    {
+      "price": 10.0,
+      "asOf": 1000,
+      "now": 1500,
+      "maxAge": 300,
+      "tradable": true,
+      "error": "Kurs veraltet"
+    },
+    {
+      "price": 10.0,
+      "asOf": 2000,
+      "now": 1500,
+      "maxAge": 300,
+      "tradable": true,
+      "error": "Kurszeit fehlt oder liegt in der Zukunft"
+    },
+    {
+      "price": 0.0,
+      "asOf": 1000,
+      "now": 1100,
+      "maxAge": 300,
+      "tradable": true,
+      "error": "Kein gültiger Kurs"
+    },
+    {
+      "price": 10.0,
+      "asOf": 1000,
+      "now": 1100,
+      "maxAge": 300,
+      "tradable": false,
+      "error": "Markt nicht handelbar"
+    }
+  ]
+}

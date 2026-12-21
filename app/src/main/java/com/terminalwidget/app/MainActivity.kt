@@ -494,6 +494,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 },
                                 sync = {
                                     com.terminalwidget.app.ui.CloudSettings(vm)
+                                    com.terminalwidget.app.ui.DesktopOverview(state)
                                     val sc by vm.syncConn.collectAsState()
                                     com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.syncCheck(true) },
                                         onOff = vm::syncOff, onAuto = vm::syncSetAuto, onExport = vm::syncExport)

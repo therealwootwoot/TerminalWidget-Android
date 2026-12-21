@@ -208,9 +208,16 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
         set(v) = prefs.edit().putString("ibkr_query", v).apply()
 
     /** Password for encrypted automatic backups, kept with the Keystore key; "" = backups stay plain. */
-    var backupPass: String
-        get() = Secret.unprotect(prefs.getString("backup_pass", null))
-        set(v) = prefs.edit().putString("backup_pass", if (v.isEmpty()) "" else Secret.protect(v)).apply()
+    val backupPass: String get() = Secret.unprotect(prefs.getString("backup_pass", null))
+
+    /** A password was set, even when the Keystore can no longer read it (then [backupPass] is ""). */
+    val backupEncrypted: Boolean get() = !prefs.getString("backup_pass", null).isNullOrEmpty()
+
+    /** False when the Keystore refused: the previous setting stays, so nothing is silently left unencrypted. */
+    fun saveBackupPass(v: String): Boolean {
+        val stored = if (v.isEmpty()) "" else Secret.protect(v).ifEmpty { return false }
+        return prefs.edit().putString("backup_pass", stored).commit()
+    }
 
     /** Flex token, encrypted with a Keystore key; "" when not remembered. */
     var ibkrToken: String

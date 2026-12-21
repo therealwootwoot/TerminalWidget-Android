@@ -22,7 +22,6 @@ import com.terminalwidget.core.*
 import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
-import kotlin.math.abs
 
 private val stampFormat = DateTimeFormatter.ofPattern("dd.MM.yy HH:mm")
 internal fun marketStamp(seconds: Long): String =
@@ -72,7 +71,7 @@ internal fun QuoteStamp(q: Quote?, modifier: Modifier = Modifier) {
 internal fun ResearchChips(symbol: String, price: Double?) {
     var section by rememberSaveable(symbol) { mutableStateOf<Section?>(null) }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(Section.PROFILE, Section.NEWS, Section.OPTIONS).forEach { kind ->
+        listOf(Section.PROFILE, Section.NEWS, Section.RISK, Section.OPTIONS).forEach { kind ->
             Chip(kind.label, false) { section = kind }
         }
     }
@@ -96,11 +95,14 @@ private fun ResearchContent(symbol: String, section: Section, price: Double?) {
     var data by remember(symbol, section) { mutableStateOf<ResearchData.Snapshot?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(symbol, section, refresh) {
+    var expiry by remember(symbol, section) { mutableStateOf<Long?>(null) }
+    var loaded by remember { mutableIntStateOf(0) }
+    LaunchedEffect(symbol, section, refresh, expiry) {
         loading = true
         error = null
         try {
-            data = ResearchData.load(symbol, section, refresh > 0)
+            data = ResearchData.load(symbol, section, refresh > loaded, expiry)
+            loaded = refresh
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -146,28 +148,11 @@ private fun ResearchContent(symbol: String, section: Section, price: Double?) {
                     }
                 }
                 Section.OPTIONS -> {
-                    if (snapshot.options.isEmpty()) Text("Keine Optionskette verfügbar.")
-                    else {
-                        Text("Gelieferter Verfall · bis zu 12 Strikes je Seite. Letzter Handel, Geld und Brief können verzögert sein.",
-                            style = TwType.Caption, color = TwColors.Muted)
-                        var side by remember { mutableIntStateOf(0) }
-                        val names = listOf("Call", "Put")
-                        Segmented(names, side, { side = it })
-                        val rows = snapshot.options.filter { it.side == names[side] }
-                            .sortedBy { abs(it.strike - (price ?: 0.0)) }.take(12).sortedBy { it.strike }
-                        if (rows.isEmpty()) Text("Keine Kontrakte für diese Seite.")
-                        rows.forEach { option ->
-                            val date = Instant.ofEpochSecond(option.expiry).atZone(ZoneOffset.UTC).toLocalDate()
-                            TwCard {
-                                Text("${option.side} · ${Fmt.price(option.strike)} · $date", style = TwType.BodyStrong)
-                                Text(option.symbol, color = TwColors.Muted, style = TwType.Caption)
-                                Text("Letzter / Geld / Brief", style = TwType.Caption)
-                                Text(listOf(option.last, option.bid, option.ask).joinToString(" / ") { it?.let(Fmt::price) ?: "–" }, style = TwType.Num)
-                                Text(option.time?.let(::marketStamp) ?: "Handelszeit unbekannt", style = TwType.Caption)
-                            }
-                        }
-                    }
+                    val chain = snapshot.chain
+                    if (chain == null || chain.contracts.isEmpty()) Text("Keine Optionskette verfügbar.")
+                    else OptionAnalysis(chain, price, snapshot.at) { expiry = it }
                 }
+                Section.RISK -> snapshot.risk?.let { AssetRiskView(it) } ?: Text("Zu wenige Tageskurse für eine Auswertung.")
                 Section.ECONOMY -> {
                     val dates = snapshot.dates.filter { it.instant >= Instant.now() }.take(30)
                     if (dates.isEmpty()) Text("Keine kommenden US-Termine veröffentlicht.")

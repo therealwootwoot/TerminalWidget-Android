@@ -328,4 +328,53 @@ class ScreensTest {
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/25-desktop-sync.png")
     }
+
+    private fun card(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent { TerminalTheme {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(com.terminalwidget.app.ui.TwColors.Bg).padding(16.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { content() }
+        } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Test fun optionAnalysis() {
+        val at = java.time.Instant.now()
+        val expiry = at.epochSecond / 86_400 * 86_400 + 30 * 86_400
+        val contracts = listOf("Call", "Put").flatMap { side -> listOf(120.0, 125.0, 130.0, 135.0, 140.0).map { k ->
+            val p = com.terminalwidget.core.PaperEngine.modelLeg(129.54, k, 0.42, 30, side == "Put")!!.price
+            com.terminalwidget.core.Contract("NVDA$side$k", side, k, expiry, p, p * 0.98, p * 1.02, at.epochSecond, 1200.0, 5400.0)
+        } }
+        card("26-optionen") {
+            com.terminalwidget.app.ui.OptionAnalysis(com.terminalwidget.core.OptionChain(contracts, listOf(expiry, expiry + 7 * 86_400), 129.54, "USD"), null, at) {}
+        }
+        compose.onAllNodesWithText("Max Pain").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun assetRisk() {
+        val r = com.terminalwidget.core.AssetRisks.of("NVDA", dailyHist(3, 0.03), "SPY", dailyHist(4, 0.01))!!
+        card("27-risiko-wert") { com.terminalwidget.app.ui.AssetRiskView(r) }
+        compose.onAllNodesWithText("Beta zu SPY").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun desktopOverview() {
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        val book = com.terminalwidget.core.PaperEngine.Book(10_000.0, 6_110.0, listOf(com.terminalwidget.core.PaperEngine.Position("NVDA", 30.0, 120.0)), 12.4)
+        val fill = com.terminalwidget.core.DesktopFill("2026-12-18", "NVDA", "BUY", 30.0, 120.0, null)
+        val view = com.terminalwidget.core.DesktopView(com.terminalwidget.core.Revision(42, "a".repeat(64)),
+            listOf(com.terminalwidget.core.DesktopDepot("main", "Hauptdepot", store.positions, 5), com.terminalwidget.core.DesktopDepot("langfrist", "Langfrist", null, 0)),
+            listOf(com.terminalwidget.core.DesktopSimulator("Tagesbot", "Läuft", listOf(com.terminalwidget.core.DesktopVariant("A", "Trendfolge", true, book, 1, listOf(fill)))),
+                com.terminalwidget.core.DesktopSimulator("Intraday-Bot", "Aus", emptyList())))
+        card("28-desktop-ueberblick") {
+            com.terminalwidget.app.ui.DesktopContent(view, System.currentTimeMillis(), "EUR", store.fx, store.quotes)
+        }
+        compose.onAllNodesWithText("Depot nicht lesbar").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun diagnostics() {
+        val rows = com.terminalwidget.core.Diagnostics.check(com.terminalwidget.core.HealthInput(60_000, 1, 8, true, listOf("yahoo"), false, 2, true,
+            true, true, false, 600_000, 1, 0, true, 7_200_000, false, true, true, true, 1, true, false))
+        card("29-diagnose") { com.terminalwidget.app.ui.DiagnosticsList(rows, {}, {}) }
+        compose.onAllNodesWithText("1 Punkt prüfen").onFirst().assertIsDisplayed()
+    }
 }

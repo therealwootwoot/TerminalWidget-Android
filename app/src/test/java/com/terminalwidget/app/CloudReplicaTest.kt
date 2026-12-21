@@ -38,6 +38,9 @@ class CloudReplicaTest {
         val actual = replica.snapshot()
         replica.install(actual, actual, checkpoint(actual))
         assertEquals(checkpoint(actual), CloudReplica(context, account).checkpoint())
+        val withAlerts = checkpoint(actual).copy(alerts = actual.getValue("alerts").jsonArray)
+        replica.install(actual, actual, withAlerts)
+        assertEquals(withAlerts, CloudReplica(context, account).checkpoint())
         assertFalse(store.prefs.contains("cloud.pending.WATCH"))
         assertFalse(store.prefs.contains("cloud.pending.ACCOUNT"))
         assertThrows(IllegalStateException::class.java) { CloudReplica(context, "other/main").checkpoint() }

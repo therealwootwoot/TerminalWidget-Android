@@ -7,7 +7,10 @@ import java.time.format.DateTimeFormatter
 
 data class Headline(val title: String, val publisher: String, val url: String, val time: Long)
 data class Contract(val symbol: String, val side: String, val strike: Double, val expiry: Long,
-                    val last: Double?, val bid: Double?, val ask: Double?, val time: Long?)
+                    val last: Double?, val bid: Double?, val ask: Double?, val time: Long?,
+                    val volume: Double? = null, val openInterest: Double? = null)
+/** One expiry with its contracts, the other [expiries] on offer and the price of the underlying. */
+data class OptionChain(val contracts: List<Contract>, val expiries: List<Long>, val spot: Double?, val currency: String?)
 data class Profile(val name: String?, val sector: String?, val industry: String?, val country: String?,
                    val description: String?, val metrics: Map<String, Double>, val currency: String?)
 data class ReleaseEvent(val title: String, val instant: Instant)
@@ -66,6 +69,15 @@ object Research {
             company?.text("country"), company?.text("longBusinessSummary"), metrics, price?.text("currency"))
     }
 
+    fun optionChain(body: String, symbol: String): OptionChain? {
+        val chain = root(body, "optionChain") ?: return null
+        if (chain.text("underlyingSymbol") != symbol) return null
+        val quote = chain["quote"] as? JsonObject
+        return OptionChain(contracts(body, symbol),
+            (chain["expirationDates"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }.filter { it > 0 }.distinct().sorted(),
+            quote?.num("regularMarketPrice")?.takeIf { it > 0 }, quote?.text("currency"))
+    }
+
     fun contracts(body: String, symbol: String): List<Contract> {
         val chain = root(body, "optionChain") ?: return emptyList()
         if (chain.text("underlyingSymbol") != symbol) return emptyList()
@@ -77,7 +89,8 @@ object Research {
                     val strike = o.num("strike")?.takeIf { it > 0 } ?: return@mapNotNull null
                     val expiry = o.num("expiration")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
                     Contract(id, if (side == "calls") "Call" else "Put", strike, expiry, o.num("lastPrice"),
-                        o.num("bid"), o.num("ask"), o.num("lastTradeDate")?.toLong())
+                        o.num("bid"), o.num("ask"), o.num("lastTradeDate")?.toLong(),
+                        o.num("volume"), o.num("openInterest"))
                 }
             }
         }

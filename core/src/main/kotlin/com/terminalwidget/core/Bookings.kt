@@ -49,6 +49,8 @@ data class BookedPosition(
     val used: Int,
     val skipped: Int,
     val clamped: Boolean,
+    /** how many stock splits were applied to the holding */
+    val splits: Int = 0,
 )
 
 object Bookings {
@@ -90,9 +92,11 @@ object Bookings {
 
     /**
      * Replays buys and sells in date order. Bookings in another currency than the first
-     * are skipped; a sell larger than the holding is clamped.
+     * are skipped; a sell larger than the holding is clamped. [splits] (date to ratio, 10.0 for 10:1)
+     * multiply the holding and divide the average price from their date on. A booking on the split
+     * date counts as after the split (Get-PositionFromTransactions -Splits).
      */
-    fun position(all: List<Transaction>, ticker: String): BookedPosition? {
+    fun position(all: List<Transaction>, ticker: String, splits: List<Pair<String, Double>> = emptyList()): BookedPosition? {
         val sym = ticker.trim().uppercase()
         val rows = all.withIndex().filter { it.value.ticker.uppercase() == sym && it.value.isTrade }
             .sortedWith(compareBy({ it.value.date }, { it.index })).map { it.value }
@@ -104,7 +108,12 @@ object Bookings {
         var used = 0
         var skipped = 0
         var clamped = false
+        val events = splits.filter { it.second > 0 && it.second.isFinite() }.sortedBy { it.first }
+        var next = 0
+        var applied = 0
+        fun applySplit(ratio: Double) { if (sh > 0) { sh *= ratio; avg /= ratio; applied++ } }
         for (t in rows) {
+            while (next < events.size && events[next].first <= t.date) applySplit(events[next++].second)
             val c = t.currency.uppercase().ifBlank { "EUR" }
             if (cur.isEmpty()) cur = c
             if (c != cur || t.shares <= 0 || t.price <= 0) { skipped++; continue }
@@ -120,19 +129,35 @@ object Bookings {
             }
             used++
         }
-        return BookedPosition(sym, sh, avg, cur, real, used, skipped, clamped)
+        while (next < events.size) applySplit(events[next++].second)
+        return BookedPosition(sym, sh, avg, cur, real, used, skipped, clamped, applied)
     }
 
     /** Positions from all bookings (only tickers still held). */
-    fun positions(all: List<Transaction>): List<Position> =
+    fun positions(all: List<Transaction>, splits: Map<String, List<Pair<String, Double>>> = emptyMap()): List<Position> =
         all.filter { it.isTrade }.map { it.ticker.uppercase() }.distinct().mapNotNull { s ->
-            position(all, s)?.takeIf { it.shares > 0.000001 }?.let { Position(it.ticker, it.shares, it.avgPrice, it.currency) }
+            position(all, s, splits[s].orEmpty())?.takeIf { it.shares > 0.000001 }?.let { Position(it.ticker, it.shares, it.avgPrice, it.currency) }
         }
 
+    /**
+     * [current] with the [tickers] rebuilt from the bookings. When the splits of a ticker are unknown
+     * ([unknownSplits]) an existing position is kept; a new one is built without them.
+     */
+    fun rebuild(
+        current: List<Position>, all: List<Transaction>, tickers: Set<String>,
+        splits: Map<String, List<Pair<String, Double>>>, unknownSplits: Set<String>,
+    ): List<Position> {
+        val held = current.map { it.ticker.uppercase() }.toSet()
+        val replace = tickers.map { it.uppercase() }.filterNot { it in unknownSplits && it in held }.toSet()
+        var list = current.filterNot { it.ticker.uppercase() in replace }
+        positions(all.filter { it.ticker.uppercase() in replace }, splits).forEach { list = Portfolio.upsert(list, it) }
+        return list
+    }
+
     /** The realized result of a new sell, stored with the booking like the desktop does. */
-    fun withRealized(all: List<Transaction>, t: Transaction): Transaction {
+    fun withRealized(all: List<Transaction>, t: Transaction, splits: List<Pair<String, Double>> = emptyList()): Transaction {
         if (t.type != Transaction.SELL) return t
-        val before = position(all.filter { it.date <= t.date && it.id != t.id }, t.ticker) ?: return t
+        val before = position(all.filter { it.date <= t.date && it.id != t.id }, t.ticker, splits.filter { it.first <= t.date }) ?: return t
         if (before.shares <= 0) return t
         val q = minOf(t.shares, before.shares)
         return t.copy(realized = sell(before.shares, before.avgPrice, q, t.price, t.fee).third)

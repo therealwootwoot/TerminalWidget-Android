@@ -226,4 +226,17 @@ class CloudSyncTest {
             assertFails { WidgetDocument.normalize(doc.data.with("positions", invalid)) }
         }
     }
+
+    @Test fun alertStateOfBothDevicesSyncsWithoutReview() {
+        val alerts = StateCodec.decodeAlerts(doc.data["alerts"].toString())!!
+        fun hit(ms: Long) = doc.data.with("alerts", StateCodec.encodeAlerts(alerts.map { it.copy(triggered = true, triggeredAt = ms) }))
+        local.data = hit(1_780_000_000_000)
+        server.payload = doc.patch(hit(1_780_000_060_000))
+        server.number++
+        assertTrue(cycle.run(base)!!.requiresReview) // a checkpoint from before 1.5 has no common list yet
+        assertNull(cycle.run(base.copy(alerts = doc.data.getValue("alerts").jsonArray)))
+        assertEquals(hit(1_780_000_060_000), local.data)
+        assertEquals(local.data, WidgetDocument.read(server.payload, server.head()!!).data)
+        assertEquals(local.data["alerts"], local.saved!!.alerts)
+    }
 }

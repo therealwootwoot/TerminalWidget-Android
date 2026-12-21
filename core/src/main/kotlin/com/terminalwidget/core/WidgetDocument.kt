@@ -81,7 +81,18 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
             require(text.toByteArray().size <= 16 * 1024 * 1024 && !sensitive.containsMatchIn(text.replace("\\", "")))
         }
 
+        /** Verified settings and files of a snapshot, without interpreting any depot. */
+        internal fun envelope(text: String, revision: Revision): Pair<JsonObject, JsonObject> =
+            verified(text, revision).let { it.getValue("settings").jsonObject to it.getValue("files").jsonObject }
+
         fun read(text: String, revision: Revision, depot: String = "main"): WidgetDocument {
+            val root = verified(text, revision)
+            require(depot == "main" || root.getValue("settings").jsonObject.getValue("Depots").jsonArray
+                .any { it.jsonObject.getValue("Id").jsonPrimitive.content == depot })
+            return WidgetDocument(root, depot)
+        }
+
+        private fun verified(text: String, revision: Revision): JsonObject {
             require(cloudHash(text) == revision.checksum)
             checkContent(text)
             val root = parse(text).jsonObject
@@ -91,10 +102,9 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
             val ids = settings.getValue("Depots").jsonArray.map { it.jsonObject.getValue("Id").jsonPrimitive.content }
             require(ids.distinct().size == ids.size && ids.all { it.matches(Regex("[a-z0-9][a-z0-9_-]{0,63}")) &&
                 !it.matches(Regex("main|con|nul|prn|aux|com[0-9]|lpt[0-9]")) })
-            require(depot == "main" || depot in ids)
             val files = root.getValue("files").jsonObject
             require(files.keys == paths(ids) && files.values.all { it is JsonNull || (it is JsonPrimitive && it.isString) })
-            return WidgetDocument(root, depot)
+            return root
         }
 
         fun shared(a: Alert): Boolean = listOfNotNull(a.condition, a.condition2).none {

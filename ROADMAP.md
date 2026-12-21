@@ -29,6 +29,13 @@ Guideline allocation: features 30%, stability/security 25%, UI/UX 20%, architect
 
 Future 1.2+ possibilities: portfolio intelligence, screening/research, historical analytics/replay, financial planning. Not authorized implementation scope.
 
+## 1.5 scope
+
+Requested by the project owner on 2026-12-22: extended asset and options analytics, wider
+desktop data on the phone, a shared engine contract for PowerShell, Android and C#, and
+offline support, security and diagnostics. Not part of 1.5: order execution, a simulator that
+runs on the phone, and editing more than one depot. See docs/ecosystem.md.
+
 ## RC22 development status
 
 The development branch `development/rc22-stabilization` incorporates PR #2 and the

@@ -14,6 +14,7 @@ internal object RateLimits {
     private val pauses = ConcurrentHashMap<String, Pause>()
     private fun group(host: String) = if (host.endsWith(".yahoo.com")) "yahoo" else host
     fun blocked(host: String) = (pauses[group(host)]?.until ?: 0L) > System.currentTimeMillis()
+    fun paused(): List<String> = pauses.filterValues { it.until > System.currentTimeMillis() }.keys.sorted()
     fun record(host: String, code: Int, retry: String?) {
         val key = group(host)
         if (code == 429 || code == 503) {

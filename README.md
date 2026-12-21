@@ -4,6 +4,15 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 1.5.0
+
+- **Chart → Optionen** zeigt alle Laufzeiten mit impliziter Volatilität, Griechen, Break-even, erwarteter Bewegung, Put/Call-Verhältnis und Max Pain. **Chart → Risiko** zeigt Renditen, Schwankung, größten Rückgang, Tagesverlust, Beta und Korrelation zum S&P 500.
+- **Einstellungen → Sync → Desktop im Überblick** zeigt alle Depots und beide Simulatoren des PCs, nur lesend und auch offline.
+- **Einstellungen → Diagnose** prüft Kurse, Hintergrunddienst, Alarme, Cloud, Sicherung und Schlüsselspeicher auf dem Gerät.
+- Aktiensplits zählen beim Neuberechnen und Importieren von Positionen. Alarme beider Geräte halten den Cloud-Sync nicht mehr an.
+
+[Gemeinsame Regeln für PowerShell, Android und C#](docs/ecosystem.md) · [Versionshinweise](release-notes/1.5.0.md)
+
 ## Neu in 1.4.0
 
 - **Markt** zeigt nach Tagesänderung sortierte Indexkacheln und die Marktbreite von elf US-Sektor-ETFs. **Start → Anpassen** ergänzt Marktbreite und Depotstreuung.

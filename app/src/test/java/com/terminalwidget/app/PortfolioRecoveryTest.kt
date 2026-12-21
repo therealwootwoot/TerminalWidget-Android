@@ -3,7 +3,9 @@ package com.terminalwidget.app
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.terminalwidget.app.data.AutoBackup
 import com.terminalwidget.app.data.Backup
+import com.terminalwidget.app.data.SplitData
 import com.terminalwidget.app.data.SavingsData
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.core.DailyHistory
@@ -112,5 +114,41 @@ class PortfolioRecoveryTest {
             assertNull(Backup.restore(store, damaged.toString()))
             assertEquals(before, Store(context).positions)
         }
+    }
+
+    @Test fun unreadableBackupPasswordNeverFallsBackToPlainText() {
+        val store = Store(context)
+        assertTrue(AutoBackup.payload(store).contains("TerminalWidgetBackup"))
+        store.prefs.edit().putString("backup_pass", "bm90IHJlYWRhYmxlIGJ5IHRoaXMga2V5c3RvcmU=").commit()
+        assertTrue(store.backupEncrypted)
+        assertThrows(AutoBackup.PasswordUnreadable::class.java) { AutoBackup.payload(store) }
+        // Robolectric has no Android Keystore: a refused password must leave the setting alone
+        assertFalse(store.saveBackupPass("neu"))
+        assertTrue(store.backupEncrypted)
+        assertTrue(store.saveBackupPass(""))
+        assertFalse(store.backupEncrypted)
+    }
+
+    @Test fun emaSettingSurvivesRestore() {
+        val store = Store(context)
+        store.chartOptions = store.chartOptions.copy(showEma = true)
+        val backup = Backup.encode(store)
+        store.chartOptions = store.chartOptions.copy(showEma = false)
+        assertNotNull(Backup.restore(store, backup))
+        assertTrue(store.chartOptions.showEma)
+    }
+
+    @Test fun splitDownloadSeparatesFailuresFromNoSplit() = runBlocking {
+        fun body(events: String) = """{"chart":{"result":[{"meta":{"currency":"USD","gmtoffset":0},"timestamp":[1717977600],
+            "events":{$events},"indicators":{"quote":[{"close":[120.0]}]}}]}}"""
+        val r = SplitData.load(emptyList(), setOf("nvda", "MSFT", "BAD")) { url ->
+            when {
+                "NVDA" in url -> body(""""splits":{"1":{"date":1717977600,"numerator":10,"denominator":1}}""")
+                "MSFT" in url -> body("")
+                else -> throw java.io.IOException()
+            }
+        }
+        assertEquals(mapOf("NVDA" to listOf("2024-06-10" to 10.0), "MSFT" to emptyList()), r.splits)
+        assertEquals(setOf("BAD"), r.failed)
     }
 }

@@ -11,19 +11,20 @@ import kotlinx.coroutines.sync.withLock
 /** Loaded only on demand. The cache keeps no account data, URLs containing crumbs or order state. */
 internal object ResearchData {
     enum class Section(val label: String) {
-        PROFILE("Unternehmen"), NEWS("Nachrichten"), OPTIONS("Optionen"), ECONOMY("US-Konjunktur")
+        PROFILE("Unternehmen"), NEWS("Nachrichten"), OPTIONS("Optionen"), RISK("Risiko"), ECONOMY("US-Konjunktur")
     }
 
     data class Snapshot(
         val at: Instant, val profile: Profile? = null, val news: List<Headline> = emptyList(),
-        val options: List<Contract> = emptyList(), val dates: List<ReleaseEvent> = emptyList(),
+        val chain: OptionChain? = null, val risk: AssetRisk? = null, val dates: List<ReleaseEvent> = emptyList(),
     )
-    private val cache = LinkedHashMap<Pair<String, Section>, Snapshot>()
+    private val cache = LinkedHashMap<Triple<String, Section, Long?>, Snapshot>()
+    const val BENCHMARK = "SPY"
     private val lock = Mutex()
 
-    suspend fun load(symbol: String, section: Section, force: Boolean): Snapshot = withContext(Dispatchers.IO) {
+    suspend fun load(symbol: String, section: Section, force: Boolean, expiry: Long? = null): Snapshot = withContext(Dispatchers.IO) {
         lock.withLock {
-            val key = symbol to section
+            val key = Triple(symbol, section, expiry)
             val lifetime = when (section) {
                 Section.OPTIONS -> 180L
                 Section.NEWS -> 900L
@@ -46,8 +47,20 @@ internal object ResearchData {
                     Snapshot(now, profile = Research.profile(body))
                 }
                 Section.OPTIONS -> {
-                    val body = authenticated("v7/finance/options/$id?formatted=false")
-                    Snapshot(now, options = Research.contracts(body, symbol).filter { it.expiry >= now.epochSecond - 86400 })
+                    val body = authenticated("v7/finance/options/$id?formatted=false" + (expiry?.let { "&date=$it" } ?: ""))
+                    fun open(time: Long) = time >= now.epochSecond - 86400
+                    Snapshot(now, chain = Research.optionChain(body, symbol)?.let { c ->
+                        c.copy(contracts = c.contracts.filter { open(it.expiry) }, expiries = c.expiries.filter(::open))
+                    })
+                }
+                Section.RISK -> {
+                    val from = now.epochSecond - 3 * 366 * 86_400L
+                    suspend fun history(s: String) = History.parseDaily(YahooClient.get(History.dailyUrl(s, from, now.epochSecond + 86_400)))
+                    val own = history(symbol)
+                    // the comparison is optional: without it only beta and correlation are missing
+                    val bench = if (symbol == BENCHMARK) null else try { history(BENCHMARK) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                    Snapshot(now, risk = own?.let { AssetRisks.of(symbol, it, BENCHMARK, bench) })
                 }
                 Section.ECONOMY -> {
                     val body = YahooClient.get("https://www.bls.gov/schedule/news_release/bls.ics")

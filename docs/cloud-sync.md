@@ -28,6 +28,7 @@ Schema 43 uses a closed settings list and a complete file map. Values are inner 
 | Watchlists | `settings.Watchlist` and `settings.WatchGroups` with Name and Symbols |
 | Goals | `settings.OwnTargets` and `settings.TargetWeights[depot]` |
 | Shared records | `alerts.json`, `drawings.json`, `notes.json` |
+| Shown read-only | Positions of every depot and both simulator accounts (`DesktopView`), kept for offline use in the no-backup directory until sign-out |
 | Preserved on server | Other depots, alert history, snapshots, simulation files, rules and research settings |
 | Device only | Android-specific alert conditions, local alert history, credentials, permissions, widget preferences, quotes and UI state |
 
@@ -37,7 +38,7 @@ Android uses one local ledger. Switching the selected depot requires sign-out, s
 
 Every shared Store edit writes a pending marker with the value in the same preference edit. The latest local values are the durable queue payload. Multiple edits to a dataset coalesce. A checkpoint stores the remote revision, checksum and per-dataset hashes. Each cycle compares the full local projection even if a pending flag is absent. WorkManager requires connectivity and uses exponential backoff for transient failures. After five retries the next periodic run can try again. A manual preview always reads the server before approval.
 
-Changes to independent datasets can travel both directions in one revision. Concurrent edits to one dataset, removed record IDs and first-link differences require a side-by-side decision. Selecting a side replaces the whole dataset. There is no record-level union of conflicting ledgers. Missing IDs represent deletion in a complete snapshot. The client never issues SQL DELETE. Repeated IDs fail validation.
+Changes to independent datasets can travel both directions in one revision. Concurrent edits to one dataset, removed record IDs and first-link differences require a side-by-side decision. Selecting a side replaces the whole dataset. There is no record-level union of conflicting ledgers. Alerts are the one exception since 1.5: with a common alert list from the last sync, hit state and trailing highs of both devices merge per alert. Removed alerts and rules edited differently on both sides still need a decision. Missing IDs represent deletion in a complete snapshot. The client never issues SQL DELETE. Repeated IDs fail validation.
 
 An approval is tied to the exact local projection and remote head. A changed preview, failed recovery copy or concurrent edit stops local replacement. The last verified recovery copy is private plaintext in `noBackupFilesDir/before-cloud.json`. Keep separate exports for longer retention. Data and acknowledgement share one local commit. The server and phone cannot commit atomically together. If the server succeeds first, the next cycle compares both states again. Keep folder imports and cloud reviews separate when changing the same data.
 

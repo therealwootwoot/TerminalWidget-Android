@@ -19,7 +19,8 @@ internal class CloudReplica(private val context: Context, private val account: S
         val rev = prefs.getLong("cloud.revision", 0)
         if (rev == 0L) return null
         return Checkpoint(Revision(rev, prefs.getString("cloud.checksum", null)!!),
-            Dataset.entries.associateWith { prefs.getString("cloud.hash.$it", null)!! })
+            Dataset.entries.associateWith { prefs.getString("cloud.hash.$it", null)!! },
+            prefs.getString("cloud.base.alerts", null)?.let { Json.parseToJsonElement(it).jsonArray })
     }
 
     override fun snapshot(): JsonObject = synchronized(Store.dataLock) {
@@ -102,6 +103,7 @@ internal class CloudReplica(private val context: Context, private val account: S
                 edit.putString("wl_lists", refs.joinToString("\n") { "${it.id}|${it.name}" })
             }
             for ((dataset, hash) in checkpoint.hashes) edit.putString("cloud.hash.$dataset", hash).remove("cloud.pending.$dataset")
+            edit.putString("cloud.base.alerts", checkpoint.alerts?.toString()) // null removes the key
             edit.putLong("cloud.revision", checkpoint.revision.number)
                 .putString("cloud.checksum", checkpoint.revision.checksum)
                 .putLong("cloud.last", System.currentTimeMillis())

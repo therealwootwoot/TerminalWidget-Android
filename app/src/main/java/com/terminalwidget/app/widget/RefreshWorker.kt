@@ -35,7 +35,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     companion object {
         private const val PERIODIC = "quotes-periodic"
-        private const val NAME = "quote-refresh"
+        const val NAME = "quote-refresh"
 
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
