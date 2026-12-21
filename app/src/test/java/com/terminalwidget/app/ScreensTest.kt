@@ -7,12 +7,21 @@ import androidx.compose.ui.unit.dp
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -108,14 +117,43 @@ class ScreensTest {
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
         clicks.forEach {
             if (it == "<scroll>") compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.2f) }
-            else compose.onAllNodesWithText(it).onFirst().performClick()
+            else if (it == "Einstellungen") compose.onAllNodesWithContentDescription(it).onFirst().performClick()
+            else {
+                if (it == "Bearbeiten") compose.onNodeWithTag("watchlist").performScrollToNode(hasText(it))
+                val node = if (it in listOf("Depot", "Alarme", "Listen")) {
+                    compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(it))
+                } else compose.onAllNodesWithText(it).onFirst()
+                if (it in listOf("Cash", "Jahre & Steuer", "Sparpläne")) node.performScrollTo()
+                node.assertIsDisplayed().performClick()
+            }
             compose.waitForIdle()
+        }
+        when (clicks.lastOrNull()) {
+            "Cash" -> compose.onAllNodesWithText("KONTOSTAND").onFirst().assertIsDisplayed()
+            "Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertExists()
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
-    @Test fun watchlist() = shell("01-watchlist")
-    @Test fun watchlistList() = shell("01b-watchlist-liste", "<scroll>")
+    @Test fun accessibleTabNavigation() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>(null)
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        for (label in listOf("Depot", "Markt", "Alarme", "Listen", "Start")) {
+            val node = compose.onNode(tab and hasText(label))
+            node.assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            node.assertIsSelected()
+        }
+    }
+
+    @Test fun dashboard() = shell("23-uebersicht")
+    @Test @Config(qualifiers = "w960dp-h600dp-land-xhdpi")
+    fun dashboardWide() = shell("24-uebersicht-breit")
+    @Test fun cloudSetup() = shell("25-cloud", "Einstellungen", "Sync")
+    @Test fun watchlist() = shell("01-watchlist", "Listen")
+    @Test fun watchlistList() = shell("01b-watchlist-liste", "Listen", "<scroll>")
 
     @Test fun onboarding() {
         ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("terminalwidget", android.content.Context.MODE_PRIVATE).edit().clear().commit()
@@ -131,16 +169,16 @@ class ScreensTest {
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun addSheet() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("watchlist")) } }
         compose.onAllNodesWithContentDescription("Hinzufügen", useUnmergedTree = true).onFirst().performClick()
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/11-hinzufuegen.png")
     }
     @Test fun heatmap() {
         ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
-        shell("16-heatmap", "<scroll>")
+        shell("16-heatmap", "Listen", "<scroll>")
     }
-    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "<scroll>", "Bearbeiten")
+    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "Listen", "Bearbeiten")
 
     @Test fun lockScreen() {
         compose.setContent { TerminalTheme { com.terminalwidget.app.ui.LockScreen(onUnlock = {}) } }
@@ -161,7 +199,7 @@ class ScreensTest {
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
     @Test fun cash() = shell("05-cash", "Depot", "Cash")
     @Test fun alerts() = shell("06-alarme", "Alarme")
-    @Test fun settings() = shell("07-einstellungen", "Mehr")
+    @Test fun settings() = shell("07-einstellungen", "Einstellungen")
     @Test fun analysis() = shell("08-analyse", "Depot", "Analyse")
     @Test fun years() = shell("09-jahre", "Depot", "Jahre & Steuer")
 

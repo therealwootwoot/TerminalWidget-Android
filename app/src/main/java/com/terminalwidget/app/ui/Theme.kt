@@ -15,31 +15,29 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.R
 
-/**
- * The desktop widget's "Dark" theme with the "Sky" accent and the "Standard" up/down colours
- * (ui\03-Theme.ps1), deepened a little for an OLED phone screen. The names stay the desktop's,
- * so the chart code reads like its GDI original.
- */
+/** Shared colour tokens also work inside the canvas drawing scope. */
 object TwColors {
-    val Header = Color(0xFF080B11)      // app bars
-    val Bg = Color(0xFF0B1018)          // screen background
-    val Panel = Color(0xFF0F151F)       // chart panel
-    val Card = Color(0xFF141B27)        // cards
-    val Elevated = Color(0xFF1A2231)    // pressed / selected surfaces, sheets
-    val Input = Color(0xFF202A3B)
-    val Hover = Color(0xFF2A3547)
-    val Grid = Color(0xFF1F2836)
-    val Border = Color(0xFF263042)
-    val Stroke = Color(0x14FFFFFF)      // hairlines on cards (8 % white)
-    val Text = Color(0xFFEEF3F9)
-    val Muted = Color(0xFF94A3B8)
-    val Faint = Color(0xFF5F6C80)
-    val Accent = Color(0xFF38BDF8)
-    val AccentDeep = Color(0xFF0EA5E9)
+    private fun surface(night: Long, graphite: Long, oled: Long) =
+        Color(when (Display.style.theme) { 1 -> graphite; 2 -> oled; else -> night })
+    val Header get() = surface(0xFF0B1321, 0xFF141516, 0xFF000000)
+    val Bg get() = surface(0xFF080F1A, 0xFF101112, 0xFF000000)
+    val Panel get() = surface(0xFF0D1726, 0xFF171819, 0xFF060606)
+    val Card get() = surface(0xFF121F31, 0xFF202123, 0xFF0D0D0F)
+    val Elevated get() = surface(0xFF1B2C41, 0xFF2C2D30, 0xFF18181B)
+    val Input get() = surface(0xFF23354B, 0xFF353639, 0xFF222226)
+    val Hover get() = Input
+    val Grid get() = surface(0xFF263850, 0xFF414145, 0xFF303035)
+    val Border get() = surface(0xFF415570, 0xFF505156, 0xFF45454B)
+    val Stroke = Color(0x20FFFFFF)
+    val Text = Color(0xFFF2F6FC)
+    val Muted = Color(0xFFAFBED1)
+    val Faint = Color(0xFF90A1B8)
+    val Accent get() = Display.accents[Display.style.accent]
+    val AccentDeep get() = mix(Accent, Header, 0.79f)
     val Warn = Color(0xFFF59E0B)
     val Violet = Color(0xFFA855F7)
-    val Up = Color(0xFF10B981)
-    val Down = Color(0xFFF43F5E)
+    val Up = Color(0xFF37D6A4)
+    val Down = Color(0xFFFF7487)
 
     // chart pens (desktop GDI cache)
     val Sma20 = Color(250, 204, 21)
@@ -52,8 +50,8 @@ object TwColors {
     val Oversold = Color(16, 185, 129, 130)
 
     /** soft grid: Grid mixed into the panel (Get-MixColor -T 0.75) */
-    val GridSoft = mix(Grid, Panel, 0.75f)
-    val Frame = mix(Border, Panel, 0.6f)
+    val GridSoft get() = mix(Grid, Panel, 0.75f)
+    val Frame get() = mix(Border, Panel, 0.6f)
 
     /** a calm, distinct colour per slice (allocation bars, avatars) */
     val Series = listOf(
@@ -100,7 +98,7 @@ object TwType {
     val Num = s(15.sp, FontWeight.Medium)
     val Label = s(13.sp, FontWeight.Medium)
     val Caption = s(12.sp, FontWeight.Normal, line = 16.sp)
-    val Overline = s(11.sp, FontWeight.SemiBold, 0.06.em)
+    val Overline = s(12.sp, FontWeight.SemiBold, 0.045.em)
 }
 
 @Composable
@@ -138,7 +136,7 @@ fun TerminalTheme(content: @Composable () -> Unit) {
             error = TwColors.Down,
             scrim = Color(0xCC000000),
         ),
-        typography = twTypography(),
+        typography = androidx.compose.runtime.remember { twTypography() },
         shapes = androidx.compose.material3.Shapes(
             extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),

@@ -49,6 +49,23 @@ object Events {
         return b.isNotEmpty() && b.length < 40 && !b.any { it == '<' || it == '{' || it.isWhitespace() }
     }
 
+    /** What a quoteSummary status means for the rest of a fetch round. */
+    enum class Reply { OK, NO_DATA, BAD_CRUMB, STOP, SKIP }
+
+    fun reply(code: Int): Reply = when (code) {
+        200 -> Reply.OK
+        // unknown symbol: remembered for the day, not asked again
+        404 -> Reply.NO_DATA
+        401, 403 -> Reply.BAD_CRUMB
+        // rate limited, server trouble or no connection: stop and retry later
+        0, 429 -> Reply.STOP
+        in 500..599 -> Reply.STOP
+        else -> Reply.SKIP
+    }
+
+    /** After a failed round (no crumb, rate limit) Yahoo is asked again only after [retryMs]. */
+    fun mayFetch(lastFail: Long, now: Long, retryMs: Long = 6 * 3_600_000L): Boolean = lastFail <= 0 || now - lastFail >= retryMs || now < lastFail
+
     private fun num(e: JsonElement?): Double? = when (e) {
         is JsonPrimitive -> e.doubleOrNull
         is JsonObject -> (e["raw"] as? JsonPrimitive)?.doubleOrNull

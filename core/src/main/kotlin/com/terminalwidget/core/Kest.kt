@@ -136,4 +136,31 @@ object Kest {
             else -> Hints("None", emptyList(), 0.0, 0.0)
         }
     }
+
+    private fun c(v: Double, d: Int = 2) = String.format(java.util.Locale.GERMANY, "%.${d}f", if (v == 0.0) 0.0 else v)
+    private fun q(t: String) = if (t.any { it == ';' || it == '"' || it == '\n' }) "\"" + t.replace("\"", "\"\"") + "\"" else t
+
+    /**
+     * Year export for the tax return or the tax advisor: German Excel CSV (semicolon, decimal comma,
+     * with a byte order mark). The first block holds the estimate, the second every sale and dividend
+     * with proceeds, cost, fee and result in the base currency. Not tax advice.
+     */
+    fun csv(r: Report, e: Estimate): String = buildString {
+        append('\uFEFF')
+        fun line(vararg f: String) { append(f.joinToString(";") { q(it) }); append("\r\n") }
+        line("TerminalWidget Steuer-Schätzung ${r.year}", "Währung ${r.base}")
+        line("Gewinne aus Verkäufen", c(e.gains)); line("Verluste aus Verkäufen", c(e.losses))
+        line("Verkaufsgebühren (nicht abzugsfähig)", c(e.saleFees))
+        line("Dividenden brutto", c(e.dividendsGross)); line("Quellensteuer gezahlt", c(e.withholding))
+        line("Anrechenbare Quellensteuer", c(e.creditable)); line("Zurückzufordern (über Abkommenssatz)", c(e.excess))
+        line("Steuerpflichtige Basis", c(e.taxableBase)); line("KESt-Satz %", c(e.rate * 100, 1))
+        line("KESt brutto", c(e.taxGross)); line("Angerechnete Quellensteuer", c(e.creditApplied)); line("Geschätzte Nachzahlung", c(e.taxDue))
+        line("Nicht nutzbarer Netto-Verlust", c(e.lossUnused))
+        line()
+        line("Datum", "Wert", "Art", "Stück", "Erlös / Brutto", "Anschaffungskosten", "Gebühr / Quellensteuer", "Ergebnis")
+        for (x in r.rows) line(x.date, x.ticker, x.type, c(x.shares, 4), c(x.proceeds), c(x.cost), c(x.fee), c(x.result))
+        if (r.warnings.isNotEmpty()) { line(); r.warnings.forEach { line("Hinweis", it) } }
+        line()
+        line("Nur eine Schätzung, keine Steuerberatung. Durchschnittskosten, Wechselkurs am Buchungstag soweit bekannt.")
+    }
 }

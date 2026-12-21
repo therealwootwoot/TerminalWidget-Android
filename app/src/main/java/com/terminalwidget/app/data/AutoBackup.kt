@@ -39,7 +39,7 @@ object AutoBackup {
             val target = existing.firstOrNull { it.first == name }?.second
                 ?: DocumentsContract.createDocument(cr, parent, "application/json", name)
                 ?: error("Datei konnte nicht angelegt werden")
-            cr.openOutputStream(target, "wt")?.use { it.write(Backup.encode(store).toByteArray(Charsets.UTF_8)) } ?: error("Ordner nicht beschreibbar")
+            cr.openOutputStream(target, "wt")?.use { it.write(com.terminalwidget.app.data.AutoBackup.payload(store).toByteArray(Charsets.UTF_8)) } ?: error("Ordner nicht beschreibbar")
             existing.filter { it.first.startsWith(PREFIX) && it.first != name }.sortedByDescending { it.first }.drop(KEEP - 1)
                 .forEach { runCatching { DocumentsContract.deleteDocument(cr, it.second) } }
             store.autoBackupLast = System.currentTimeMillis()
@@ -49,6 +49,13 @@ object AutoBackup {
             store.autoBackupError = e.message ?: "Sicherung fehlgeschlagen"
             false
         }
+    }
+
+    /** The backup text; encrypted with the chosen password when there is one. */
+    fun payload(store: Store): String {
+        val plain = Backup.encode(store)
+        val pass = store.backupPass
+        return if (pass.isEmpty()) plain else com.terminalwidget.core.BackupCrypto.encrypt(plain, pass)
     }
 
     private fun children(context: Context, tree: Uri): List<Pair<String, Uri>> {

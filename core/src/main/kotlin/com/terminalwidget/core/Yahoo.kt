@@ -53,6 +53,10 @@ object Yahoo {
     fun parseChart(body: String): ChartSeries? {
         val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
         val result = root.obj("chart")?.arr("result")?.firstOrNull() as? JsonObject ?: return null
+        return parseResult(result)
+    }
+
+    internal fun parseResult(result: JsonObject): ChartSeries? {
         val meta = result.obj("meta") ?: return null
         val symbol = meta.str("symbol")?.uppercase() ?: return null
         val (unit, currency) = Currency.normalize(meta.str("currency"))
@@ -152,6 +156,7 @@ object Yahoo {
             extSession = ext?.let { tp?.session(it.time) } ?: "",
             tp = tp,
             open = open,
+            relVol = Alerts.relativeVolume(regBars.map { it.time }, regBars.map { it.volume }, tp?.gmtOffset ?: gmtOffset),
         )
     }
 

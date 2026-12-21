@@ -49,6 +49,27 @@ object Indicators {
         return out
     }
 
+    /** MACD line (EMA fast - EMA slow), signal (EMA of the MACD line) and histogram (Compute-Macd). */
+    data class Macd(val macd: DoubleArray, val signal: DoubleArray, val hist: DoubleArray)
+
+    fun macd(prices: List<Double>, fast: Int = 12, slow: Int = 26, signal: Int = 9): Macd {
+        val n = prices.size
+        val ef = ema(prices, fast)
+        val es = ema(prices, slow)
+        val line = DoubleArray(n) { ef[it] - es[it] }
+        val sig = DoubleArray(n) { Double.NaN }
+        val hist = DoubleArray(n) { Double.NaN }
+        val first = line.indexOfFirst { !it.isNaN() }
+        if (first >= 0 && n - first >= signal) {
+            val se = ema(line.copyOfRange(first, n).toList(), signal)
+            for (i in se.indices) {
+                sig[first + i] = se[i]
+                if (!se[i].isNaN()) hist[first + i] = line[first + i] - se[i]
+            }
+        }
+        return Macd(line, sig, hist)
+    }
+
     fun lastValid(a: DoubleArray): Double? = a.lastOrNull { !it.isNaN() }
 
     /** Where the fast average sits against the slow one and when they crossed last (Get-SmaCrossInfo). */

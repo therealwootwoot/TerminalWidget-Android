@@ -1,5 +1,8 @@
 package com.terminalwidget.core
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
@@ -12,8 +15,19 @@ import java.util.zip.ZipInputStream
  */
 object DesktopSync {
     private val ZIP_RX = Regex("^TerminalWidget_Sicherung_(.*)_(\\d{8})_(\\d{6})\\.zip$", RegexOption.IGNORE_CASE)
-    val FILES = listOf("config.json", "portfolio.json", "transactions.json", "alerts.json", "cash.json", "savingsplans.json", "notes.json", "events.json")
+    val FILES = listOf("config.json", "portfolio.json", "transactions.json", "alerts.json", "cash.json", "savingsplans.json", "notes.json", "events.json", "drawings.json")
     private const val MAX_ENTRY = 8L * 1024 * 1024
+
+    private val EXPORT_RX = Regex("^TerminalWidget_Handy_\\d{8}_\\d{6}\\.json$")
+
+    /** File the phone writes into the sync folder. Always a new name, so nothing of the desktop is ever overwritten. */
+    fun exportName(stamp: String) = "TerminalWidget_Handy_$stamp.json"
+
+    fun isPhoneExport(name: String) = EXPORT_RX.matches(name)
+
+    /** Own phone exports beyond the newest [keep]; only these are ever deleted. */
+    fun exportsToPrune(names: Collection<String>, keep: Int = 5): List<String> =
+        names.filter(::isPhoneExport).sortedDescending().drop(keep)
 
     /** "yyyyMMdd_HHmmss" of a mirror file name, or null. */
     fun stampOf(name: String): String? = ZIP_RX.find(name)?.let { it.groupValues[2] + "_" + it.groupValues[3] }
@@ -22,6 +36,33 @@ object DesktopSync {
 
     /** The newest mirror ZIP among the names (by the time in the name, whichever PC wrote it). */
     fun newestZip(names: Collection<String>): String? = names.filter { stampOf(it) != null }.maxByOrNull { stampOf(it)!! }
+
+    /** Mirror ZIPs newest first, at most [max] (an older one is the fallback for a broken newest one). */
+    fun zipsNewestFirst(names: Collection<String>, max: Int = 3): List<String> =
+        names.filter { stampOf(it) != null }.sortedByDescending { stampOf(it)!! }.take(max)
+
+    /**
+     * True when the bytes end with a ZIP central directory. A file that OneDrive is still uploading or
+     * downloading has none: it is skipped instead of being reviewed with only some of its parts.
+     */
+    fun looksComplete(bytes: ByteArray): Boolean {
+        if (bytes.size < 22 || bytes[0] != 'P'.code.toByte() || bytes[1] != 'K'.code.toByte()) return false
+        // end-of-central-directory record: PK 05 06, within the last 22 + 65535 (comment) bytes
+        val from = maxOf(0, bytes.size - 22 - 65_535)
+        for (i in bytes.size - 22 downTo from) {
+            if (bytes[i] == 0x50.toByte() && bytes[i + 1] == 0x4B.toByte() && bytes[i + 2] == 0x05.toByte() && bytes[i + 3] == 0x06.toByte()) return true
+        }
+        return false
+    }
+
+    /** A German message for a folder or file that cannot be read. */
+    fun errorText(e: Throwable): String = when (e) {
+        is SecurityException -> "Kein Zugriff mehr auf den Ordner – bitte unter Desktop-Sync neu wählen"
+        is java.io.FileNotFoundException -> "Ordner oder Datei nicht gefunden – ist OneDrive angemeldet?"
+        is java.util.zip.ZipException, is java.io.EOFException -> "Die Sicherung ist beschädigt oder noch nicht fertig synchronisiert"
+        is java.io.IOException -> "Ordner nicht lesbar (Verbindung?) – später erneut versuchen"
+        else -> e.message?.takeIf { it.isNotBlank() } ?: "Ordner nicht lesbar"
+    }
 
     /** "09.12.2026 08:15" for a stamp. */
     fun stampLabel(stamp: String): String =
@@ -43,7 +84,7 @@ object DesktopSync {
                         total += n; if (total > MAX_ENTRY) error("$name ist zu groß")
                         buf.write(b, 0, n)
                     }
-                    out[name.lowercase()] = buf.toString(Charsets.UTF_8.name()).removePrefix("﻿")
+                    out[name.lowercase()] = buf.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
                 }
                 z.closeEntry()
             }
@@ -63,8 +104,21 @@ object DesktopSync {
         val notes: Map<String, TickerNote>?,
         val targets: Map<String, OwnTarget>?,
         val events: Map<String, TickerEvents>?,
+        val drawings: Map<String, List<Drawing>>? = null,
     ) {
-        val empty: Boolean get() = listOf(watchlist, positions, transactions, alerts, cash, plans, notes, targets, events).all { it == null }
+        val empty: Boolean get() = listOf(watchlist, positions, transactions, alerts, cash, plans, notes, targets, events, drawings).all { it == null }
+    }
+
+    // A replacement must not silently lose rows skipped by the desktop import codecs.
+    private fun <T> complete(text: String?, rows: List<T>?, key: (T) -> String): List<T>? {
+        if (text == null || rows == null) return null
+        val root = runCatching { Json.parseToJsonElement(text.removePrefix("\uFEFF").trim()) }.getOrNull()
+        val count = when (root) {
+            is JsonArray -> root.size
+            is JsonObject -> root.size
+            else -> return null
+        }
+        return rows.takeIf { it.size == count && it.map(key).toSet().size == count && it.none { row -> key(row).isBlank() } }
     }
 
     fun read(files: Map<String, String>, source: String, stamp: String, base: String = "EUR"): Bundle {
@@ -72,14 +126,15 @@ object DesktopSync {
         return Bundle(
             source, stamp,
             watchlist = cfg?.let { StateCodec.watchlistFromDesktopConfig(it) },
-            positions = StateCodec.decodePositions(files["portfolio.json"]),
-            transactions = StateCodec.decodeTransactions(files["transactions.json"]),
+            positions = complete(files["portfolio.json"], StateCodec.decodePositions(files["portfolio.json"])) { it.ticker },
+            transactions = complete(files["transactions.json"], StateCodec.decodeTransactions(files["transactions.json"])) { it.id },
             alerts = StateCodec.decodeAlerts(files["alerts.json"]),
             cash = StateCodec.decodeCash(files["cash.json"], base),
             plans = SavingsPlans.decode(files["savingsplans.json"]),
             notes = TickerMeta.decodeNotes(files["notes.json"]),
             targets = cfg?.let { TickerMeta.decodeTargets(it) },
             events = Events.decode(files["events.json"]),
+            drawings = Drawings.decode(files["drawings.json"]),
         )
     }
 
@@ -87,6 +142,7 @@ object DesktopSync {
     data class Current(
         val watchlist: List<String>, val positions: List<Position>, val transactions: List<Transaction>, val alerts: List<Alert>,
         val cash: CashAccount, val plans: List<SavingsPlan>, val notes: Map<String, TickerNote>, val targets: Map<String, OwnTarget>,
+        val drawings: Map<String, List<Drawing>> = emptyMap(),
     )
 
     data class Part(val key: String, val label: String, val detail: String, val changed: Boolean)
@@ -122,6 +178,10 @@ object DesktopSync {
         }
         b.targets?.let { t -> out += Part("targets", "Zielkurse", n(t.size, "Zielkurs", "Zielkurse"), TickerMeta.encodeTargets(t) != TickerMeta.encodeTargets(c.targets)) }
         b.notes?.let { t -> out += Part("notes", "Notizen", n(t.size, "Notiz", "Notizen"), TickerMeta.encodeNotes(t) != TickerMeta.encodeNotes(c.notes)) }
+        b.drawings?.let { d ->
+            out += Part("drawings", "Chart-Linien", n(d.values.sumOf { it.size }, "Zeichnung", "Zeichnungen") + " bei " + n(d.size, "Wert", "Werten"),
+                Drawings.encode(d) != Drawings.encode(c.drawings))
+        }
         b.events?.let { e -> out += Part("events", "Termine", n(e.size, "Wert", "Werte") + " mit Zahlen- und Ex-Tagen", true) }
         return out
     }

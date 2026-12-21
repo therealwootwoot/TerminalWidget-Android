@@ -46,6 +46,6 @@ fun PrivacyToggle(modifier: Modifier = Modifier) {
         if (Privacy.hidden) TwIcons.EyeOff else TwIcons.Eye,
         if (Privacy.hidden) "Beträge anzeigen" else "Beträge ausblenden",
         tint = TwColors.Muted,
-        modifier = modifier.clip(CircleShape).pressable({ Privacy.toggle(ctx) }).padding(6.dp).size(18.dp),
+        modifier = modifier.clip(CircleShape).pressable({ Privacy.toggle(ctx) }).padding(13.dp).size(22.dp),
     )
 }

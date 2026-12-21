@@ -219,7 +219,7 @@ object Analysis {
             value[j] = tot
             invested[j] = net
             divCum[j] = dv
-            if (bench != null && benchBase != null) bench[j] = units * benchBase[j]
+            if (bench != null) bench[j] = units * benchBase[j]
         }
         return ValueSeries(axis, value, invested, divCum, bench, missing, approx)
     }

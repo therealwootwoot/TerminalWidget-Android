@@ -22,15 +22,21 @@ if [[ "$latest" != "$VERSION" ]]; then
   gh release create "$tag" TerminalWidget.apk --target "$GITHUB_SHA" --latest \
     --title "TerminalWidget für Android $VERSION" "${args[@]}"
 fi
-url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/TerminalWidget.apk"
+base="https://github.com/$GITHUB_REPOSITORY/releases"
+url="$base/download/$tag/TerminalWidget.apk"
 digest=$(gh api "$repo/releases/tags/$tag" --jq '.assets[] | select(.name == "TerminalWidget.apk") | .digest')
+if [[ "$latest" != "$VERSION" ]]; then
+  [[ "sha256:$(sha256sum TerminalWidget.apk | cut -d' ' -f1)" == "$digest" ]]
+fi
 for attempt in {1..10}; do
   if curl --fail --silent --show-error --location --max-time 60 "$url" -o downloaded.apk &&
-     [[ "sha256:$(sha256sum downloaded.apk | cut -d' ' -f1)" == "$digest" ]]; then
+     [[ "sha256:$(sha256sum downloaded.apk | cut -d' ' -f1)" == "$digest" ]] &&
+     curl --fail --silent --show-error --location --max-time 60 "$base/latest/download/TerminalWidget.apk" -o latest.apk &&
+     cmp -s downloaded.apk latest.apk; then
     echo "[$tag · TerminalWidget.apk]($url)" | tee -a "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
   sleep 6
 done
-echo "::error::Latest APK could not be verified"
+echo "::error::Versioned and latest APK downloads could not be verified"
 exit 1

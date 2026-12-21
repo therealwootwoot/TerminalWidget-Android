@@ -1,0 +1,186 @@
+package com.terminalwidget.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.data.CloudManager
+import com.terminalwidget.core.*
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun CloudSettings(vm: AppViewModel) {
+    val context = LocalContext.current.applicationContext
+    val status by CloudManager.status.collectAsState()
+    LaunchedEffect(Unit) { CloudManager.observe(context) }
+    Group(TwIcons.Globe, "Cloud-Sync · Supabase", "Mit dem Konto des PCs verbinden. Der erste Stand muss vom PC kommen. Der Ordner-Sync bleibt separat.") {
+        if (status.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (status.message.isNotBlank()) Text(status.message,
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = TwType.Label, color = TwColors.Text)
+        if (!status.connected) {
+            var show by remember { mutableStateOf(false) }
+            if (!show) SecondaryButton("Anmelden", { show = true }, Modifier.fillMaxWidth())
+            else CloudAccount(vm, status.busy)
+        } else {
+            val stamp = if (status.last == 0L) "noch nie" else DateFormat.getDateTimeInstance().format(Date(status.last))
+            Text("Depot ${status.depot} · Revision ${status.revision}\nLetzter Abgleich: $stamp",
+                style = TwType.Label, color = TwColors.Text)
+            Text("Wartend: " + status.pending.joinToString { it.label }.ifEmpty { "keine Änderungen" } +
+                " · Fehlversuche: ${status.retries}", style = TwType.Caption, color = TwColors.Muted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Automatisch herunterladen und hochladen · beim Start und ca. alle 15 Min.", Modifier.weight(1f), color = TwColors.Text, style = TwType.Label)
+                var confirmAuto by remember { mutableStateOf(false) }
+                Switch(status.auto, { if (it) confirmAuto = true else vm.cloudAuto(false) },
+                    Modifier.semantics { contentDescription = "Automatischen Abgleich erlauben" },
+                    enabled = !status.busy && status.revision > 0 && (status.auto || !status.paused))
+                if (confirmAuto) AlertDialog(
+                    onDismissRequest = { confirmAuto = false },
+                    title = { Text("Automatische Uploads erlauben?") },
+                    text = { Text("Lokale Änderungen können ohne weitere Nachfrage in die Cloud geschrieben werden. Konflikte und Löschungen erfordern eine Prüfung.") },
+                    confirmButton = { TextButton(onClick = {
+                        confirmAuto = false
+                        vm.cloudAuto(true)
+                    }, enabled = !status.busy && !status.paused) { Text("Erlauben") } },
+                    dismissButton = { TextButton(onClick = { confirmAuto = false }) { Text("Abbrechen") } },
+                )
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Button(onClick = { vm.cloudCheck() }, enabled = !status.busy) { Text("Jetzt prüfen") }
+                TextButton(onClick = vm::cloudLogout, enabled = !status.busy) { Text("Lokal abmelden") }
+            }
+        }
+        if (status.last > 0) TextButton(onClick = vm::cloudRecovery, enabled = !status.busy) {
+            Text("Kopie vor letztem Cloud-Schreibvorgang laden")
+        }
+        if (status.paused && status.review == null && status.connected) {
+            Text("Automatik pausiert. Bitte erneut prüfen.", style = TwType.Caption, color = TwColors.Warn)
+        }
+        status.review?.let { plan ->
+            if (plan.changes.isEmpty()) {
+                Text("Keine Unterschiede · Revision ${plan.revision.number}", color = TwColors.Up, style = TwType.BodyStrong)
+                Text("Der Stand wird erneut geprüft und lokal bestätigt. Kein Upload.", style = TwType.Caption, color = TwColors.Muted)
+                Button(onClick = { vm.cloudCheck(Approval(plan.fingerprint, emptyMap())) }, enabled = !status.busy) {
+                    Text("Stand bestätigen")
+                }
+                return@let
+            }
+            var choices by remember(plan.fingerprint) { mutableStateOf(emptyMap<Dataset, Direction>()) }
+            var confirm by remember(plan.fingerprint) { mutableStateOf(false) }
+            val uploads = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.UPLOAD }
+            val unresolved = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.REVIEW }
+            Text((if (plan.first) "Erster Vergleich" else "Vorschau") + " · Cloud-Revision ${plan.revision.number}", color = TwColors.Text, style = TwType.BodyStrong)
+            Text("Die gewählte Seite ersetzt die andere pro Bereich. Fehlende Einträge werden entfernt. Beim Upload kommen Gruppensymbole auch in die Hauptliste. Vor Änderungen wird eine lokale Kopie erstellt. Bei offener Vorschau pausiert die Automatik.",
+                color = TwColors.Warn, style = TwType.Caption)
+            OutlinedButton(onClick = {
+                choices = plan.keepCloud()
+                confirm = false
+            }, enabled = !status.busy) { Text("Alle Cloud-Daten behalten") }
+            Text("Ersetzt abweichende Bereiche auf dem Handy erst nach Bestätigung. Kein Upload bei dieser Auswahl.",
+                style = TwType.Caption, color = TwColors.Muted)
+            plan.changes.forEach { change ->
+                Hairline()
+                val selected = choices[change.dataset] ?: change.direction
+                Text(change.dataset.label, color = TwColors.Text, style = TwType.BodyStrong)
+                Text("Handy ${change.local} · Cloud ${change.cloud} · nur Handy ${change.onlyLocal} · nur Cloud ${change.onlyCloud}\n${change.changed}",
+                    color = TwColors.Muted, style = TwType.Caption)
+                if (selected == Direction.REVIEW) Text("Auswahl erforderlich", color = TwColors.Warn, style = TwType.Caption)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (dir in listOf(Direction.DOWNLOAD, Direction.UPLOAD)) {
+                        FilterChip(selected == dir, onClick = {
+                            choices = choices + (change.dataset to dir)
+                            confirm = false
+                        }, label = { Text(if (dir == Direction.UPLOAD) "Handy behalten" else "Cloud behalten") })
+                    }
+                }
+            }
+            Text("$unresolved offen · $uploads Uploads · ${plan.changes.size - unresolved - uploads} Downloads",
+                color = if (uploads > 0) TwColors.Warn else TwColors.Text, style = TwType.Label)
+            Button(onClick = { confirm = true }, enabled = unresolved == 0 && !status.busy) { Text("Auswahl prüfen") }
+            if (confirm) AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text(if (uploads > 0) "$uploads Bereiche in die Cloud schreiben?" else "Ohne Upload abgleichen?") },
+                text = { Text(plan.changes.joinToString("\n") {
+                    it.dataset.label + if ((choices[it.dataset] ?: it.direction) == Direction.UPLOAD)
+                        " → Cloud (−${it.onlyCloud})" else " → Handy (−${it.onlyLocal})"
+                }.ifEmpty { "Gemeinsamen Stand bestätigen" }, Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = {
+                    confirm = false
+                    vm.cloudCheck(Approval(plan.fingerprint, choices))
+                }) { Text(if (uploads > 0) "Upload bestätigen" else "Übernehmen") } },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } },
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+@Composable
+private fun CloudAccount(vm: AppViewModel, busy: Boolean) {
+    var url by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    var depot by remember { mutableStateOf("main") }
+    var recovery by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    val projectReady = publicEndpoint(projectOrigin(url), key.trim())
+    val accountReady = !busy && projectReady && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Projekt-ID oder HTTPS-URL") }, singleLine = true)
+    OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("Publishable- oder anon-Key") }, singleLine = true)
+    if (!projectReady && key.isNotBlank()) Text("20-stellige Projekt-ID und öffentlichen Schlüssel des PCs eingeben. Keine Admin-Schlüssel.",
+        style = TwType.Caption, color = TwColors.Warn)
+    TextButton(onClick = { vm.cloudSetup(CloudManager.Setup.TEST, url, key, email) }, enabled = projectReady && !busy) {
+        Text("Verbindung testen")
+    }
+    OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("E-Mail des PC-Kontos") },
+        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+    if (recovery) {
+        Text("Der Code gilt nur für die Passwortänderung. Bei einer E-Mail mit Link die eingerichtete Wiederherstellungsseite des Projekts verwenden.",
+            color = TwColors.Muted, style = TwType.Caption)
+        OutlinedButton(onClick = { vm.cloudSetup(CloudManager.Setup.SEND, url, key, email) }, enabled = accountReady) {
+            Text("Einmalcode per E-Mail anfordern")
+        }
+        OutlinedTextField(code, { code = it.filter(Char::isDigit).take(10) }, Modifier.fillMaxWidth(), label = { Text("Einmalcode") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true,
+            visualTransformation = PasswordVisualTransformation())
+    }
+    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
+        label = { Text(if (recovery) "Neues Passwort · min. 8 Zeichen" else "Passwort") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(if (visible) TwIcons.EyeOff else TwIcons.Eye, if (visible) "Passwort verbergen" else "Passwort anzeigen")
+            }
+        }, singleLine = true, visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation())
+    if (!recovery) OutlinedTextField(depot, { depot = it }, Modifier.fillMaxWidth(),
+        label = { Text("Depot-ID · main für Hauptdepot") }, singleLine = true)
+    Button(onClick = {
+        if (recovery) vm.cloudSetup(CloudManager.Setup.RESET, url, key, email, code, password)
+        else vm.cloudLogin(url, key, email, password, depot)
+        password = ""
+        code = ""
+        visible = false
+    }, enabled = accountReady && if (recovery) password.length >= 8 && code.length >= 6 else password.isNotEmpty()) {
+        Text(if (recovery) "Code prüfen und Passwort ändern" else "Anmelden und vergleichen")
+    }
+    TextButton(onClick = {
+        password = ""
+        code = ""
+        visible = false
+        recovery = !recovery
+    }, enabled = !busy) { Text(if (recovery) "Zurück zur Anmeldung" else "Passwort vergessen?") }
+}

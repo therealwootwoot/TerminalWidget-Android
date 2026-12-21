@@ -1,7 +1,13 @@
 package com.terminalwidget.app.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,6 +56,8 @@ object Markets {
         Group("Krypto", listOf(Item("BTC-USD", "Bitcoin"), Item("ETH-USD", "Ethereum"), Item("SOL-USD", "Solana")), Style.ROWS),
         Group("Anleihen & Volatilität", listOf(Item("^TNX", "US 10J Rendite"), Item("^VIX", "VIX")), Style.ROWS),
     )
+    val sectors = groups[1].items.map { it.symbol }.filterNot { it == "SMH" }
+    val overview = listOf("^GDAXI", "^GSPC", "^NDX", "EURUSD=X")
     val symbols = groups.flatMap { g -> g.items.map { it.symbol } }
     val names = groups.flatMap { it.items }.associate { it.symbol to it.name }
 }
@@ -57,7 +65,29 @@ object Markets {
 @Composable
 fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
-        item { MarketSummary(quotes) }
+        item {
+            if (loading && quotes.isEmpty()) Skeleton(Modifier.fillMaxWidth().height(80.dp))
+            else TwCard { RegimeSummary(quotes, explain = true) }
+            if (com.terminalwidget.app.data.RateLimits.blocked("query1.finance.yahoo.com")) {
+                Text("Yahoo begrenzt Abrufe · vorhandene Kurse bleiben sichtbar.", color = TwColors.Warn, style = TwType.Caption)
+            }
+            if (!loading) {
+                val stamp = if (updated > 0) "Stand " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(updated))
+                    else "Kurse fehlen oder sind veraltet. Zum Aktualisieren nach unten ziehen."
+                Text(stamp, style = TwType.Caption, color = if (updated > 0) TwColors.Muted else TwColors.Warn)
+            }
+        }
+        item(key = "heatmap") {
+            SectionHeader("Heatmap · Indizes nach Tagesänderung")
+            Text("Yahoo Finance · Marktzeit in lokaler Zeitzone", style = TwType.Caption, color = TwColors.Muted)
+            val ranked = Markets.groups.first().items.sortedByDescending { quotes[it.symbol]?.changePct }
+            ranked.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { item -> SectorTile(item, quotes[item.symbol], Modifier.weight(1f)) { onOpen(item.symbol) } }
+                }
+            }
+        }
+        item(key = "exchanges") { ExchangesCard() }
         Markets.groups.forEach { g ->
             item(key = "h" + g.title) { SectionHeader(g.title) }
             when (g.style) {
@@ -85,43 +115,11 @@ fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, on
         }
         item {
             Text(
-                if (loading) "Lade Marktdaten …" else "Kurse von Yahoo Finance, teils verzögert. Sektoren über die SPDR-Sektor-ETFs.",
+                if (loading) "Lade Marktdaten …" else "Quellen und Zeit je Kurs · Sektoren über ETFs. SMH ist in der Marktbreite nicht enthalten.",
                 style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
-    }
-}
-
-/** One line on the mood: how many of the indices and sectors are up today. */
-@Composable
-private fun MarketSummary(quotes: Map<String, Quote>) {
-    val all = Markets.groups.take(2).flatMap { it.items }.mapNotNull { quotes[it.symbol]?.changePct }
-    if (all.isEmpty()) {
-        Skeleton(Modifier.fillMaxWidth().height(64.dp).padding(top = 8.dp))
-        return
-    }
-    val up = all.count { it > 0 }
-    val avg = all.average()
-    val mood = when {
-        avg > 0.8 -> "Starker Tag"
-        avg > 0.15 -> "Freundlich"
-        avg < -0.8 -> "Schwacher Tag"
-        avg < -0.15 -> "Etwas leichter"
-        else -> "Seitwärts"
-    }
-    TwCard(Modifier.padding(top = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("MARKTSTIMMUNG", style = TwType.Overline, color = TwColors.Muted)
-                Spacer(Modifier.height(4.dp))
-                Text(mood, style = TwType.Title, color = TwColors.forChange(avg))
-                Text("$up von ${all.size} Indizes und Sektoren im Plus", style = TwType.Caption, color = TwColors.Muted)
-            }
-            ChangePill(avg)
-        }
-        Spacer(Modifier.height(12.dp))
-        StackBar(listOf(TwColors.Up to up.toDouble(), TwColors.Down to (all.size - up).toDouble()))
     }
 }
 
@@ -131,7 +129,7 @@ private fun IndexCard(it: Markets.Item, q: Quote?, modifier: Modifier, onClick: 
     TwCard(modifier, onClick = onClick) {
         Text(it.name, style = TwType.Label, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
-        if (q == null) Skeleton(Modifier.width(90.dp).height(18.dp))
+        if (q == null) Text("–", color = TwColors.Muted)
         else Text(Fmt.price(q.price), style = TwType.Num.copy(fontSize = 18.sp), color = TwColors.Text, maxLines = 1)
         Spacer(Modifier.height(6.dp))
         val spark = q?.spark.orEmpty()
@@ -139,6 +137,7 @@ private fun IndexCard(it: Markets.Item, q: Quote?, modifier: Modifier, onClick: 
         else Spacer(Modifier.height(32.dp))
         Spacer(Modifier.height(6.dp))
         ChangePill(pct, style = TwType.Caption)
+        QuoteStamp(q)
     }
 }
 
@@ -148,10 +147,11 @@ private fun SectorTile(it: Markets.Item, q: Quote?, modifier: Modifier, onClick:
     val base = when { pct == null || pct == 0.0 -> TwColors.Muted; pct > 0 -> TwColors.Up; else -> TwColors.Down }
     val strength = ((kotlin.math.abs(pct ?: 0.0) / 2.0).coerceIn(0.0, 1.0) * 0.55 + 0.12).toFloat()
     Column(
-        modifier.height(70.dp).clip(RoundedCornerShape(14.dp)).background(base.copy(alpha = strength)).pressable(onClick).padding(10.dp),
+        modifier.height(86.dp).clip(RoundedCornerShape(14.dp)).background(base.copy(alpha = strength)).pressable(onClick).padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(it.name, style = TwType.Label, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(q?.let { marketStamp(it.time) } ?: "Keine Daten", style = TwType.Caption, color = TwColors.Muted, maxLines = 1)
         Text(pct?.let { signedPct(it) } ?: "–", style = TwType.Num.copy(fontSize = 15.sp), color = TwColors.Text, maxLines = 1)
     }
 }
@@ -162,16 +162,49 @@ private fun MarketRow(it: Markets.Item, q: Quote?, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().pressable(onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(it.name, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1)
-            Text(it.symbol, style = TwType.Caption, color = TwColors.Faint, maxLines = 1)
+            QuoteStamp(q)
         }
         val spark = q?.spark.orEmpty()
         if (spark.size > 1) Sparkline(spark, TwColors.forChange(pct ?: 0.0).let { c -> if (c == TwColors.Muted) TwColors.Accent else c }, Modifier.width(64.dp).height(26.dp), fill = false)
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(96.dp)) {
-            if (q == null) Skeleton(Modifier.width(70.dp).height(14.dp))
+            if (q == null) Text("–", color = TwColors.Muted)
             else Text(Fmt.price(q.price), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.Text, maxLines = 1)
             Spacer(Modifier.height(3.dp))
             ChangePill(pct, style = TwType.Caption)
         }
     }
+}
+
+/** Opening status of the big exchanges in Vienna time, with holidays (static calendar). */
+@Composable
+private fun ExchangesCard() {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(java.time.ZonedDateTime.now()) }
+    androidx.compose.runtime.LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                now = java.time.ZonedDateTime.now()
+                kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+            }
+        }
+    }
+    val rows = androidx.compose.runtime.remember(now.toLocalDate(), now.hour, now.minute) { com.terminalwidget.core.Exchanges.statusAll(now) }
+    SectionHeader("Börsen · Wiener Zeit")
+    TwCard(padding = 0.dp) {
+        rows.forEachIndexed { i, st ->
+            if (i > 0) Hairline(start = 16.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (st.open) TwColors.Up else TwColors.Faint))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(st.exchange.name, style = TwType.Label, color = TwColors.Text)
+                    Text(st.note, style = TwType.Caption, color = if (st.open) TwColors.Up else TwColors.Muted)
+                }
+                Text(st.hours, style = TwType.Caption, color = TwColors.Muted)
+            }
+        }
+    }
+    Text("Reguläre Handelszeiten ohne Vor- und Nachbörse. Halbtage und Sonderschließungen sind nicht berücksichtigt.",
+        style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
 }

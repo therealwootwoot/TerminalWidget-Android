@@ -1,7 +1,6 @@
 package com.terminalwidget.app.data
 
 import com.terminalwidget.core.ChartSeries
-import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Quote
 import com.terminalwidget.core.SearchHit
 import com.terminalwidget.core.Timeframe
@@ -17,13 +16,16 @@ object YahooClient {
     class HttpException(val code: Int) : IOException("HTTP $code")
 
     suspend fun get(url: String): String = withContext(Dispatchers.IO) {
-        val con = URL(url).openConnection() as HttpURLConnection
+        val endpoint = URL(url)
+        if (RateLimits.blocked(endpoint.host)) throw HttpException(429)
+        val con = endpoint.openConnection() as HttpURLConnection
         try {
             con.connectTimeout = 10_000
             con.readTimeout = 15_000
             con.setRequestProperty("User-Agent", Yahoo.USER_AGENT)
             con.setRequestProperty("Accept", "application/json")
             val code = con.responseCode
+            RateLimits.record(endpoint.host, code, con.getHeaderField("Retry-After"))
             if (code !in 200..299) throw HttpException(code)
             con.inputStream.bufferedReader().use { it.readText() }
         } finally {
@@ -31,14 +33,13 @@ object YahooClient {
         }
     }
 
-    suspend fun quote(symbol: String): Quote? = Yahoo.parseQuote(get(Yahoo.quoteUrl(symbol)))
+    suspend fun quote(symbol: String): Quote? = withContext(Dispatchers.Default) {
+        Yahoo.parseQuote(get(Yahoo.quoteUrl(symbol)))
+    }
 
     suspend fun chart(symbol: String, tf: Timeframe, extended: Boolean = true): ChartSeries? =
-        Yahoo.parseChart(get(Yahoo.chartUrl(symbol, tf, extended)))
+        withContext(Dispatchers.Default) { Yahoo.parseChart(get(Yahoo.chartUrl(symbol, tf, extended))) }
 
     suspend fun search(query: String): List<SearchHit> = Yahoo.parseSearch(get(Yahoo.searchUrl(query)))
 
-    /** Units of [currency] per 1 EUR, or null. */
-    suspend fun fxPerEur(currency: String): Double? =
-        Yahoo.parseChart(get(Yahoo.quoteUrl(FxRates.yahooSymbol(currency))))?.price
 }

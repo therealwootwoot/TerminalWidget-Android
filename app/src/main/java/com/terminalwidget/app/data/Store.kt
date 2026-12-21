@@ -1,6 +1,7 @@
 package com.terminalwidget.app.data
 
 import android.content.Context
+import com.terminalwidget.core.Dataset
 import com.terminalwidget.core.Alert
 import com.terminalwidget.core.ChartOptions
 import com.terminalwidget.core.ChartType
@@ -13,8 +14,15 @@ import com.terminalwidget.core.StateCodec
 data class WatchlistRef(val id: String, val name: String)
 
 /** Persists the app state in SharedPreferences (JSON via :core StateCodec). */
-class Store(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
+class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
+    override fun snapshot() = com.terminalwidget.core.PortfolioSnapshot(transactions, positions, savingsPlans)
+
+    internal val prefs = context.applicationContext.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
+
+    // Coalesce edits by dataset. The preference value itself is the durable queue payload.
+    private fun android.content.SharedPreferences.Editor.queue(dataset: Dataset) = this.also { editor ->
+        if (prefs.contains("cloud.account")) editor.putBoolean("cloud.pending.$dataset", true)
+    }
 
     /** First-run introduction done; users who already have data never see it. */
     var onboarded: Boolean
@@ -31,7 +39,7 @@ class Store(context: Context) {
         get() = prefs.getString(K_LISTS, null)?.lines()?.mapNotNull { l ->
             val i = l.indexOf('|'); if (i <= 0) null else WatchlistRef(l.substring(0, i), l.substring(i + 1))
         }?.takeIf { it.isNotEmpty() } ?: listOf(WatchlistRef(MAIN, "Watchlist"))
-        set(v) = prefs.edit().putString(K_LISTS, v.joinToString("\n") { "${it.id}|${it.name.replace("\n", " ")}" }).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.WATCH).putString(K_LISTS, v.joinToString("\n") { "${it.id}|${it.name.replace("\n", " ")}" }).apply() }
 
     var activeWatchlist: String
         get() = prefs.getString("wl_active", null)?.takeIf { id -> watchlists.any { it.id == id } } ?: watchlists.first().id
@@ -45,18 +53,18 @@ class Store(context: Context) {
     fun watchlistOf(id: String): List<String> =
         StateCodec.decodeWatchlist(prefs.getString(key(id), null)) ?: if (id == MAIN) DEFAULT_WATCHLIST else emptyList()
 
-    fun setWatchlistOf(id: String, v: List<String>) = prefs.edit().putString(key(id), StateCodec.encodeWatchlist(v)).apply()
+    fun setWatchlistOf(id: String, v: List<String>) = synchronized(dataLock) { prefs.edit().queue(Dataset.WATCH).putString(key(id), StateCodec.encodeWatchlist(v)).apply() }
 
-    fun removeWatchlistData(id: String) = prefs.edit().remove(key(id)).apply()
+    fun removeWatchlistData(id: String) = synchronized(dataLock) { prefs.edit().queue(Dataset.WATCH).remove(key(id)).apply() }
 
     /** Every symbol of every watchlist, for refreshing quotes. */
     fun allWatchlistSymbols(): List<String> = watchlists.flatMap { watchlistOf(it.id) }.distinct()
 
-    private fun key(id: String) = if (id == MAIN) K_WATCHLIST else "$K_WATCHLIST:$id"
+    internal fun key(id: String) = if (id == MAIN) K_WATCHLIST else "$K_WATCHLIST:$id"
 
     var positions: List<Position>
         get() = StateCodec.decodePositions(prefs.getString(K_POSITIONS, null)) ?: emptyList()
-        set(v) = prefs.edit().putString(K_POSITIONS, StateCodec.encodePositions(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString(K_POSITIONS, StateCodec.encodePositions(v)).apply() }
 
     var quotes: Map<String, Quote>
         get() = StateCodec.decodeQuotes(prefs.getString(K_QUOTES, null)).associateBy { it.symbol }
@@ -72,7 +80,22 @@ class Store(context: Context) {
 
     var alerts: List<Alert>
         get() = StateCodec.decodeAlerts(prefs.getString(K_ALERTS, null)) ?: emptyList()
-        set(v) = prefs.edit().putString(K_ALERTS, StateCodec.encodeAlerts(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ALERTS).putString(K_ALERTS, StateCodec.encodeAlerts(v)).apply() }
+
+    internal fun checkAlerts(now: Long, context: (Alert) -> com.terminalwidget.core.AlertContext?) =
+        synchronized(dataLock) {
+            val before = alerts
+            val (updated, hits) = com.terminalwidget.core.Alerts.check(before, now, context)
+            if (updated != before || hits.isNotEmpty()) {
+                val editor = prefs.edit().queue(Dataset.ALERTS).putString(K_ALERTS, StateCodec.encodeAlerts(updated))
+                if (hits.isNotEmpty()) {
+                    val log = alertLog + hits.map { StateCodec.LogEntry(now, it.alert.ticker, it.text) }
+                    editor.putString(K_LOG, StateCodec.encodeLog(log.takeLast(LOG_MAX)))
+                }
+                editor.apply()
+            }
+            hits
+        }
 
     /** Alert history, newest last, at most [LOG_MAX] entries. */
     var alertLog: List<StateCodec.LogEntry>
@@ -81,7 +104,7 @@ class Store(context: Context) {
 
     var transactions: List<com.terminalwidget.core.Transaction>
         get() = StateCodec.decodeTransactions(prefs.getString("transactions", null)) ?: emptyList()
-        set(v) = prefs.edit().putString("transactions", StateCodec.encodeTransactions(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString("transactions", StateCodec.encodeTransactions(v)).apply() }
 
     var timeframe: Timeframe
         get() = runCatching { Timeframe.valueOf(prefs.getString("tf", "D1")!!) }.getOrDefault(Timeframe.D1)
@@ -100,19 +123,34 @@ class Store(context: Context) {
             showPrevClose = prefs.getBoolean("c_prev", true),
             logScale = prefs.getBoolean("c_log", false),
             showEvents = prefs.getBoolean("c_events", true),
+            showEma = prefs.getBoolean("c_ema20", false),
+            showMacd = prefs.getBoolean("c_macd", false),
+            showDrawings = prefs.getBoolean("c_draw", true),
+            showTrades = prefs.getBoolean("c_trades", true),
         )
         set(v) = prefs.edit().putString("c_type", v.type.name).putBoolean("c_vol", v.showVolume).putBoolean("c_rsi", v.showRsi)
             .putBoolean("c_sma", v.showSma).putBoolean("c_vwap", v.showVwap).putBoolean("c_bb", v.showBollinger)
             .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose)
-            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents).apply()
+            .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents)
+            .putBoolean("c_ema20", v.showEma).putBoolean("c_macd", v.showMacd).putBoolean("c_draw", v.showDrawings).putBoolean("c_trades", v.showTrades).apply()
+
+    /** Target weights in % per position for the rebalancing (phone only). */
+    var rebalanceTargets: Map<String, Double>
+        get() = com.terminalwidget.core.Planner.decodeTargets(prefs.getString("rebalance", null))
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.WEIGHTS).putString("rebalance", com.terminalwidget.core.Planner.encodeTargets(v)).apply() }
+
+    /** Chart drawings per ticker, same format as the desktop drawings.json. */
+    var drawings: Map<String, List<com.terminalwidget.core.Drawing>>
+        get() = com.terminalwidget.core.Drawings.decode(prefs.getString("drawings", null)) ?: emptyMap()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.DRAWINGS).putString("drawings", com.terminalwidget.core.Drawings.encode(v)).apply() }
 
     /** Own price targets and notes per ticker (desktop OwnTargets / notes.json). */
     var targets: Map<String, com.terminalwidget.core.OwnTarget>
         get() = com.terminalwidget.core.TickerMeta.decodeTargets(prefs.getString("targets", null)) ?: emptyMap()
-        set(v) = prefs.edit().putString("targets", com.terminalwidget.core.TickerMeta.encodeTargets(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.TARGETS).putString("targets", com.terminalwidget.core.TickerMeta.encodeTargets(v)).apply() }
     var notes: Map<String, com.terminalwidget.core.TickerNote>
         get() = com.terminalwidget.core.TickerMeta.decodeNotes(prefs.getString("notes", null)) ?: emptyMap()
-        set(v) = prefs.edit().putString("notes", com.terminalwidget.core.TickerMeta.encodeNotes(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.NOTES).putString("notes", com.terminalwidget.core.TickerMeta.encodeNotes(v)).apply() }
 
     /** SMA50/200 cross per symbol from daily closes, refreshed once a day: "SYM" -> "date|spread|golden|death". */
     var crossCache: Map<String, String>
@@ -135,7 +173,24 @@ class Store(context: Context) {
     /** Savings plans (desktop savingsplans.json) and the day they were last checked. */
     var savingsPlans: List<com.terminalwidget.core.SavingsPlan>
         get() = com.terminalwidget.core.SavingsPlans.decode(prefs.getString("plans", null)) ?: emptyList()
-        set(v) = prefs.edit().putString("plans", com.terminalwidget.core.SavingsPlans.encode(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString("plans", com.terminalwidget.core.SavingsPlans.encode(v)).apply() }
+    /** Persist the three related savings-plan records in one preference transaction. */
+    fun savePortfolioSnapshot(
+        transactions: List<com.terminalwidget.core.Transaction>,
+        positions: List<Position>,
+        plans: List<com.terminalwidget.core.SavingsPlan>,
+    ): Boolean = synchronized(dataLock) {
+        prefs.edit().queue(Dataset.ACCOUNT)
+            .putString("transactions", StateCodec.encodeTransactions(transactions))
+            .putString(K_POSITIONS, StateCodec.encodePositions(positions))
+            .putString("plans", com.terminalwidget.core.SavingsPlans.encode(plans))
+            .commit()
+    }
+
+    /** plan id -> why a due month is not booked yet (last savings round) */
+    var plansWaiting: Map<String, String>
+        get() = com.terminalwidget.core.SavingsPlans.decodeWaiting(prefs.getString("plans_waiting", null))
+        set(v) = prefs.edit().putString("plans_waiting", com.terminalwidget.core.SavingsPlans.encodeWaiting(v)).apply()
     var plansChecked: String
         get() = prefs.getString("plans_checked", "") ?: ""
         set(v) = prefs.edit().putString("plans_checked", v).apply()
@@ -146,11 +201,16 @@ class Store(context: Context) {
 
     var cash: com.terminalwidget.core.CashAccount
         get() = StateCodec.decodeCash(prefs.getString("cash", null), baseCurrency) ?: com.terminalwidget.core.CashAccount(currency = baseCurrency)
-        set(v) = prefs.edit().putString("cash", StateCodec.encodeCash(v)).apply()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString("cash", StateCodec.encodeCash(v)).apply() }
 
     var ibkrQuery: String
         get() = prefs.getString("ibkr_query", "") ?: ""
         set(v) = prefs.edit().putString("ibkr_query", v).apply()
+
+    /** Password for encrypted automatic backups, kept with the Keystore key; "" = backups stay plain. */
+    var backupPass: String
+        get() = Secret.unprotect(prefs.getString("backup_pass", null))
+        set(v) = prefs.edit().putString("backup_pass", if (v.isEmpty()) "" else Secret.protect(v)).apply()
 
     /** Flex token, encrypted with a Keystore key; "" when not remembered. */
     var ibkrToken: String
@@ -165,6 +225,10 @@ class Store(context: Context) {
     var dividendReminder: Boolean
         get() = prefs.getBoolean("dividend_reminder", true)
         set(v) = prefs.edit().putBoolean("dividend_reminder", v).apply()
+    /** quiet hours for alert notifications, "22-7" or "" = off (see core QuietHours) */
+    var quietHours: String
+        get() = prefs.getString("quiet_hours", "") ?: ""
+        set(v) = prefs.edit().putString("quiet_hours", v).apply()
     var reportEvening: Boolean
         get() = prefs.getBoolean("report_evening", true)
         set(v) = prefs.edit().putBoolean("report_evening", v).apply()
@@ -231,6 +295,7 @@ class Store(context: Context) {
         set(v) = prefs.edit().putString("ibkr_symbols", kotlinx.serialization.json.JsonObject(v.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString()).apply()
 
     companion object {
+        internal val dataLock = Any()
         // same start list as the desktop widget
         val DEFAULT_WATCHLIST = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN")
         private const val K_WATCHLIST = "watchlist"

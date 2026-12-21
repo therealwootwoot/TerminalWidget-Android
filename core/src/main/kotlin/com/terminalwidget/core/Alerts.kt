@@ -29,12 +29,17 @@ data class Alert(
     val peak: Double = 0.0,
     val condition2: String? = null,
     val target2: Double = 0.0,
+    /** trend line of a "Trend >=" / "Trend <=" alert: two points (epoch ms, price in the alert currency) */
+    val t1: Long = 0,
+    val p1: Double = 0.0,
+    val t2: Long = 0,
+    val p2: Double = 0.0,
 ) {
     val kind: AlertKind get() = AlertKind.of(condition)
 }
 
 enum class AlertKind(val portfolio: Boolean = false) {
-    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, PFVAL(true), PFPCT(true);
+    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, WEIGHT, TARGET, PFVAL(true), PFPCT(true);
 
     companion object {
         /** Order matters: "Depot Tag% >=" is a portfolio alert, "Tag% >=" a ticker alert. */
@@ -51,6 +56,8 @@ enum class AlertKind(val portfolio: Boolean = false) {
             c.startsWith("Volumen") -> VOL
             c.startsWith("Trend") -> TREND
             c.startsWith("Gap%") -> GAP      // 28.0: opening gap against the previous close
+            c.startsWith("Gewicht") -> WEIGHT
+            c.startsWith("Eigenes Ziel") -> TARGET
             c.endsWith("Cross") -> CROSS     // 28.0: SMA50 / SMA200 cross (daily bars)
             else -> PRICE
         }
@@ -77,6 +84,14 @@ data class AlertContext(
     val crossSpread: Double? = null,
     val crossGoldenDays: Int? = null,
     val crossDeathDays: Int? = null,
+    /** today's volume so far against the usual volume up to the same time of day (Get-RelativeVolume) */
+    val relVol: Double? = null,
+    /** share of the position in the depot value, in % */
+    val weightPct: Double? = null,
+    /** distance to the own target price in % (target / price - 1); <= 0 = reached */
+    val targetPct: Double? = null,
+    /** for trend lines; 0 = now */
+    val nowMs: Long = 0,
 )
 
 data class AlertEval(val ok: Boolean, val value: Double = Double.NaN, val met: Boolean = false, val text: String = "", val peak: Double = Double.NaN)
@@ -86,12 +101,12 @@ data class AlertHit(val alert: Alert, val title: String, val text: String)
 enum class AlertStatus(val label: String) { Active("aktiv"), Hit("ausgelöst"), Paused("pausiert"), Expired("abgelaufen") }
 
 object Alerts {
-    /** Conditions the Android app can evaluate (volume and trend lines need desktop-only data). */
+    /** Conditions to pick when creating an alert (trend lines come from a chart line). */
     val CONDITIONS = listOf(
         ">=", "<=", "Tag% >=", "Tag% <=", "RSI >=", "RSI <=", "> SMA", "< SMA",
-        "Trailing %", "EK% >=", "EK% <=", "52W Hoch", "52W Tief",
+        "Trailing %", "EK% >=", "EK% <=", "52W Hoch", "52W Tief", "Volumen x",
         "Gap% >=", "Gap% <=", "Golden Cross", "Death Cross",
-        "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
+        "Gewicht >=", "Gewicht <=", "Eigenes Ziel <=", "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
     )
 
     fun targetHint(condition: String): String = when (AlertKind.of(condition)) {
@@ -103,10 +118,13 @@ object Alerts {
         AlertKind.HIGH52 -> "Abstand zum 52W-Hoch in %, 0 = neues Hoch"
         AlertKind.LOW52 -> "Abstand zum 52W-Tief in %, 0 = neues Tief"
         AlertKind.VOL -> "Vielfaches des normalen Volumens, z. B. 2"
+        AlertKind.TARGET -> "Abstand zum eigenen Zielkurs in %, 0 = Ziel erreicht, z. B. 3"
+        AlertKind.WEIGHT -> "Anteil der Position am Depot in %, z. B. 25"
         AlertKind.PFVAL -> "Depotwert in der Alarmwährung"
         AlertKind.PFPCT -> "Tagesänderung des Depots in %"
         AlertKind.GAP -> "Eröffnungslücke zum Vortagesschluss in %, z. B. 3 oder -3"
         AlertKind.CROSS -> "Wie viele Tage die Kreuzung höchstens zurückliegen darf (1-20), z. B. 5"
+        AlertKind.TREND -> "keine Zahl nötig: das Ziel folgt der Trendlinie"
         else -> "Kurs in der gewählten Währung"
     }
 
@@ -130,7 +148,53 @@ object Alerts {
     private fun cmp(v: Double, op: String, t: Double) = (op.contains(">=") && v >= t) || (op.contains("<=") && v <= t)
 
     /** Get-AlertEvaluation for one condition. */
-    fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext): AlertEval {
+    /** Price of a trend line at time [t] (Get-TrendPriceAt), linear in time; NaN when both points share a time. */
+    fun trendPriceAt(t1: Long, p1: Double, t2: Long, p2: Double, t: Long): Double =
+        if (t2 == t1) Double.NaN else p1 + (p2 - p1) * ((t - t1).toDouble() / (t2 - t1).toDouble())
+
+    /**
+     * Today's volume so far / average volume of the earlier days up to the same time of day
+     * (Get-RelativeVolume), from regular-session bars (epoch seconds). Null when not computable.
+     */
+    fun relativeVolume(times: List<Long>, volumes: List<Double>, gmtOffset: Int): Double? {
+        val n = minOf(times.size, volumes.size)
+        if (n < 2) return null
+        val days = LinkedHashMap<Long, MutableList<Pair<Long, Double>>>()
+        for (i in 0 until n) {
+            val loc = times[i] + gmtOffset
+            val day = Math.floorDiv(loc, 86_400L)
+            days.getOrPut(day) { ArrayList() } += (loc - day * 86_400L) to volumes[i]
+        }
+        if (days.size < 2) return null
+        val keys = days.keys.toList()
+        val today = days.getValue(keys.last())
+        val lastTod = today.last().first
+        val todayVol = today.sumOf { it.second }
+        var sum = 0.0
+        var cnt = 0
+        for (k in 0 until keys.size - 1) {
+            val s = days.getValue(keys[k]).filter { it.first <= lastTod }.sumOf { it.second }
+            if (s > 0) { sum += s; cnt++ }
+        }
+        if (cnt == 0 || sum <= 0) return null
+        return todayVol / (sum / cnt)
+    }
+
+    /** Alert on a chart line: a horizontal line is a price alert, a trend line a trend alert (desktop "Alarm auf diese Linie"). */
+    fun fromLine(id: String, ticker: String, d: Drawing, price: Double, currency: String): Alert? = when (d.kind) {
+        "H" -> Alert(id, ticker, if (d.p1 >= price) ">=" else "<=", d.p1, currency, note = "Linie im Chart")
+        "T" -> {
+            val now = trendPriceAt(d.t1, d.p1, d.t2, d.p2, System.currentTimeMillis())
+            if (now.isNaN()) null else Alert(id, ticker, if (now >= price) "Trend >=" else "Trend <=", now, currency,
+                note = "Trendlinie im Chart", t1 = d.t1, p1 = d.p1, t2 = d.t2, p2 = d.p2)
+        }
+        else -> null
+    }
+
+    fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext): AlertEval =
+        evaluate(condition, target, currency, peak, ctx, null)
+
+    private fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext, alert: Alert?): AlertEval {
         val t = target
         val no = AlertEval(false)
         return when (AlertKind.of(condition)) {
@@ -182,6 +246,12 @@ object Alerts {
                     AlertEval(true, v, qp <= l * (1 + abs(t) / 100) + 1e-9, "Kurs ${n2(qp)}, 52W-Tief ${n2(l)} (${sgn(v)})")
                 }
             }
+            AlertKind.TARGET -> ctx.targetPct?.let { v ->
+                AlertEval(true, v, v <= t + 1e-9, if (v <= 0) "Eigenes Ziel erreicht (${sgn(v)})" else "Bis zum eigenen Ziel ${n1(v)} % (Alarm ab ${n1(t)} %)")
+            } ?: no
+            AlertKind.WEIGHT -> ctx.weightPct?.let { v ->
+                AlertEval(true, v, cmp(v, condition, t), "Anteil am Depot ${n1(v)} % (Ziel ${condition.substring(7).trim()} ${n1(t)} %)")
+            } ?: no
             AlertKind.PFVAL -> ctx.pfValue?.let { v ->
                 AlertEval(true, v, cmp(v, condition, t), "Depotwert ${n2(v)} $currency (Ziel ${condition.substring(5).trim()} ${n2(t)})")
             } ?: no
@@ -203,7 +273,20 @@ object Alerts {
                 }
                 AlertEval(true, sp, days != null && days <= limit, "$what: SMA50 ${sgn(sp)} zur SMA200, $whenTxt (Ziel: höchstens $limit Tage her)")
             } ?: no
-            AlertKind.VOL, AlertKind.TREND -> no
+            AlertKind.VOL -> {
+                val rv = ctx.relVol
+                if (rv == null || rv.isNaN() || t <= 0) no
+                else AlertEval(true, rv, rv >= t, "Volumen ${n1(rv)}x so hoch wie üblich um diese Zeit (Ziel ${n1(t)}x)")
+            }
+            AlertKind.TREND -> {
+                val v = ctx.price
+                val a = alert
+                if (v == null || a == null) no else {
+                    val line = trendPriceAt(a.t1, a.p1, a.t2, a.p2, if (ctx.nowMs > 0) ctx.nowMs else System.currentTimeMillis())
+                    if (line.isNaN() || line <= 0) no
+                    else AlertEval(true, v, cmp(v, condition, line), "Kurs ${n2(v)} $currency vs. Trendlinie ${n2(line)} ($condition)")
+                }
+            }
             AlertKind.PRICE -> ctx.price?.let { v ->
                 AlertEval(true, v, cmp(v, condition, t), "Kurs ${n2(v)} $currency (Ziel $condition ${n2(t)})")
             } ?: no
@@ -212,7 +295,7 @@ object Alerts {
 
     /** Both conditions of a combined alert must be met (Join-AlertEvaluations). */
     fun evaluate(a: Alert, ctx: AlertContext): AlertEval {
-        val first = evaluate(a.condition, a.target, a.currency, a.peak, ctx)
+        val first = evaluate(a.condition, a.target, a.currency, a.peak, ctx, a)
         val c2 = a.condition2 ?: return first
         val second = evaluate(c2, a.target2, a.currency, 0.0, ctx)
         if (!(first.ok && second.ok)) return AlertEval(false, peak = first.peak)
@@ -269,8 +352,11 @@ object Alerts {
             AlertKind.HIGH52 -> if (t > 0) "52W-Hoch −${n1(t)} %" else "52W-Hoch"
             AlertKind.LOW52 -> if (t > 0) "52W-Tief +${n1(t)} %" else "52W-Tief"
             AlertKind.VOL -> "Vol >= ${n1(t)}x"
+            AlertKind.TREND -> "${a.condition} Linie (${n2(a.p1)} → ${n2(a.p2)})"
             AlertKind.GAP -> "${a.condition} ${n2(t)} %"
             AlertKind.CROSS -> "${a.condition} (≤ ${Fmt.number(maxOf(1.0, t), 0)} T)"
+            AlertKind.TARGET -> if (t <= 0) "Eigenes Ziel erreicht" else "Eigenes Ziel in ≤ ${n1(t)} %"
+            AlertKind.WEIGHT -> "${a.condition} ${n1(t)} %"
             AlertKind.PFVAL -> "${a.condition} ${Fmt.number(t, 0)} ${a.currency}"
             else -> "${a.condition} ${n2(t)} ${a.currency}"
         }

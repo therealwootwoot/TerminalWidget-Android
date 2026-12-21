@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -83,7 +84,7 @@ fun WatchlistScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     val uiPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("tw_ui", 0)
     var tiles by remember { mutableStateOf(uiPrefs.getBoolean("wl_tiles", false)) }
-    var order by remember(state.watchlist) { mutableStateOf(state.watchlist) }
+    var order by remember(state.activeList, state.watchlist) { mutableStateOf(state.watchlist) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
@@ -96,7 +97,8 @@ fun WatchlistScreen(
     var sortCol by rememberSaveable { mutableStateOf("") }
     var desc by rememberSaveable { mutableStateOf(true) }
     var sortMenu by remember { mutableStateOf(false) }
-    val list = remember(state.watchlist, state.quotes, sortCol, desc) {
+    var screen by rememberSaveable { mutableStateOf("") }
+    val list0 = remember(state.watchlist, state.quotes, state.targets, state.fx, sortCol, desc, if (sortCol == "Markt") now / 60 else 0L) {
         if (sortCol.isEmpty()) state.watchlist else {
             val key: (String) -> Comparable<*>? = { s ->
                 val q = state.quotes[s]
@@ -126,6 +128,20 @@ fun WatchlistScreen(
             state.watchlist.sortedWith(cmp)
         }
     }
+    var custom by rememberSaveable { mutableStateOf("") }
+    var options by rememberSaveable { mutableStateOf(false) }
+    val filter = remember(custom) { com.terminalwidget.core.CustomScreen.decode(custom) }
+    if (options) FilterSheet((filter ?: com.terminalwidget.core.CustomScreen()).copy(sort = sortCol, descending = desc), {
+        custom = it.encode()
+        screen = "custom"
+        sortCol = it.sort
+        desc = it.descending
+        editing = false
+    }, { options = false })
+    val list = remember(list0, screen, state.quotes, filter) {
+        if (screen == "custom" && filter != null) list0.filter { filter.matches(state.quotes[it]) }
+        else com.terminalwidget.core.Screener.filter(screen, list0, state.quotes)
+    }
     if (state.watchlist.isEmpty()) {
         Column(modifier.fillMaxSize()) {
             if (lists != null) ListBar(state, lists, Modifier.padding(top = 4.dp))
@@ -135,12 +151,18 @@ fun WatchlistScreen(
         }
         return
     }
-    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize().testTag("watchlist"), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
         if (state.positions.isNotEmpty() && onDepot != null) item(key = "hero") {
             DepotHeroCard(state, onDepot, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         }
         item(key = "movers") { MoversRow(state, onOpen) }
         if (lists != null) item(key = "lists") { ListBar(state, lists, Modifier.padding(top = 18.dp)) }
+        item(key = "screener") {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("Eigene Filter", screen == "custom") { options = true }
+                com.terminalwidget.core.Screener.PRESETS.forEach { (key, label) -> Chip(label, key == screen) { screen = key } }
+            }
+        }
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = if (lists != null) 6.dp else 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
@@ -169,6 +191,9 @@ fun WatchlistScreen(
                     }
                 }
             }
+        }
+        if (!editing && list.isEmpty()) item {
+            EmptyState(TwIcons.Search, "Keine Treffer", "Filter ändern oder Kurse aktualisieren.", action = "Alle anzeigen", onAction = { screen = "" })
         }
         if (editing) items(order, key = { it }) { s ->
             ReorderableItem(reorder, key = s) { dragging ->
@@ -249,7 +274,7 @@ private fun WatchRow(
         day?.let { append(", ").append(if (it >= 0) "plus " else "minus ").append(Fmt.number(kotlin.math.abs(it), 2)).append(" Prozent") }
     }
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = 12.dp).animateContentSize()) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = Display.style.gap).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TickerAvatar(symbol)
                 Spacer(Modifier.width(12.dp))
@@ -262,7 +287,7 @@ private fun WatchRow(
                         }
                     }
                     if (quote != null) Text(quote.name, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    else Skeleton(Modifier.padding(top = 4.dp).width(90.dp).height(10.dp))
+                    else Text("Kein Kurs", style = TwType.Caption, color = TwColors.Muted)
                 }
                 if (!compact) {
                     Box(Modifier.width(64.dp).height(30.dp)) {
@@ -276,9 +301,7 @@ private fun WatchRow(
                         Spacer(Modifier.height(4.dp))
                         ChangePill(day)
                     } else {
-                        Skeleton(Modifier.width(64.dp).height(14.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Skeleton(Modifier.width(52.dp).height(18.dp))
+                        Text("–", style = TwType.Num, color = TwColors.Muted)
                     }
                 }
             }
@@ -303,6 +326,7 @@ private fun WatchRow(
                     quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
             }
+            if (quote != null && (!Display.style.compact || quote.reference)) QuoteStamp(quote, Modifier.padding(start = 52.dp, top = 4.dp))
             if (!note.isNullOrBlank()) {
                 Text("✎ " + com.terminalwidget.core.TickerMeta.snippet(note, 70), style = TwType.Caption, color = TwColors.Muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 52.dp, top = 4.dp))

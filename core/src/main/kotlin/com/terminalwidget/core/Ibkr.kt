@@ -207,6 +207,17 @@ object Ibkr {
         return out
     }
 
+    /** Recheck a preview against persisted IDs and earlier rows of this same import. */
+    class ImportIds(transactions: List<Transaction>, cash: List<CashEntry>) {
+        private val seen = knownIds(transactions, cash).toMutableSet()
+
+        fun accept(ids: List<String>): Boolean {
+            if (ids.isEmpty() || ids.any { it.isBlank() || it in seen }) return false
+            seen.addAll(ids)
+            return true
+        }
+    }
+
     fun note(c: FlexCash): String = "IBKR #" + c.ids.joinToString(",") + if (c.text.isNotBlank()) " - ${c.text.trim()}" else ""
 
     /** Cash rows of the preview (Get-IbkrImportPlan). Look-alike check only against entries without an IBKR id. */
