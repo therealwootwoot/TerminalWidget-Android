@@ -123,6 +123,7 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
             showPrevClose = prefs.getBoolean("c_prev", true),
             logScale = prefs.getBoolean("c_log", false),
             showEvents = prefs.getBoolean("c_events", true),
+            showEma = prefs.getBoolean("c_ema20", false),
             showMacd = prefs.getBoolean("c_macd", false),
             showDrawings = prefs.getBoolean("c_draw", true),
             showTrades = prefs.getBoolean("c_trades", true),
@@ -131,7 +132,7 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
             .putBoolean("c_sma", v.showSma).putBoolean("c_vwap", v.showVwap).putBoolean("c_bb", v.showBollinger)
             .putBoolean("c_ext", v.showExtended).putBoolean("c_prev", v.showPrevClose)
             .putBoolean("c_log", v.logScale).putBoolean("c_events", v.showEvents)
-            .putBoolean("c_macd", v.showMacd).putBoolean("c_draw", v.showDrawings).putBoolean("c_trades", v.showTrades).apply()
+            .putBoolean("c_ema20", v.showEma).putBoolean("c_macd", v.showMacd).putBoolean("c_draw", v.showDrawings).putBoolean("c_trades", v.showTrades).apply()
 
     /** Target weights in % per position for the rebalancing (phone only). */
     var rebalanceTargets: Map<String, Double>

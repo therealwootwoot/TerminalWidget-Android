@@ -2,6 +2,8 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/minichart_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/minichart_preview"
+    android:previewLayout="@layout/minichart_preview"
     android:minWidth="180dp"
     android:minHeight="110dp"
     android:targetCellWidth="3"

@@ -752,6 +752,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(drawings = store.drawings) }
     }
 
+    fun addDrawing(symbol: String, drawing: com.terminalwidget.core.Drawing) {
+        store.drawings = com.terminalwidget.core.Drawings.put(store.drawings, symbol, drawing)
+        _state.update { it.copy(drawings = store.drawings) }
+    }
+
     fun removeDrawing(symbol: String, id: String) {
         val before = store.drawings
         store.drawings = com.terminalwidget.core.Drawings.remove(before, symbol, id)
@@ -989,44 +994,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Market tab: quotes of indices, sectors, FX, commodities and crypto (own cache, not in the store). */
+    /** Market tab: quotes of indices, sectors, FX, commodities and crypto (local display cache). */
     data class MarketData(val loading: Boolean = false, val quotes: Map<String, Quote> = emptyMap(), val loadedAt: Long = 0)
     private val _market = MutableStateFlow(MarketData())
     val market: StateFlow<MarketData> = _market.asStateFlow()
     private var marketJob: Job? = null
 
     private val marketTimes = mutableMapOf<String, Long>()
-    private var overviewAt = 0L
     private var loadingOverview = false
-    fun loadMarket(force: Boolean = false, overview: Boolean = false) {
+    fun loadMarket(force: Boolean = false, overview: Boolean = false, sectors: Boolean = false) {
         val cur = _market.value
         if (cur.loading && (overview || !loadingOverview)) return
-        val last = if (overview) maxOf(cur.loadedAt, overviewAt) else cur.loadedAt
-        if (!force && System.currentTimeMillis() - last < 3 * 60_000) return
         loadingOverview = overview
         val markets = com.terminalwidget.app.ui.Markets
         val now = System.currentTimeMillis()
-        val symbols = (if (overview) markets.overview else markets.symbols).filter {
+        val requested = when {
+            !overview -> markets.symbols
+            sectors -> markets.overview + markets.sectors
+            else -> markets.overview
+        }
+        val symbols = requested.filter {
             force || now - (marketTimes[it] ?: 0L) >= 3 * 60_000
         }
+        if (symbols.isEmpty()) return
         marketJob?.cancel()
         _market.update { it.copy(loading = true) }
         marketJob = viewModelScope.launch {
-            val sem = kotlinx.coroutines.sync.Semaphore(6)
-            val got = kotlinx.coroutines.coroutineScope {
-                symbols.map { s ->
-                    async { sem.withPermit { s to runCatching { com.terminalwidget.app.data.YahooClient.quote(s) }.getOrNull() } }
-                }.awaitAll()
+            val got = com.terminalwidget.app.data.MarketGateway.load(getApplication(), symbols, force = force)
+            val cache = if (cur.quotes.isEmpty()) withContext(Dispatchers.IO) {
+                StateCodec.decodeQuotes(store.prefs.getString("market.cache", null)).associateBy { it.symbol }
+            } else cur.quotes
+            val quotes = cache + got
+            for (symbol in got.keys) marketTimes[symbol] = now
+            val time = if (got.size == symbols.size) now else 0L
+            withContext(Dispatchers.IO) {
+                if (got.isNotEmpty()) store.prefs.edit().putString("market.cache", StateCodec.encodeQuotes(quotes.values)).apply()
             }
-            val quotes = HashMap(_market.value.quotes)
-            got.forEach { (s, q) ->
-                if (q != null) {
-                    quotes[s] = q.copy(symbol = s)
-                    marketTimes[s] = now
-                }
-            }
-            val time = if (got.all { it.second != null }) System.currentTimeMillis() else 0L
-            if (overview) overviewAt = time
             _market.value = MarketData(false, quotes, if (overview) cur.loadedAt else time)
         }
     }

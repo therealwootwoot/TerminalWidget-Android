@@ -43,7 +43,11 @@ internal fun WidgetSettings() {
                 Text("Kennzahl / Auswahl", style = TwType.Label)
                 Segmented(kind.metrics, options.metric, { options = options.copy(metric = it) })
                 Text("Hintergrund", style = TwType.Label)
-                Segmented(listOf("Nacht", "Petrol", "Schwarz"), options.palette, { options = options.copy(palette = it) })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Nacht", "Petrol", "Schwarz", "Transparent").forEachIndexed { index, name ->
+                        Chip(name, options.palette == index) { options = options.copy(palette = index) }
+                    }
+                }
                 Segmented(listOf("Standard", "Kompakt"), if (options.compact) 1 else 0, { options = options.copy(compact = it == 1) })
                 if (kind != WidgetKind.REPORT) {
                     Text("Maximale Zeilen · passend zur Widgetgröße", style = TwType.Label)

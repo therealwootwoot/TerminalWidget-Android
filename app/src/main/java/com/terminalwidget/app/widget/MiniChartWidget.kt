@@ -97,11 +97,11 @@ class MiniChartWidget : GlanceAppWidget() {
                         Text(r.symbol, maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold))
                         Text(r.price, maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                     }
-                    r.spark?.let { Image(ImageProvider(it), "Kursverlauf ${r.symbol}", GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
+                    if (size.width.value >= 192f) r.spark?.let { Image(ImageProvider(it), "Kursverlauf ${r.symbol}", GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
                     Spacer(GlanceModifier.width(6.dp))
                     val p = r.pct
                     Text((if (opts.metric == 0) "" else opts.metricLabel + " ") + (p?.let { (if (it >= 0) "+" else "−") + Fmt.number(abs(it), 2) + " %" } ?: "–"),
-                        style = TextStyle(color = ColorProvider(if (p == null) MUTED else if (p >= 0) UP else DOWN), fontSize = 12.sp, fontWeight = FontWeight.Medium))
+                        maxLines = 1, style = TextStyle(color = ColorProvider(if (p == null) MUTED else if (p >= 0) UP else DOWN), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 }
             }
         }

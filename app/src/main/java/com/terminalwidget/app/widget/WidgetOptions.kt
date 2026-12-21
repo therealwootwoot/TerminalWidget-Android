@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import com.terminalwidget.app.ui.Markets
 import com.terminalwidget.core.Quote
 
 internal enum class WidgetKind(val title: String, val receiver: Class<*>, val metrics: List<String>) {
@@ -25,6 +24,7 @@ internal data class WidgetOptions(
     val background get() = when (palette) {
         1 -> Color(0xFF073333)
         2 -> Color(0xFF000000)
+        3 -> Color.Transparent
         else -> Color(0xFA101D30)
     }
     val inset get() = if (compact) 8 else 12
@@ -52,7 +52,7 @@ internal data class WidgetOptions(
             val fields = context.getSharedPreferences("widget_layout", 0).getString(id.toString(), null)?.split('|')
             if (fields?.size != 5) return WidgetOptions()
             return WidgetOptions(parse(fields[4]).filter(symbolPattern::matches).take(8),
-                fields[0].toIntOrNull()?.coerceIn(0, 2) ?: 0, fields[1].toBoolean(),
+                fields[0].toIntOrNull()?.coerceIn(0, 3) ?: 0, fields[1].toBoolean(),
                 fields[2].toIntOrNull()?.coerceIn(kind.metrics.indices) ?: 0, fields[3].toIntOrNull()?.coerceIn(1, 8) ?: 8)
         }
 
@@ -63,11 +63,15 @@ internal data class WidgetOptions(
             }
         }
 
-        fun extraSymbols(context: Context) = installed(context).flatMap { (kind, id) ->
+        // Keep the FX rate visible on short market widgets as well.
+        val marketDefaults = listOf("^GDAXI", "EURUSD=X", "^GSPC", "^NDX")
+
+        fun requests(context: Context) = installed(context).flatMap { (kind, id) ->
             when (kind) {
                 WidgetKind.TICKER, WidgetKind.MINI, WidgetKind.MARKET -> {
                     val options = read(context, id, kind)
-                    options.symbols.ifEmpty { if (kind == WidgetKind.MARKET) Markets.overview else emptyList() }.take(options.limit)
+                    options.symbols.ifEmpty { if (kind == WidgetKind.MARKET) marketDefaults else emptyList() }.take(options.limit)
+                        .map { it to (options.metric == 2) }
                 }
                 else -> emptyList()
             }

@@ -55,6 +55,7 @@ fun SettingsScreen(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp)) {
                 if (page == 0) {
                     AppearanceSettings()
+                    SourceSettings()
                     SectionHeader("Depot", Modifier.padding(top = 0.dp))
                     Group(TwIcons.Globe, "Depotwährung", "Alle Summen, G/V und Auswertungen in dieser Währung") {
                         Segmented(Currency.BASE_CHOICES, Currency.BASE_CHOICES.indexOf(state.base).coerceAtLeast(0), { onBase(Currency.BASE_CHOICES[it]) })
@@ -103,7 +104,7 @@ fun SettingsScreen(
                     Text("TerminalWidget", style = TwType.BodyStrong, color = TwColors.Muted)
                     Text("Version ${BuildConfig.VERSION_NAME}", style = TwType.Caption, color = TwColors.Faint)
                     Spacer(Modifier.height(10.dp))
-                    Text("Kurse von Yahoo Finance, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
+                    Text("Marktdaten je Quelle, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
                         style = TwType.Caption, color = TwColors.Faint, textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(40.dp))

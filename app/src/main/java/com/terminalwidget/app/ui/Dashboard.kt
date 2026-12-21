@@ -24,11 +24,12 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
     if (editing) DashboardEditor { editing = false }
     val market by vm.market.collectAsStateWithLifecycle()
     val cloud by CloudManager.status.collectAsStateWithLifecycle()
-    val showMarket = Module.MARKET in style.modules
+    val showMarket = Module.MARKET in style.modules || Module.REGIME in style.modules
+    val sectors = Module.REGIME in style.modules
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(state) { CloudManager.observe(app) }
-    LaunchedEffect(showMarket) { if (showMarket) vm.loadMarket(overview = true) }
-    Refreshable(state.refreshing, { vm.refresh(); if (showMarket) vm.loadMarket(true, true) }) {
+    LaunchedEffect(showMarket, sectors) { if (showMarket) vm.loadMarket(overview = true, sectors = sectors) }
+    Refreshable(state.refreshing, { vm.refresh(); if (showMarket) vm.loadMarket(true, overview = true, sectors = sectors) }) {
         LazyVerticalGrid(GridCells.Adaptive(320.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(style.gap), verticalArrangement = Arrangement.spacedBy(style.gap)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -96,6 +97,12 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                                 Hint("${e.kind} · ${e.whenText}")
                             }
                         }
+                    }
+                    Module.REGIME -> Panel(tile.label, TwIcons.Chart, { navigate(Tab.Market, false) }) {
+                        RegimeSummary(market.quotes)
+                    }
+                    Module.RISK -> Panel(tile.label, TwIcons.Wallet, { navigate(Tab.Depot, false) }) {
+                        PortfolioInsight(state)
                     }
                     Module.SYNC -> Panel(tile.label, TwIcons.Link, { navigate(Tab.Settings, true) }) {
                         if (cloud.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

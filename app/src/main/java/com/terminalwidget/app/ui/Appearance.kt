@@ -13,7 +13,8 @@ import androidx.compose.ui.unit.dp
 
 internal enum class Module(val label: String) {
     DEPOT("Depot"), MARKET("Marktüberblick"), LIST("Watchlist"),
-    ALERTS("Alarme"), EVENTS("Termine"), SYNC("Synchronisierung")
+    ALERTS("Alarme"), EVENTS("Termine"), SYNC("Synchronisierung"),
+    REGIME("Marktbreite"), RISK("Depotstreuung")
 }
 
 internal data class Appearance(

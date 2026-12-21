@@ -94,6 +94,7 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
             }
         }
         if (!s.ok) return@Column
+        RiskComparison(c.matrix, s, data.benchSymbol, c.values.map { it.first }.toSet())
         val total = c.values.sumOf { it.second }
         SectionHeader("Kennzahlen (${s.days} Kurstage)", Modifier.padding(top = 4.dp))
         TwCard {

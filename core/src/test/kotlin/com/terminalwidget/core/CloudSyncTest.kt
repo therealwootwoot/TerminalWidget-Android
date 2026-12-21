@@ -86,6 +86,16 @@ class CloudSyncTest {
         assertEquals(7, server.number)
     }
 
+    @Test fun identicalPreviewOnlyConfirmsCheckpoint() {
+        local.data = doc.data
+        val preview = cycle.run(null, preview = true)!!
+        assertTrue(preview.changes.isEmpty())
+        assertNull(cycle.run(null, approval = Approval(preview.fingerprint, emptyMap())))
+        assertEquals(revision, local.saved!!.revision)
+        assertEquals(7, server.number)
+        assertFalse(local.backup)
+    }
+
     @Test fun keepCloudOverridesEvenSuggestedUploads() {
         local.data = extra.with("notes", "{}")
         val plan = cycle.run(base, preview = true)!!

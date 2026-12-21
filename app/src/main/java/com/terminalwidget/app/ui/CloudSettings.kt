@@ -69,6 +69,14 @@ fun CloudSettings(vm: AppViewModel) {
             Text("Automatik pausiert. Bitte erneut prüfen.", style = TwType.Caption, color = TwColors.Warn)
         }
         status.review?.let { plan ->
+            if (plan.changes.isEmpty()) {
+                Text("Keine Unterschiede · Revision ${plan.revision.number}", color = TwColors.Up, style = TwType.BodyStrong)
+                Text("Der Stand wird erneut geprüft und lokal bestätigt. Kein Upload.", style = TwType.Caption, color = TwColors.Muted)
+                Button(onClick = { vm.cloudCheck(Approval(plan.fingerprint, emptyMap())) }, enabled = !status.busy) {
+                    Text("Stand bestätigen")
+                }
+                return@let
+            }
             var choices by remember(plan.fingerprint) { mutableStateOf(emptyMap<Dataset, Direction>()) }
             var confirm by remember(plan.fingerprint) { mutableStateOf(false) }
             val uploads = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.UPLOAD }
@@ -76,15 +84,12 @@ fun CloudSettings(vm: AppViewModel) {
             Text((if (plan.first) "Erster Vergleich" else "Vorschau") + " · Cloud-Revision ${plan.revision.number}", color = TwColors.Text, style = TwType.BodyStrong)
             Text("Die gewählte Seite ersetzt die andere pro Bereich. Fehlende Einträge werden entfernt. Beim Upload kommen Gruppensymbole auch in die Hauptliste. Vor Änderungen wird eine lokale Kopie erstellt. Bei offener Vorschau pausiert die Automatik.",
                 color = TwColors.Warn, style = TwType.Caption)
-            if (plan.changes.isEmpty()) Text("Keine Unterschiede", color = TwColors.Text)
-            if (plan.changes.isNotEmpty()) {
-                OutlinedButton(onClick = {
-                    choices = plan.keepCloud()
-                    confirm = false
-                }, enabled = !status.busy) { Text("Alle Cloud-Daten behalten") }
-                Text("Ersetzt abweichende Bereiche auf dem Handy erst nach Bestätigung. Kein Upload bei dieser Auswahl.",
-                    style = TwType.Caption, color = TwColors.Muted)
-            }
+            OutlinedButton(onClick = {
+                choices = plan.keepCloud()
+                confirm = false
+            }, enabled = !status.busy) { Text("Alle Cloud-Daten behalten") }
+            Text("Ersetzt abweichende Bereiche auf dem Handy erst nach Bestätigung. Kein Upload bei dieser Auswahl.",
+                style = TwType.Caption, color = TwColors.Muted)
             plan.changes.forEach { change ->
                 Hairline()
                 val selected = choices[change.dataset] ?: change.direction

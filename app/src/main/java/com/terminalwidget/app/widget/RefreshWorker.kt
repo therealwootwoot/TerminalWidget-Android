@@ -12,11 +12,17 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.terminalwidget.app.data.Repository
+import com.terminalwidget.app.data.Store
 import java.util.concurrent.TimeUnit
 
 /** Refreshes quotes in the background (Android allows at most every 15 minutes) and redraws the widget. */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // A foreground cycle may just have completed. Explicit widget requests still run immediately.
+        if (tags.contains(PERIODIC) && System.currentTimeMillis() - Store(applicationContext).lastUpdate in 0L..45_000L) {
+            TickerWidget.updateAll(applicationContext)
+            return Result.success()
+        }
         val r = try {
             Repository.refresh(applicationContext)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -28,6 +34,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     companion object {
+        private const val PERIODIC = "quotes-periodic"
         private const val NAME = "quote-refresh"
 
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -39,10 +46,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         fun schedule(context: Context) {
-            val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)
+            val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).addTag(PERIODIC)
                 .setConstraints(network).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, req)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
     }
 }

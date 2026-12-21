@@ -332,7 +332,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             tab = Tab.Settings
                         }) else null,
                         refreshing = state.refreshing || (d != null && chart.loading),
-                        onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) }; if (tab == Tab.Market) vm.loadMarket(true); if (tab == Tab.Dashboard && Module.MARKET in Display.style.modules) vm.loadMarket(true, true) },
+                        onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) }; if (tab == Tab.Market) vm.loadMarket(true); if (tab == Tab.Dashboard && Display.style.modules.any { it == Module.MARKET || it == Module.REGIME }) vm.loadMarket(true, overview = true, sectors = Module.REGIME in Display.style.modules) },
                     )
                     AnimatedVisibility(state.offline, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
                         com.terminalwidget.app.ui.OfflineBanner(updated) { vm.refresh() }
@@ -382,7 +382,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             onFullscreen = { vm.setChartFull(true) },
                             onMeta = { metaEdit = sc.symbol },
                             onCompare = vm::toggleCompare,
-                            lines = remember(vm) { com.terminalwidget.app.ui.ChartLineActions(vm::addLine, vm::removeDrawing, vm::alertFromLine) },
+                            lines = remember(vm) { com.terminalwidget.app.ui.ChartLineActions(vm::addLine, vm::removeDrawing, vm::alertFromLine, vm::addDrawing) },
                         )
                         is Screen.TabScreen -> when (sc.tab) {
                             Tab.Dashboard -> com.terminalwidget.app.ui.Dashboard(state, vm, { detail = it }) { target, secondary ->
@@ -400,7 +400,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     onMeta = { metaEdit = it })
                             }
                             Tab.Market -> Column(Modifier.fillMaxSize()) {
-                                com.terminalwidget.app.ui.TabStrip(listOf("Märkte", "Termine"), page, { page = it })
+                                com.terminalwidget.app.ui.TabStrip(listOf("Märkte", "Termine", "US-Konjunktur"), page, { page = it })
                                 Spacer(Modifier.height(10.dp))
                                 if (page == 0) {
                                     val mk by vm.market.collectAsState()
@@ -408,6 +408,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     Refreshable(mk.loading, { vm.loadMarket(true) }) {
                                         com.terminalwidget.app.ui.MarketScreen(mk.quotes, mk.loading, mk.loadedAt, onOpen = { detail = it })
                                     }
+                                } else if (page == 2) {
+                                    com.terminalwidget.app.ui.Economics()
                                 } else {
                                     val dv by vm.dividends.collectAsState()
                                     LaunchedEffect(state.positions.size) { vm.loadDividends() }

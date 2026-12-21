@@ -57,6 +57,9 @@ data class Quote(
     val open: Double? = null,
     /** relative volume of today (Volumen x alerts), null when unknown */
     val relVol: Double? = null,
+    val source: String = "Yahoo Finance",
+    /** Independent reference quotes never trigger alerts. */
+    val reference: Boolean = false,
 ) {
     /** opening gap against the previous close in % (Gap% alerts) */
     val gapPct: Double? get() = open?.let { o -> prevClose?.takeIf { it > 0 && o > 0 }?.let { (o / it - 1) * 100.0 } }

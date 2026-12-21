@@ -38,33 +38,36 @@ object Repository {
         val alertTickers = alerts.filterNot { it.kind.portfolio }.map { it.ticker }
         val symbols = (store.allWatchlistSymbols() + positions.map { it.ticker } + alertTickers).distinct()
         // Extra widget tickers use the same bounded quote batch, never the events or ledger inputs.
-        val requested = (symbols + com.terminalwidget.app.widget.WidgetOptions.extraSymbols(context)).distinct()
+        val widgets = com.terminalwidget.app.widget.WidgetOptions.requests(context)
+        val requested = (symbols + widgets.map { it.first }).distinct()
+        val full = symbols.toSet() + widgets.filter { it.second }.map { it.first }
         val old = store.quotes
         val failed = ArrayList<String>()
 
-        val fresh: List<Pair<String, Quote?>> = coroutineScope {
-            requested.map { s ->
-                async { parallel.withPermit { s to runCatching { YahooClient.quote(s) }.getOrNull() } }
-            }.awaitAll()
-        }
+        // Preserve full OHLCV for watchlists, positions and alert checks. Widget-only rows use spark batches.
+        val fresh = MarketGateway.load(context, requested, full, force = true)
         val quotes = HashMap(old)
-        fresh.forEach { (s, q) -> if (q != null) quotes[s] = q.copy(symbol = s) else failed.add(s) }
+        for (symbol in requested) {
+            val q = fresh[symbol]
+            if (q != null) quotes[symbol] = q else failed.add(symbol)
+        }
         quotes.keys.retainAll(requested.toSet())
-        val live = fresh.filter { it.second != null }.map { it.first }.toSet()
+        val live = fresh.filterValues { !it.reference }.keys
 
-        var fx = store.fx
+        val priorFx = store.fx
+        var fx = priorFx
         val needed = Portfolio.neededCurrencies(positions, quotes, store.baseCurrency) +
             quotes.values.map { it.currency }.filter { it != "EUR" } +
             store.targets.filterKeys { it in quotes }.values.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 } +
             alerts.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 }
-        coroutineScope {
-            needed.distinct().map { c -> async { parallel.withPermit { c to runCatching { YahooClient.fxPerEur(c) }.getOrNull() } } }
-                .awaitAll()
-        }.forEach { (c, r) -> if (r != null && r > 0) fx = fx.withRate(c, r) }
-
-        store.quotes = quotes
-        store.fx = fx
-        if (live.isNotEmpty()) store.lastUpdate = System.currentTimeMillis()
+        val pairs = needed.distinct().associateBy { FxRates.yahooSymbol(it) }
+        val rates = fresh + MarketGateway.load(context, pairs.keys - fresh.keys)
+        pairs.forEach { (symbol, currency) ->
+            rates[symbol]?.takeUnless { it.reference }?.let { fx = fx.withRate(currency, it.price) }
+        }
+        if (quotes != old) store.quotes = quotes
+        if (priorFx.asMap() != fx.asMap()) store.fx = fx
+        if (fresh.isNotEmpty()) store.lastUpdate = System.currentTimeMillis()
 
         // earnings and dividend dates, about once a day (needs the Yahoo crumb)
         runCatching { EventsData.refresh(store, symbols) }
@@ -101,7 +104,7 @@ object Repository {
             alertContext(a, quotes, live, fx, current, summary, cross, targets)
         }
         hits.forEach { Notifier.alert(context, it) }
-        Result(live.size, failed, hits)
+        Result(fresh.size, failed, hits)
     }
 
     fun alertContext(

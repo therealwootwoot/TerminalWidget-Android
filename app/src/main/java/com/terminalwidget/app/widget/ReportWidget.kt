@@ -81,7 +81,7 @@ class ReportWidget : GlanceAppWidget() {
         Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(open)) {
             Text("Tagesbericht", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
             Spacer(GlanceModifier.height(4.dp))
-            Text(d.head, maxLines = 1, style = TextStyle(color = ColorProvider(d.headColor), fontSize = 18.sp, fontWeight = FontWeight.Bold))
+            Text(d.head, maxLines = 1, style = TextStyle(color = ColorProvider(d.headColor), fontSize = if (size.width.value < 220f) 14.sp else 18.sp, fontWeight = FontWeight.Bold))
             if (size.height.value >= 100f) d.lines.take(if (size.height.value >= 120f) 2 else 1).forEach { (a, b, c) ->
                 Row(GlanceModifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(a, maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp))

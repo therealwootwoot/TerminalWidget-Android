@@ -46,11 +46,16 @@ fun CalendarView(
 ) {
     var depotOnly by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableStateOf(60L) }
+    var category by rememberSaveable { mutableStateOf(0) }
     val held = remember(state.positions) { state.positions.map { it.ticker }.toSet() }
     val symbols = remember(state.listSymbols, state.watchlist, held, depotOnly) {
         if (depotOnly) held else (state.listSymbols.values.flatten() + state.watchlist + held).toSet()
     }
-    val entries = remember(state.events, symbols, estimatedEx, days) { Events.calendar(state.events, symbols, days = days, estimatedEx = estimatedEx) }
+    val entries = remember(state.events, symbols, estimatedEx, days, category, java.time.LocalDate.now()) {
+        Events.calendar(state.events, symbols, days = days, estimatedEx = estimatedEx).filter {
+            when (category) { 1 -> it.kind == Events.EARNINGS; 2 -> it.kind != Events.EARNINGS; else -> true }
+        }
+    }
     val fmt = remember { DateTimeFormatter.ofPattern("EE dd.MM.", Locale.GERMANY) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item(key = "filter") {
@@ -62,6 +67,11 @@ fun CalendarView(
                 Chip("60 T", days == 60L, color = TwColors.Muted) { days = 60 }
                 Chip("90 T", days == 90L, color = TwColors.Muted) { days = 90 }
             }
+        }
+        item {
+            Segmented(listOf("Alle", "Zahlen", "Dividenden"), category, { category = it })
+            Text("Yahoo Finance · Termine können sich ändern. Geschätzte Ex-Tage beruhen auf Vorjahresdaten.",
+                Modifier.padding(vertical = 8.dp), color = TwColors.Muted, style = TwType.Caption)
         }
         if (entries.isEmpty()) item(key = "empty") {
             EmptyState(TwIcons.Bell, "Keine Termine", if (state.events.isEmpty())
@@ -106,6 +116,14 @@ private fun CalendarRow(e: CalendarEntry, state: AppState, held: Boolean, onClic
             val c = kindColor(e.kind)
             Text(e.kind + if (e.estimated) " (erwartet)" else "", style = TwType.Label, color = c,
                 modifier = Modifier.clip(PillShape).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp))
+        }
+        val metadata = state.events[e.ticker]
+        val end = metadata?.earningsEnd.orEmpty()
+        if (e.kind == Events.EARNINGS && end.isNotBlank()) {
+            Text("Veröffentlichungsfenster bis ${deDate(end)}", color = TwColors.Warn, style = TwType.Caption)
+        }
+        if (!e.estimated && metadata != null && metadata.fetchedAt > 0) {
+            Text("Quelle · Yahoo · Abruf ${marketStamp(metadata.fetchedAt / 1000)}", style = TwType.Caption, color = TwColors.Muted)
         }
     }
 }

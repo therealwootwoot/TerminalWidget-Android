@@ -51,19 +51,21 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
         val opts = WidgetOptions.read(context, id, if (market) WidgetKind.MARKET else WidgetKind.TICKER)
         val store = Store(context)
         val listId = store.widgetWatchlist
-        val symbols = opts.symbols.ifEmpty { if (market) Markets.overview else store.watchlistOf(listId) }.take(opts.limit)
+        val symbols = opts.symbols.ifEmpty { if (market) WidgetOptions.marketDefaults else store.watchlistOf(listId) }.take(opts.limit)
         val title = if (market) "Märkte" else if (opts.symbols.isNotEmpty()) "Ticker" else store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
         val many = !market && opts.symbols.isEmpty() && store.watchlists.size > 1
         val quotes = store.quotes
-        val updated = store.lastUpdate
+        val updated = symbols.mapNotNull { quotes[it]?.time?.takeIf { t -> t > 0 } }.minOrNull()?.times(1000L) ?: 0L
         provideContent { Content(opts, title, many, symbols, quotes, updated) }
     }
 
     @Composable
     private fun Content(opts: WidgetOptions, title: String, many: Boolean, symbols: List<String>, quotes: Map<String, Quote>, updated: Long) {
         val size = androidx.glance.LocalSize.current
-        val rows = ((size.height.value - opts.inset * 2 - 24f) / (if (opts.compact) 24f else 30f)).toInt().coerceIn(1, MAX_ROWS)
-        val wide = size.width.value >= 200f
+        val available = size.height.value - opts.inset * 2 - 24f
+        val rowHeight = if (opts.compact || market && available < symbols.size * 30) 22 else 30
+        val rows = (available / rowHeight).toInt().coerceIn(1, MAX_ROWS)
+        val wide = size.width.value >= 226f
         Column(
             modifier = GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp)
                 .clickable(actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to if (market) "market" else "watchlist"))),
@@ -76,7 +78,7 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
                     modifier = if (many) GlanceModifier.clickable(actionRunCallback<NextListAction>()) else GlanceModifier,
                 )
                 Spacer(GlanceModifier.defaultWeight())
-                val t = if (updated > 0) SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
+                val t = if (updated > 0) SimpleDateFormat(if (System.currentTimeMillis() - updated > 86400000L) "dd.MM." else "HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
                 Text(
                     "$t  ↻",
                     style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),
@@ -87,12 +89,12 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
             if (symbols.isEmpty()) {
                 Text("Watchlist ist leer", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
-            symbols.take(rows).forEach { s -> QuoteRow(opts, s, quotes[s], wide) }
+            symbols.take(rows).forEach { s -> QuoteRow(opts, s, quotes[s], wide, rowHeight) }
         }
     }
 
     @Composable
-    private fun QuoteRow(opts: WidgetOptions, symbol: String, q: Quote?, wide: Boolean) {
+    private fun QuoteRow(opts: WidgetOptions, symbol: String, q: Quote?, wide: Boolean, rowHeight: Int) {
         val pct = opts.value(q)
         val col = when {
             pct == null || pct == 0.0 -> MUTED
@@ -101,14 +103,17 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
         }
         // a tap on a row opens that symbol's chart in the app
         val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "chart:$symbol"))
-        Row(modifier = GlanceModifier.fillMaxWidth().height(if (opts.compact) 24.dp else 30.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (market) Markets.names[symbol] ?: symbol else symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            Spacer(GlanceModifier.defaultWeight())
-            if (wide) {
-                Text(q?.let { Fmt.price(it.price) } ?: "–", style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp), maxLines = 1)
+        Row(modifier = GlanceModifier.fillMaxWidth().height(rowHeight.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (market) Markets.names[symbol] ?: symbol else symbol, modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(color = ColorProvider(TEXT), fontSize = if (wide) 14.sp else 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            val showPrice = wide || pct == null || market && symbol.endsWith("=X")
+            if (showPrice) {
+                val price = q?.let { if (symbol.endsWith("=X")) Fmt.number(it.price, 4) else Fmt.price(it.price) }
+                Text(if (q?.reference == true) "Ref. $price" else price ?: "–",
+                    style = TextStyle(color = ColorProvider(TEXT), fontSize = if (wide) 14.sp else 12.sp), maxLines = 1)
                 Spacer(GlanceModifier.width(8.dp))
             }
-            Box(
+            if (wide || !showPrice) Box(
                 modifier = GlanceModifier.width(70.dp).background(col.copy(alpha = 0.16f)).cornerRadius(8.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {

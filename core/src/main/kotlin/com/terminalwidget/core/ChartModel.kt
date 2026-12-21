@@ -32,6 +32,7 @@ data class ChartOptions(
     val showDrawings: Boolean = true,
     /** own buys and sells as triangles (desktop "Eigene Käufe / Verkäufe anzeigen") */
     val showTrades: Boolean = true,
+    val showEma: Boolean = false,
 )
 
 /** A comparison ticker's closes aligned to the chart bars (NaN = no value yet). */
@@ -57,6 +58,7 @@ data class ChartModel(
     val macd: DoubleArray = DoubleArray(0),
     val macdSignal: DoubleArray = DoubleArray(0),
     val macdHist: DoubleArray = DoubleArray(0),
+    val ema20: DoubleArray = DoubleArray(0),
 ) {
     val isPositive: Boolean get() = bars.isNotEmpty() && bars.last().close >= basePrice
 
@@ -69,6 +71,7 @@ data class ChartModel(
         return copy(
             bars = bars.subList(a, b), candles = if (candles.size >= b) candles.subList(a, b) else candles,
             smaFast = smaFast.cut(), smaSlow = smaSlow.cut(), vwap = vwap.cut(), bbUpper = bbUpper.cut(), bbLower = bbLower.cut(), rsi = rsi.cut(),
+            ema20 = ema20.cut(),
             macd = macd.cut(), macdSignal = macdSignal.cut(), macdHist = macdHist.cut(),
             compare = compare.map { it.copy(closes = it.closes.cut()) },
         )
@@ -256,6 +259,7 @@ object Charts {
             basePrice = base,
             compare = compare.map { c -> CompareLine(c.symbol, alignCompare(shown, c, !tf.intraday, s.gmtOffset)) },
             dividends = if (o.showEvents) s.dividends else emptyList(),
+            ema20 = Indicators.ema(shown.map { it.close }, 20),
             macd = md.macd.win(), macdSignal = md.signal.win(), macdHist = md.hist.win(),
         )
     }

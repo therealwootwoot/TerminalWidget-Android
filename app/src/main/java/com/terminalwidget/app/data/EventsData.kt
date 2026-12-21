@@ -26,19 +26,22 @@ object EventsData {
     /** GET that keeps cookies and returns (code, body); never throws. */
     private suspend fun raw(url: String): Pair<Int, String> = withContext(Dispatchers.IO) {
         runCatching {
-            val con = URL(url).openConnection() as HttpURLConnection
+            val endpoint = URL(url)
+            if (RateLimits.blocked(endpoint.host)) return@withContext 429 to ""
+            val con = endpoint.openConnection() as HttpURLConnection
             try {
                 con.connectTimeout = 10_000; con.readTimeout = 15_000
                 con.instanceFollowRedirects = true
                 con.setRequestProperty("User-Agent", Yahoo.USER_AGENT)
                 val code = con.responseCode
+                RateLimits.record(endpoint.host, code, con.getHeaderField("Retry-After"))
                 val body = (if (code in 200..299) con.inputStream else con.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
                 code to body
             } finally { con.disconnect() }
         }.getOrDefault(0 to "")
     }
 
-    private suspend fun crumb(): String {
+    internal suspend fun crumb(): String {
         if (crumb.isNotEmpty()) return crumb
         ensureCookies()
         raw("https://fc.yahoo.com")
@@ -64,7 +67,7 @@ object EventsData {
         val stale = relevant(symbols).filter { force || Events.isStale(old[it], now) }
         if (stale.isEmpty()) return false
         // store.eventsTry = time of the last failed round (0 after a good one)
-        if (!force && crumb.isEmpty() && !Events.mayFetch(store.eventsTry, now)) return false
+        if (!force && !Events.mayFetch(store.eventsTry, now)) return false
         var c = crumb()
         if (c.isEmpty()) { store.eventsTry = now; return false }
         val today = java.time.LocalDate.now().toString()

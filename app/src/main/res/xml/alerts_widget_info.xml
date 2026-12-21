@@ -2,6 +2,8 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/alerts_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewImage="@drawable/alerts_preview"
+    android:previewLayout="@layout/alerts_preview"
     android:minWidth="180dp"
     android:minHeight="110dp"
     android:targetCellWidth="3"

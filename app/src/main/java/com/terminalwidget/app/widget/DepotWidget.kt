@@ -77,8 +77,12 @@ class DepotWidget : GlanceAppWidget() {
                 return@Column
             }
             Spacer(GlanceModifier.height(4.dp))
-            Text(money(sum.marketValue), maxLines = 1,
-                style = TextStyle(color = ColorProvider(TEXT), fontSize = if (size.width.value >= 220f) 28.sp else 22.sp, fontWeight = FontWeight.Bold))
+            val narrow = size.width.value < 215f || opts.compact
+            val exact = money(sum.marketValue)
+            val title = if (!hide && narrow && exact.length > 11) "≈ " + Fmt.compact(sum.marketValue) + " " + sum.base else exact
+            val fontSize = ((size.width.value - 2 * opts.inset) / (title.length * 0.67f)).coerceIn(12f, if (narrow) 20f else 28f)
+            Text(title, maxLines = 1,
+                style = TextStyle(color = ColorProvider(TEXT), fontSize = fontSize.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val total = opts.metric == 1
@@ -86,15 +90,15 @@ class DepotWidget : GlanceAppWidget() {
                 val amount = if (total) sum.pnl else sum.dayPnl
                 val col = colorFor(amount)
                 Box(GlanceModifier.background(col.copy(alpha = 0.16f)).cornerRadius(8.dp).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    Text(dp?.let { pct(it) } ?: "–", style = TextStyle(color = ColorProvider(col), fontSize = 12.sp, fontWeight = FontWeight.Medium))
+                    Text(dp?.let { pct(it) } ?: "–", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 }
                 Spacer(GlanceModifier.width(6.dp))
-                Text(signed(amount, ::money) + if (total) " gesamt" else " heute", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp))
+                Text(if (narrow) (if (total) "Gesamt" else "Heute") else signed(amount, ::money) + if (total) " gesamt" else " heute", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp))
             }
             if (size.height.value >= 150f) {
                 Spacer(GlanceModifier.height(6.dp))
                 Text(if (opts.metric == 1) "Heute " + signed(sum.dayPnl, ::money) else "Gesamt " + signed(sum.pnl, ::money) + (sum.pnlPct?.let { "  (" + pct(it) + ")" } ?: ""), maxLines = 1,
-                    style = TextStyle(color = ColorProvider(colorFor(sum.pnl)), fontSize = 12.sp))
+                    style = TextStyle(color = ColorProvider(colorFor(if (opts.metric == 1) sum.dayPnl else sum.pnl)), fontSize = 12.sp))
             }
             // the biggest movers of the day, as far as space allows
             val rows = ((size.height.value - 150f) / 26f).toInt().coerceIn(0, opts.limit)

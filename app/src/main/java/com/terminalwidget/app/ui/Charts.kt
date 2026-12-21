@@ -454,6 +454,10 @@ private fun DrawScope.drawTerminalChart(
     if (isLog) drawText(tm.measure("log", axisStyle), topLeft = Offset(right + 6.dp.toPx(), top - 2.dp.toPx()))
 
     // SMA 20 / 50, VWAP (intraday only)
+    if (o.showEma && m.ema20.size == n && m.ema20.any { it.isFinite() }) {
+        drawSeries(m.ema20, ::x, ::y, TwColors.Accent, 1.6f)
+        legend += "EMA20" to TwColors.Accent
+    }
     if (o.showSma) {
         drawSeries(m.smaFast, ::x, ::y, TwColors.Sma20, 1.3f)
         drawSeries(m.smaSlow, ::x, ::y, TwColors.Sma50, 1.3f)

@@ -65,6 +65,7 @@ object StateCodec {
             add(buildJsonObject {
                 put("s", q.symbol); put("n", q.name); put("c", q.currency)
                 put("p", q.price); q.prevClose?.let { put("pc", it) }
+                put("src", q.source); put("ref", q.reference)
                 put("x", q.exchange); put("t", q.time)
                 q.high52?.let { put("h52", it) }; q.low52?.let { put("l52", it) }
                 q.rsi?.let { put("rsi", it) }; q.sma?.let { put("sma", it) }
@@ -90,6 +91,7 @@ object StateCodec {
             Quote(
                 symbol = s, name = o.s("n") ?: s, currency = o.s("c") ?: "USD",
                 price = o.d("p") ?: return@mapNotNull null, prevClose = o.d("pc"),
+                source = o.s("src") ?: "Yahoo Finance", reference = (o["ref"] as? JsonPrimitive)?.content == "true",
                 exchange = o.s("x") ?: "", time = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0,
                 spark = (o["sp"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull } ?: emptyList(),
                 high52 = o.d("h52"), low52 = o.d("l52"),

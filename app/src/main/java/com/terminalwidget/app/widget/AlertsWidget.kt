@@ -60,30 +60,33 @@ class AlertsWidget : GlanceAppWidget() {
         val status = alerts.associateWith { Alerts.status(it, now) }
         val active = alerts.count { status[it] == AlertStatus.Active }
         val hits = alerts.filter { status[it] == AlertStatus.Hit }.sortedByDescending { it.triggeredAt }
-        val rows = ((size.height.value - 70f) / 24f).toInt().coerceIn(0, opts.limit)
+        val ordered = hits + alerts.filter { status[it] == AlertStatus.Active } +
+            alerts.filter { status[it] == AlertStatus.Paused || status[it] == AlertStatus.Expired }
+        val room = size.height.value - 2 * opts.inset - 24
+        val rows = (room / (if (opts.compact) 21 else 25)).toInt().coerceIn(0, opts.limit)
+        val details = room >= 44 * minOf(rows, ordered.size)
         Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(open)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Alarme · " + WidgetKind.ALERTS.metrics[opts.metric], style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Text("$active aktiv", maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold))
                 Spacer(GlanceModifier.defaultWeight())
-                Text("$active aktiv", style = TextStyle(color = ColorProvider(TEXT), fontSize = 12.sp))
+                Text("${hits.size} Treffer", maxLines = 1, style = TextStyle(color = ColorProvider(if (hits.isEmpty()) MUTED else WARN), fontSize = 13.sp))
             }
             Spacer(GlanceModifier.height(4.dp))
             if (alerts.isEmpty()) {
-                Text("Keine Alarme", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
-                return@Column
+                Text("Keine passenden Alarme · zum Öffnen tippen", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
-            Text(if (hits.isEmpty()) "Nichts ausgelöst" else "${hits.size} ausgelöst", maxLines = 1,
-                style = TextStyle(color = ColorProvider(if (hits.isEmpty()) TEXT else WARN), fontSize = 20.sp, fontWeight = FontWeight.Bold))
-            if (rows > 0) {
-                Spacer(GlanceModifier.height(6.dp))
-                (hits + alerts.filter { status[it] == AlertStatus.Active }).take(rows).forEach { a ->
-                    Row(GlanceModifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(a.ticker.ifBlank { "Depot" }, maxLines = 1,
-                            style = TextStyle(color = ColorProvider(if (status[a] == AlertStatus.Hit) WARN else TEXT), fontSize = 13.sp, fontWeight = FontWeight.Medium))
-                        Spacer(GlanceModifier.defaultWeight())
-                        Text(if (hide) "••••" else Alerts.describe(a), maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
-                    }
+            ordered.take(rows).forEach { a ->
+                val state = status.getValue(a)
+                val label = if (hide) "••••" else Alerts.describe(a)
+                Row(GlanceModifier.fillMaxWidth().height(if (details) 23.dp else if (opts.compact) 21.dp else 25.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.ticker.ifBlank { "Depot" }, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+                        style = TextStyle(color = ColorProvider(if (state == AlertStatus.Hit) WARN else TEXT), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                    Text(if (details || state != AlertStatus.Active) state.label else label, maxLines = 1,
+                        style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                 }
+                if (details) Text(label, maxLines = 1, modifier = GlanceModifier.height(21.dp),
+                    style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
         }
     }

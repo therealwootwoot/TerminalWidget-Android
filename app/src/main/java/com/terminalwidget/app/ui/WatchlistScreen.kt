@@ -128,8 +128,19 @@ fun WatchlistScreen(
             state.watchlist.sortedWith(cmp)
         }
     }
-    val list = remember(list0, screen, state.quotes) {
-        if (screen.isEmpty()) list0 else com.terminalwidget.core.Screener.filter(screen, list0, state.quotes)
+    var custom by rememberSaveable { mutableStateOf("") }
+    var options by rememberSaveable { mutableStateOf(false) }
+    val filter = remember(custom) { com.terminalwidget.core.CustomScreen.decode(custom) }
+    if (options) FilterSheet((filter ?: com.terminalwidget.core.CustomScreen()).copy(sort = sortCol, descending = desc), {
+        custom = it.encode()
+        screen = "custom"
+        sortCol = it.sort
+        desc = it.descending
+        editing = false
+    }, { options = false })
+    val list = remember(list0, screen, state.quotes, filter) {
+        if (screen == "custom" && filter != null) list0.filter { filter.matches(state.quotes[it]) }
+        else com.terminalwidget.core.Screener.filter(screen, list0, state.quotes)
     }
     if (state.watchlist.isEmpty()) {
         Column(modifier.fillMaxSize()) {
@@ -148,6 +159,7 @@ fun WatchlistScreen(
         if (lists != null) item(key = "lists") { ListBar(state, lists, Modifier.padding(top = 18.dp)) }
         item(key = "screener") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("Eigene Filter", screen == "custom") { options = true }
                 com.terminalwidget.core.Screener.PRESETS.forEach { (key, label) -> Chip(label, key == screen) { screen = key } }
             }
         }
@@ -179,6 +191,9 @@ fun WatchlistScreen(
                     }
                 }
             }
+        }
+        if (!editing && list.isEmpty()) item {
+            EmptyState(TwIcons.Search, "Keine Treffer", "Filter ändern oder Kurse aktualisieren.", action = "Alle anzeigen", onAction = { screen = "" })
         }
         if (editing) items(order, key = { it }) { s ->
             ReorderableItem(reorder, key = s) { dragging ->
@@ -272,7 +287,7 @@ private fun WatchRow(
                         }
                     }
                     if (quote != null) Text(quote.name, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    else Skeleton(Modifier.padding(top = 4.dp).width(90.dp).height(10.dp))
+                    else Text("Kein Kurs", style = TwType.Caption, color = TwColors.Muted)
                 }
                 if (!compact) {
                     Box(Modifier.width(64.dp).height(30.dp)) {
@@ -286,9 +301,7 @@ private fun WatchRow(
                         Spacer(Modifier.height(4.dp))
                         ChangePill(day)
                     } else {
-                        Skeleton(Modifier.width(64.dp).height(14.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Skeleton(Modifier.width(52.dp).height(18.dp))
+                        Text("–", style = TwType.Num, color = TwColors.Muted)
                     }
                 }
             }
@@ -313,6 +326,7 @@ private fun WatchRow(
                     quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
             }
+            if (quote != null && (!Display.style.compact || quote.reference)) QuoteStamp(quote, Modifier.padding(start = 52.dp, top = 4.dp))
             if (!note.isNullOrBlank()) {
                 Text("✎ " + com.terminalwidget.core.TickerMeta.snippet(note, 70), style = TwType.Caption, color = TwColors.Muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 52.dp, top = 4.dp))
