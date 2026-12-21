@@ -50,13 +50,14 @@ class MiniChartWidget : GlanceAppWidget() {
     private class Row1(val symbol: String, val price: String, val pct: Double?, val spark: Bitmap?)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val opts = WidgetOptions.read(context, id, WidgetKind.MINI)
         val store = Store(context)
         val quotes = store.quotes
-        val rows = store.watchlistOf(store.widgetWatchlist).take(4).map { s ->
+        val rows = opts.symbols.ifEmpty { store.watchlistOf(store.widgetWatchlist) }.take(opts.limit).map { s ->
             val q = quotes[s]
-            Row1(s, q?.let { Fmt.price(it.price) } ?: "–", q?.changePct, q?.let { sparkline(it) })
+            Row1(s, q?.let { Fmt.price(it.price) } ?: "–", opts.value(q), q?.let { sparkline(it) })
         }
-        provideContent { Content(rows) }
+        provideContent { Content(opts, rows) }
     }
 
     private fun sparkline(q: Quote): Bitmap? {
@@ -83,35 +84,29 @@ class MiniChartWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Content(rows: List<Row1>) {
+    private fun Content(opts: WidgetOptions, rows: List<Row1>) {
         val size = androidx.glance.LocalSize.current
-        val n = ((size.height.value - 20f) / 56f).toInt().coerceIn(1, 4)
-        Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        val rowHeight = if (opts.compact) 42 else 52
+        val n = ((size.height.value - 2 * opts.inset) / rowHeight).toInt().coerceIn(1, opts.limit)
+        Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp)) {
             if (rows.isEmpty()) Text("Watchlist ist leer", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
             rows.take(n).forEach { r ->
                 val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "chart:${r.symbol}"))
-                Row(GlanceModifier.fillMaxWidth().height(52.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
+                Row(GlanceModifier.fillMaxWidth().height(rowHeight.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
                     Column(GlanceModifier.defaultWeight()) {
                         Text(r.symbol, maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold))
                         Text(r.price, maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                     }
-                    r.spark?.let { Image(ImageProvider(it), null, GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
+                    r.spark?.let { Image(ImageProvider(it), "Kursverlauf ${r.symbol}", GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
                     Spacer(GlanceModifier.width(6.dp))
                     val p = r.pct
-                    Text(p?.let { (if (it >= 0) "+" else "−") + Fmt.number(abs(it), 2) + " %" } ?: "–",
+                    Text((if (opts.metric == 0) "" else opts.metricLabel + " ") + (p?.let { (if (it >= 0) "+" else "−") + Fmt.number(abs(it), 2) + " %" } ?: "–"),
                         style = TextStyle(color = ColorProvider(if (p == null) MUTED else if (p >= 0) UP else DOWN), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 }
             }
         }
     }
 
-    companion object {
-        private val BG = Color(0xF20F151F)
-        private val TEXT = Color(0xFFEEF3F9)
-        private val MUTED = Color(0xFF94A3B8)
-        private val UP = Color(0xFF10B981)
-        private val DOWN = Color(0xFFF43F5E)
-    }
 }
 
 class MiniChartWidgetReceiver : GlanceAppWidgetReceiver() {

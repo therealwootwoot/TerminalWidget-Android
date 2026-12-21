@@ -48,20 +48,21 @@ class DepotWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val opts = WidgetOptions.read(context, id, WidgetKind.DEPOT)
         val store = Store(context)
         val sum = Portfolio.summarize(store.positions, store.quotes, store.fx, store.baseCurrency)
         val hide = context.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
         val updated = store.lastUpdate
-        provideContent { Content(sum, hide, updated) }
+        provideContent { Content(opts, sum, hide, updated) }
     }
 
     @Composable
-    private fun Content(sum: PortfolioSummary, hide: Boolean, updated: Long) {
+    private fun Content(opts: WidgetOptions, sum: PortfolioSummary, hide: Boolean, updated: Long) {
         val size = androidx.glance.LocalSize.current
         fun money(v: Double) = Fmt.money(v, sum.base).let { if (hide) it.replace(Regex("[0-9][0-9.,]*"), "••••") else it }
         val depotTab = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "depot"))
         Column(
-            modifier = GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 16.dp, vertical = 12.dp).clickable(depotTab),
+            modifier = GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(depotTab),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (sum.incomplete > 0) "Depot · Teilsumme" else "Depot", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
@@ -80,24 +81,26 @@ class DepotWidget : GlanceAppWidget() {
                 style = TextStyle(color = ColorProvider(TEXT), fontSize = if (size.width.value >= 220f) 28.sp else 22.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val dp = sum.dayPct
-                val col = colorFor(sum.dayPnl)
+                val total = opts.metric == 1
+                val dp = if (total) sum.pnlPct else sum.dayPct
+                val amount = if (total) sum.pnl else sum.dayPnl
+                val col = colorFor(amount)
                 Box(GlanceModifier.background(col.copy(alpha = 0.16f)).cornerRadius(8.dp).padding(horizontal = 6.dp, vertical = 2.dp)) {
                     Text(dp?.let { pct(it) } ?: "–", style = TextStyle(color = ColorProvider(col), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 }
                 Spacer(GlanceModifier.width(6.dp))
-                Text(signed(sum.dayPnl, ::money) + " heute", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp))
+                Text(signed(amount, ::money) + if (total) " gesamt" else " heute", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp))
             }
             if (size.height.value >= 150f) {
                 Spacer(GlanceModifier.height(6.dp))
-                Text("Gesamt " + signed(sum.pnl, ::money) + (sum.pnlPct?.let { "  (" + pct(it) + ")" } ?: ""), maxLines = 1,
+                Text(if (opts.metric == 1) "Heute " + signed(sum.dayPnl, ::money) else "Gesamt " + signed(sum.pnl, ::money) + (sum.pnlPct?.let { "  (" + pct(it) + ")" } ?: ""), maxLines = 1,
                     style = TextStyle(color = ColorProvider(colorFor(sum.pnl)), fontSize = 12.sp))
             }
             // the biggest movers of the day, as far as space allows
-            val rows = ((size.height.value - 150f) / 26f).toInt().coerceIn(0, 5)
+            val rows = ((size.height.value - 150f) / 26f).toInt().coerceIn(0, opts.limit)
             if (rows > 0) {
                 Spacer(GlanceModifier.height(6.dp))
-                sum.positions.filter { it.quote?.changePct != null }.sortedByDescending { abs(it.quote!!.changePct!!) }.take(rows).forEach { v ->
+                sum.positions.filter { opts.includes(it.position.ticker) && it.quote?.changePct != null }.sortedByDescending { abs(it.quote!!.changePct!!) }.take(rows).forEach { v ->
                     val c = v.quote!!.changePct!!
                     val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "chart:${v.position.ticker}"))
                     Row(GlanceModifier.fillMaxWidth().height(26.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
@@ -114,13 +117,6 @@ class DepotWidget : GlanceAppWidget() {
     private fun signed(v: Double, money: (Double) -> String) = (if (v >= 0) "+" else "−") + money(abs(v))
     private fun colorFor(v: Double) = when { v > 0 -> UP; v < 0 -> DOWN; else -> MUTED }
 
-    companion object {
-        private val BG = Color(0xF20F151F)
-        private val TEXT = Color(0xFFEEF3F9)
-        private val MUTED = Color(0xFF94A3B8)
-        private val UP = Color(0xFF10B981)
-        private val DOWN = Color(0xFFF43F5E)
-    }
 }
 
 class DepotWidgetReceiver : GlanceAppWidgetReceiver() {

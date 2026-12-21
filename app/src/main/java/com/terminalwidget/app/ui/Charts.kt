@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,7 +133,9 @@ fun TerminalChart(
         tp?.tzName?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.ofTotalSeconds(gmtOffset)
     }
 
-    Box(modifier.fillMaxWidth().height(height)) {
+    Box(modifier.fillMaxWidth().height(height).semantics {
+        contentDescription = "Kurschart · ${shown.bars.size} Intervalle · Anfang ${Fmt.price(shown.bars.first().close)} · Ende ${Fmt.price(shown.bars.last().close)}"
+    }) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Canvas(
         Modifier.fillMaxWidth().height(height).pointerInput(shown, onLongPress != null) {
@@ -190,8 +193,8 @@ fun TerminalChart(
     }
 }
 
-private val axisStyle = TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
-private val legendStyle = TextStyle(fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+private val axisStyle = TextStyle(color = TwColors.Muted, fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+private val legendStyle = TextStyle(fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
 
 private fun DrawScope.drawTerminalChart(
     m: ChartModel, o: ChartOptions, tf: Timeframe, zone: ZoneId, tm: TextMeasurer, touchX: Float?,

@@ -37,17 +37,19 @@ object Repository {
         val alerts = store.alerts
         val alertTickers = alerts.filterNot { it.kind.portfolio }.map { it.ticker }
         val symbols = (store.allWatchlistSymbols() + positions.map { it.ticker } + alertTickers).distinct()
+        // Extra widget tickers use the same bounded quote batch, never the events or ledger inputs.
+        val requested = (symbols + com.terminalwidget.app.widget.WidgetOptions.extraSymbols(context)).distinct()
         val old = store.quotes
         val failed = ArrayList<String>()
 
         val fresh: List<Pair<String, Quote?>> = coroutineScope {
-            symbols.map { s ->
+            requested.map { s ->
                 async { parallel.withPermit { s to runCatching { YahooClient.quote(s) }.getOrNull() } }
             }.awaitAll()
         }
         val quotes = HashMap(old)
         fresh.forEach { (s, q) -> if (q != null) quotes[s] = q.copy(symbol = s) else failed.add(s) }
-        quotes.keys.retainAll(symbols.toSet())
+        quotes.keys.retainAll(requested.toSet())
         val live = fresh.filter { it.second != null }.map { it.first }.toSet()
 
         var fx = store.fx
@@ -56,7 +58,7 @@ object Repository {
             store.targets.filterKeys { it in quotes }.values.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 } +
             alerts.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 }
         coroutineScope {
-            needed.map { c -> async { parallel.withPermit { c to runCatching { YahooClient.fxPerEur(c) }.getOrNull() } } }
+            needed.distinct().map { c -> async { parallel.withPermit { c to runCatching { YahooClient.fxPerEur(c) }.getOrNull() } } }
                 .awaitAll()
         }.forEach { (c, r) -> if (r != null && r > 0) fx = fx.withRate(c, r) }
 

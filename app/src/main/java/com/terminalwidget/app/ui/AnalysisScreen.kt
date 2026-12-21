@@ -59,7 +59,7 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
     val vs = remember(data, base) {
         if (fx == null) null else Analysis.valueSeries(data.transactions, data.prices, base, fx, data.bench)
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(Display.style.gap)) {
         Segmented(RANGES, RANGES.indexOf(range), { range = RANGES[it] })
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BENCHMARKS.forEach { (sym, label) -> Chip(label, sym == data.benchSymbol, color = BENCH) { onLoad(sym, false) } }
@@ -83,7 +83,7 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         val dd = remember(vs, start) { Analysis.drawdown(vs.dates, vs.value, vs.invested, vs.dividends, start) }
         // XIRR is annualised: over a few weeks it blows small moves up to absurd values
         val spanDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(vs.dates[start]), java.time.LocalDate.parse(vs.dates.last())) }.getOrDefault(0L)
-        val xirr = remember(vs, start, fx) { if (spanDays < 90) Double.NaN else Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
+        val xirr = remember(vs, start, fx, base, data.transactions) { if (spanDays < 90) Double.NaN else Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
         val gain = (vs.value[end] - vs.value[start]) - (vs.invested[end] - vs.invested[start]) + (vs.dividends[end] - vs.dividends[start])
         val twrPct = twr[end] - 100
         val benchPct = bench?.get(end)?.minus(100)

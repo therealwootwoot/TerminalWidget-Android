@@ -45,11 +45,12 @@ class ReportWidget : GlanceAppWidget() {
     private data class Data(val lines: List<Triple<String, String, Color>>, val head: String, val headColor: Color, val dates: String, val open: String)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val opts = WidgetOptions.read(context, id, WidgetKind.REPORT)
         val store = Store(context)
         val hide = context.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
         val positions = store.positions
         val sum = Portfolio.summarize(positions, store.quotes, store.fx, store.baseCurrency)
-        val movers = sum.positions.filter { it.quote?.changePct != null }.sortedByDescending { it.quote!!.changePct!! }
+        val movers = sum.positions.filter { opts.includes(it.position.ticker) && it.quote?.changePct != null }.sortedByDescending { it.quote!!.changePct!! }
         fun pct(v: Double) = (if (v >= 0) "+" else "−") + Fmt.number(abs(v), 2) + " %"
         val lines = ArrayList<Triple<String, String, Color>>()
         movers.firstOrNull()?.let { lines += Triple("Bester: " + it.position.ticker, pct(it.quote!!.changePct!!), if (it.quote!!.changePct!! < 0) DOWN else UP) }
@@ -61,45 +62,42 @@ class ReportWidget : GlanceAppWidget() {
             (sum.dayPct?.let { pct(it) } ?: "–") + "  ·  " + money
         }
         val syms = (positions.map { it.ticker } + store.watchlistOf(store.widgetWatchlist)).distinct()
-        val next = Events.calendar(store.events, syms, days = 7).sortedBy { it.date }.take(3)
-        val dates = if (next.isEmpty()) "Keine Termine in 7 Tagen" else next.joinToString("  ·  ") { "${it.ticker} ${if (it.kind == Events.EARNINGS) "Zahlen" else it.kind} ${it.date.dayOfMonth}.${it.date.monthValue}." }
+        val days = if (opts.metric == 0) 7L else 30L
+        val next = Events.calendar(store.events, syms.filter(opts::includes), days = days).sortedBy { it.date }.take(3)
+        val dates = if (next.isEmpty()) "Keine Termine in $days Tagen" else next.joinToString("  ·  ") { "${it.ticker} ${if (it.kind == Events.EARNINGS) "Zahlen" else it.kind} ${it.date.dayOfMonth}.${it.date.monthValue}." }
         val st = Exchanges.statusAll(ZonedDateTime.now())
-        val open = "Stand " + java.time.LocalTime.now().withSecond(0).withNano(0) + " · " + st.filter { it.open }.joinToString(", ") { it.exchange.name.substringBefore(' ') }.let { if (it.isEmpty()) "alle Börsen geschlossen" else "Offen: $it" }
+        val stamp = store.lastUpdate.takeIf { it > 0 }?.let {
+            java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date(it))
+        } ?: "–"
+        val open = "Kurse $stamp" + " · " + st.filter { it.open }.joinToString(", ") { it.exchange.name.substringBefore(' ') }.let { if (it.isEmpty()) "alle Börsen geschlossen" else "Offen: $it" }
         val data = Data(lines, head, if (sum.dayPnl == 0.0 || sum.incomplete > 0) MUTED else if (sum.dayPnl > 0) UP else DOWN, dates, open)
-        provideContent { Content(data) }
+        provideContent { Content(opts, data) }
     }
 
     @Composable
-    private fun Content(d: Data) {
+    private fun Content(opts: WidgetOptions, d: Data) {
         val size = androidx.glance.LocalSize.current
         val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "depot"))
-        Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 16.dp, vertical = 12.dp).clickable(open)) {
+        Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(open)) {
             Text("Tagesbericht", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
             Spacer(GlanceModifier.height(4.dp))
             Text(d.head, maxLines = 1, style = TextStyle(color = ColorProvider(d.headColor), fontSize = 18.sp, fontWeight = FontWeight.Bold))
-            if (size.height.value >= 120f) d.lines.forEach { (a, b, c) ->
+            if (size.height.value >= 100f) d.lines.take(if (size.height.value >= 120f) 2 else 1).forEach { (a, b, c) ->
                 Row(GlanceModifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(a, maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp))
                     Spacer(GlanceModifier.defaultWeight())
                     Text(b, style = TextStyle(color = ColorProvider(c), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 }
             }
-            if (size.height.value >= 160f) {
+            if (size.height.value >= 145f) {
                 Spacer(GlanceModifier.height(6.dp))
-                Text(d.dates, maxLines = 2, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                Text(d.dates, maxLines = if (size.height.value >= 190f) 2 else 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                 Spacer(GlanceModifier.height(4.dp))
-                Text(d.open, maxLines = 2, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                if (size.height.value >= 165f) Text(d.open, maxLines = if (size.height.value >= 190f) 2 else 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
         }
     }
 
-    companion object {
-        private val BG = Color(0xF20F151F)
-        private val TEXT = Color(0xFFEEF3F9)
-        private val MUTED = Color(0xFF94A3B8)
-        private val UP = Color(0xFF10B981)
-        private val DOWN = Color(0xFFF43F5E)
-    }
 }
 
 class ReportWidgetReceiver : GlanceAppWidgetReceiver() {

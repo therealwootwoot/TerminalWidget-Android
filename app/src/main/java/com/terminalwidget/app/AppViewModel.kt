@@ -995,21 +995,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val market: StateFlow<MarketData> = _market.asStateFlow()
     private var marketJob: Job? = null
 
-    fun loadMarket(force: Boolean = false) {
+    private val marketTimes = mutableMapOf<String, Long>()
+    private var overviewAt = 0L
+    private var loadingOverview = false
+    fun loadMarket(force: Boolean = false, overview: Boolean = false) {
         val cur = _market.value
-        if (cur.loading || (!force && System.currentTimeMillis() - cur.loadedAt < 3 * 60_000)) return
+        if (cur.loading && (overview || !loadingOverview)) return
+        val last = if (overview) maxOf(cur.loadedAt, overviewAt) else cur.loadedAt
+        if (!force && System.currentTimeMillis() - last < 3 * 60_000) return
+        loadingOverview = overview
+        val markets = com.terminalwidget.app.ui.Markets
+        val now = System.currentTimeMillis()
+        val symbols = (if (overview) markets.overview else markets.symbols).filter {
+            force || now - (marketTimes[it] ?: 0L) >= 3 * 60_000
+        }
         marketJob?.cancel()
         _market.update { it.copy(loading = true) }
-        marketJob = viewModelScope.launch(Dispatchers.Default) {
+        marketJob = viewModelScope.launch {
             val sem = kotlinx.coroutines.sync.Semaphore(6)
             val got = kotlinx.coroutines.coroutineScope {
-                com.terminalwidget.app.ui.Markets.symbols.map { s ->
+                symbols.map { s ->
                     async { sem.withPermit { s to runCatching { com.terminalwidget.app.data.YahooClient.quote(s) }.getOrNull() } }
                 }.awaitAll()
             }
             val quotes = HashMap(_market.value.quotes)
-            got.forEach { (s, q) -> if (q != null) quotes[s] = q.copy(symbol = s) }
-            _market.value = MarketData(false, quotes, if (got.all { it.second != null }) System.currentTimeMillis() else 0L)
+            got.forEach { (s, q) ->
+                if (q != null) {
+                    quotes[s] = q.copy(symbol = s)
+                    marketTimes[s] = now
+                }
+            }
+            val time = if (got.all { it.second != null }) System.currentTimeMillis() else 0L
+            if (overview) overviewAt = time
+            _market.value = MarketData(false, quotes, if (overview) cur.loadedAt else time)
         }
     }
 
@@ -1448,6 +1466,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun cloudSetup(step: CloudManager.Setup, url: String, key: String, email: String, code: String = "", password: String = "") {
+        viewModelScope.launch { CloudManager.setup(getApplication(), step, url, key, email, code, password) }
+    }
     fun cloudLogin(url: String, key: String, email: String, password: String, depot: String) {
         viewModelScope.launch { CloudManager.login(getApplication(), url, key, email, password, depot) }
     }

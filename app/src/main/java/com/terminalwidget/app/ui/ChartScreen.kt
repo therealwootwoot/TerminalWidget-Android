@@ -113,10 +113,11 @@ fun ChartScreen(
         Spacer(Modifier.height(16.dp))
 
         val model = chart.model
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(TwColors.Panel)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().clip(CardShape).background(TwColors.Panel)) {
+            val plotHeight = (maxWidth * 0.82f).coerceIn(240.dp, 440.dp)
             if (model != null && s != null && model.bars.isNotEmpty()) {
                 val panes = (if (o.showRsi) 1 else 0) + (if (o.showMacd) 1 else 0)
-                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = 320.dp + 80.dp * panes,
+                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = plotHeight + 80.dp * panes,
                     levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() },
                     drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency),
                     onLongPress = if (lines != null && holdLine) { price ->
@@ -124,11 +125,11 @@ fun ChartScreen(
                         android.widget.Toast.makeText(ctx, "Linie bei ${com.terminalwidget.core.Fmt.price(price)} gesetzt", android.widget.Toast.LENGTH_SHORT).show()
                     } else null)
             } else if (chart.error != null) {
-                Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(plotHeight), contentAlignment = Alignment.Center) {
                     EmptyState(TwIcons.Chart, "Chart nicht verfügbar", chart.error)
                 }
             } else {
-                Skeleton(Modifier.fillMaxWidth().height(320.dp))
+                Skeleton(Modifier.fillMaxWidth().height(plotHeight))
             }
             androidx.compose.animation.AnimatedVisibility(chart.loading && model != null, Modifier.align(Alignment.TopCenter)) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = Color.Transparent)

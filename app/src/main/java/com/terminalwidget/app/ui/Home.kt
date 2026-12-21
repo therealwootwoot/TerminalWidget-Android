@@ -75,7 +75,7 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
     TwCard(modifier, onClick = onOpen, padding = 0.dp) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DEIN DEPOT", style = TwType.Overline, color = TwColors.Muted)
+                Text(if (sum.incomplete > 0) "DEPOT · TEILSUMME" else "DEPOTWERT", style = TwType.Overline, color = TwColors.Muted)
                 PrivacyToggle(Modifier.padding(start = 2.dp))
                 Spacer(Modifier.weight(1f))
                 Text(if (scrub != null) scrubLabel(scrub!!, series.size) else "5 Tage" + (fiveDay?.let { "  " + signedPct(it, 1) } ?: ""),

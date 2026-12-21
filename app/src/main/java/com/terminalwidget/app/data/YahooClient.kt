@@ -31,7 +31,9 @@ object YahooClient {
         }
     }
 
-    suspend fun quote(symbol: String): Quote? = Yahoo.parseQuote(get(Yahoo.quoteUrl(symbol)))
+    suspend fun quote(symbol: String): Quote? = withContext(Dispatchers.Default) {
+        Yahoo.parseQuote(get(Yahoo.quoteUrl(symbol)))
+    }
 
     suspend fun chart(symbol: String, tf: Timeframe, extended: Boolean = true): ChartSeries? =
         withContext(Dispatchers.Default) { Yahoo.parseChart(get(Yahoo.chartUrl(symbol, tf, extended))) }

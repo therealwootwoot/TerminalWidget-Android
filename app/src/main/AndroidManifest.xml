@@ -27,6 +27,17 @@
         </activity>
 
         <receiver
+            android:name=".widget.MarketWidgetReceiver"
+            android:exported="true"
+            android:label="@string/market_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/market_widget_info" />
+        </receiver>
+        <receiver
             android:name=".widget.TickerWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_name">

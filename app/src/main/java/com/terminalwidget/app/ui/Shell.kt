@@ -12,7 +12,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,9 +60,9 @@ import androidx.compose.ui.unit.dp
 
 /** App bar: large title with a quiet subtitle, back arrow on detail screens, spinning refresh while loading. */
 @Composable
-fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)?, refreshing: Boolean, onRefresh: () -> Unit) {
+fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)?, refreshing: Boolean, onRefresh: () -> Unit, onSettings: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(TwColors.Bg).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (onBack != null) 4.dp else 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack != null) 4.dp else 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", onBack)
             Column(Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp)) {
                 if (brand) {
@@ -70,20 +72,23 @@ fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)
                         Text("TERMINAL", style = TwType.Headline.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.18f, androidx.compose.ui.unit.TextUnitType.Em)), color = TwColors.Text)
                     }
                 } else {
-                    Text(title, style = TwType.Title, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, Modifier.semantics { heading() }, style = TwType.Title, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (subtitle.isNotEmpty()) Text(subtitle, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val spin = rememberInfiniteTransition(label = "spin")
-            val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle")
-            IconCircle(Icons.Filled.Refresh, "Aktualisieren", onRefresh, Modifier.rotate(if (refreshing) angle else 0f), tint = if (refreshing) TwColors.Accent else TwColors.Muted)
+            val angle = if (refreshing) {
+                val spin = rememberInfiniteTransition(label = "spin")
+                spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle").value
+            } else 0f
+            if (onSettings != null) IconCircle(TwIcons.More, "Einstellungen", onSettings, tint = TwColors.Muted)
+            IconCircle(Icons.Filled.Refresh, "Aktualisieren", onRefresh, Modifier.rotate(angle), tint = if (refreshing) TwColors.Accent else TwColors.Muted)
         }
     }
 }
 
 @Composable
 fun IconCircle(icon: ImageVector, desc: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = TwColors.Text) {
-    Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick), contentAlignment = Alignment.Center) {
         Icon(icon, desc, tint = tint, modifier = modifier.size(22.dp))
     }
 }
@@ -94,13 +99,13 @@ fun BottomBar(selected: Int, items: List<Pair<String, ImageVector>>, onSelect: (
     val haptic = LocalHapticFeedback.current
     Column(Modifier.fillMaxWidth().background(TwColors.Header)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(TwColors.Stroke))
-        Row(Modifier.selectableGroup().fillMaxWidth().navigationBarsPadding().height(66.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.selectableGroup().fillMaxWidth().navigationBarsPadding().heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEachIndexed { i, (label, icon) ->
                 val on = i == selected
                 val c by animateColorAsState(if (on) TwColors.Accent else TwColors.Faint, tween(200), label = "nav")
-                val pill by animateDpAsState(if (on) 56.dp else 32.dp, spring(dampingRatio = 0.7f, stiffness = 500f), label = "pill")
+                val pill by animateDpAsState(if (on) 48.dp else 32.dp, spring(dampingRatio = 0.7f, stiffness = 500f), label = "pill")
                 Column(
-                    Modifier.weight(1f).selectable(selected = on, role = Role.Tab, interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    Modifier.weight(1f).heightIn(min = 52.dp).selectable(selected = on, role = Role.Tab, interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i)
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -145,14 +150,14 @@ fun TwSheet(
     dismissButton: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") containerColor: Color = TwColors.Elevated,
+    containerColor: Color = TwColors.Elevated,
     @Suppress("UNUSED_PARAMETER") shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = state,
-        containerColor = TwColors.Elevated,
+        containerColor = containerColor,
         contentColor = TwColors.Text,
         scrimColor = Color(0x99000000),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -176,6 +181,24 @@ fun TwSheet(
                 dismissButton?.invoke()
                 Spacer(Modifier.width(8.dp))
                 confirmButton()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SideBar(selected: Int, items: List<Pair<String, ImageVector>>, onSelect: (Int) -> Unit) {
+    Column(Modifier.width(88.dp).background(TwColors.Header).statusBarsPadding().navigationBarsPadding()
+        .selectableGroup().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        items.forEachIndexed { index, (label, icon) ->
+            val active = selected == index
+            val color = if (active) TwColors.Accent else TwColors.Muted
+            Column(Modifier.fillMaxWidth().padding(4.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (active) color.copy(alpha = 0.14f) else Color.Transparent)
+                .selectable(active, role = Role.Tab) { onSelect(index) }.padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, null, tint = color)
+                Text(label, style = TwType.Caption, color = color)
             }
         }
     }

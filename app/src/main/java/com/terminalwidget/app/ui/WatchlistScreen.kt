@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -139,7 +140,7 @@ fun WatchlistScreen(
         }
         return
     }
-    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize().testTag("watchlist"), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
         if (state.positions.isNotEmpty() && onDepot != null) item(key = "hero") {
             DepotHeroCard(state, onDepot, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         }
@@ -258,7 +259,7 @@ private fun WatchRow(
         day?.let { append(", ").append(if (it >= 0) "plus " else "minus ").append(Fmt.number(kotlin.math.abs(it), 2)).append(" Prozent") }
     }
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = 12.dp).animateContentSize()) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = Display.style.gap).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TickerAvatar(symbol)
                 Spacer(Modifier.width(12.dp))

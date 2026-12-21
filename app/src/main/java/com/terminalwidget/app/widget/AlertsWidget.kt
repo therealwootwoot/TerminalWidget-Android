@@ -40,22 +40,30 @@ class AlertsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val alerts = Store(context).alerts
+        val opts = WidgetOptions.read(context, id, WidgetKind.ALERTS)
         val now = System.currentTimeMillis()
-        provideContent { Content(alerts, now) }
+        val alerts = Store(context).alerts.filter { a ->
+            opts.includes(a.ticker) && when (opts.metric) {
+                1 -> Alerts.status(a, now) == AlertStatus.Hit
+                2 -> Alerts.status(a, now) == AlertStatus.Active
+                else -> true
+            }
+        }
+        val hide = context.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
+        provideContent { Content(opts, alerts, now, hide) }
     }
 
     @Composable
-    private fun Content(alerts: List<Alert>, now: Long) {
+    private fun Content(opts: WidgetOptions, alerts: List<Alert>, now: Long, hide: Boolean) {
         val size = androidx.glance.LocalSize.current
         val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "alerts"))
         val status = alerts.associateWith { Alerts.status(it, now) }
         val active = alerts.count { status[it] == AlertStatus.Active }
         val hits = alerts.filter { status[it] == AlertStatus.Hit }.sortedByDescending { it.triggeredAt }
-        val rows = ((size.height.value - 70f) / 24f).toInt().coerceIn(0, 6)
-        Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 16.dp, vertical = 12.dp).clickable(open)) {
+        val rows = ((size.height.value - 70f) / 24f).toInt().coerceIn(0, opts.limit)
+        Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(open)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Alarme", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Text("Alarme · " + WidgetKind.ALERTS.metrics[opts.metric], style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
                 Spacer(GlanceModifier.defaultWeight())
                 Text("$active aktiv", style = TextStyle(color = ColorProvider(TEXT), fontSize = 12.sp))
             }
@@ -73,19 +81,13 @@ class AlertsWidget : GlanceAppWidget() {
                         Text(a.ticker.ifBlank { "Depot" }, maxLines = 1,
                             style = TextStyle(color = ColorProvider(if (status[a] == AlertStatus.Hit) WARN else TEXT), fontSize = 13.sp, fontWeight = FontWeight.Medium))
                         Spacer(GlanceModifier.defaultWeight())
-                        Text(Alerts.describe(a), maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                        Text(if (hide) "••••" else Alerts.describe(a), maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                     }
                 }
             }
         }
     }
 
-    companion object {
-        private val BG = Color(0xF20F151F)
-        private val TEXT = Color(0xFFEEF3F9)
-        private val MUTED = Color(0xFF94A3B8)
-        private val WARN = Color(0xFFF59E0B)
-    }
 }
 
 class AlertsWidgetReceiver : GlanceAppWidgetReceiver() {

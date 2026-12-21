@@ -69,6 +69,7 @@ enum class Direction { UPLOAD, DOWNLOAD, REVIEW }
 data class Difference(val dataset: Dataset, val direction: Direction, val local: Int, val cloud: Int,
                       val onlyLocal: Int, val onlyCloud: Int, val changed: String)
 data class SyncPlan(val revision: Revision, val fingerprint: String, val changes: List<Difference>, val first: Boolean) {
+    fun keepCloud() = changes.associate { it.dataset to Direction.DOWNLOAD }
     val requiresReview get() = first || changes.any { it.direction == Direction.REVIEW }
 }
 

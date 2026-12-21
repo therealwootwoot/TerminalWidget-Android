@@ -1,6 +1,9 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +56,7 @@ fun DepotScreen(
 ) {
     val sum = state.summary
     if (sum.positions.isEmpty()) {
-        Column(modifier.fillMaxSize().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             EmptyState(TwIcons.Depot, "Noch keine Positionen", "Lege eine Position an oder übernimm dein Depot aus der Desktop-App (portfolio.json, Sicherung oder Broker-CSV).",
                 action = "Position anlegen", onAction = onAdd)
             SecondaryButton("Vom Desktop importieren", onImport, icon = TwIcons.Import)
@@ -129,18 +132,16 @@ fun DepotScreen(
         }
         item { SectionHeader("Positionen · ${sum.positions.size}", action = "Hinzufügen", onAction = onAdd) }
         if (sum.positions.size > 2) item {
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Wert", "Heute", "G/V", "A–Z").forEachIndexed { i, l ->
                     Chip(l, sortBy == i) { sortBy = i; prefs.edit().putInt("depot_sort", i).apply() }
                 }
             }
         }
-        item {
-            TwCard(padding = 0.dp) {
-                sorted.forEachIndexed { i, v ->
-                    if (i > 0) Hairline(start = 68.dp)
-                    PositionRow(v, sum.marketValue.takeIf { sum.incomplete == 0 }, state.base, onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
-                }
+        items(sorted, contentType = { "position" }) { v ->
+            TwCard(Modifier.padding(bottom = 4.dp), padding = 0.dp) {
+                PositionRow(v, sum.marketValue.takeIf { sum.incomplete == 0 }, state.base,
+                    onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
             }
         }
         item {
@@ -156,7 +157,7 @@ private fun signedMoneyText(v: Double, cur: String) = (if (v >= 0) "+" else "−
 private fun PositionRow(v: PositionValue, total: Double?, base: String, onClick: () -> Unit, onLong: () -> Unit) {
     val p = v.position
     Row(
-        Modifier.fillMaxWidth().pressable(onClick, onLong).padding(horizontal = 14.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().pressable(onClick, onLong).padding(horizontal = 14.dp, vertical = Display.style.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TickerAvatar(p.ticker)

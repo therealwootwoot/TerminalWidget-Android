@@ -1,6 +1,8 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,10 +54,10 @@ fun CalendarView(
     val fmt = remember { DateTimeFormatter.ofPattern("EE dd.MM.", Locale.GERMANY) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item(key = "filter") {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("Alle Listen", !depotOnly) { depotOnly = false }
                 Chip("Nur Depot", depotOnly) { depotOnly = true }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(6.dp))
                 Chip("30 T", days == 30L, color = TwColors.Muted) { days = 30 }
                 Chip("60 T", days == 60L, color = TwColors.Muted) { days = 60 }
                 Chip("90 T", days == 90L, color = TwColors.Muted) { days = 90 }

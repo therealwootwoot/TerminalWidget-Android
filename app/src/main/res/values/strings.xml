@@ -11,4 +11,6 @@
     <string name="alerts_widget_description">Aktive und ausgelöste Alarme</string>
     <string name="depot_widget_name">Terminal Depot</string>
     <string name="depot_widget_description">Depotwert, Tagesänderung, G/V und größte Bewegungen</string>
+    <string name="market_widget_name">Terminal Märkte</string>
+    <string name="market_widget_description">Indizes, Wechselkurse und eigene Symbole</string>
 </resources>

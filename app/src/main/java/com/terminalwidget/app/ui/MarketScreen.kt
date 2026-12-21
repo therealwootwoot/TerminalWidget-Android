@@ -56,6 +56,7 @@ object Markets {
         Group("Krypto", listOf(Item("BTC-USD", "Bitcoin"), Item("ETH-USD", "Ethereum"), Item("SOL-USD", "Solana")), Style.ROWS),
         Group("Anleihen & Volatilität", listOf(Item("^TNX", "US 10J Rendite"), Item("^VIX", "VIX")), Style.ROWS),
     )
+    val overview = listOf("^GDAXI", "^GSPC", "^NDX", "EURUSD=X")
     val symbols = groups.flatMap { g -> g.items.map { it.symbol } }
     val names = groups.flatMap { it.items }.associate { it.symbol to it.name }
 }

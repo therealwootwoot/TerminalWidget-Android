@@ -86,6 +86,32 @@ class CloudSyncTest {
         assertEquals(7, server.number)
     }
 
+    @Test fun keepCloudOverridesEvenSuggestedUploads() {
+        local.data = extra.with("notes", "{}")
+        val plan = cycle.run(base, preview = true)!!
+        assertTrue(plan.changes.any { it.direction == Direction.UPLOAD })
+        assertTrue(plan.changes.any { it.direction == Direction.REVIEW })
+        cycle.run(base, approval = Approval(plan.fingerprint, plan.keepCloud()))
+        assertEquals(doc.data, local.data)
+        assertTrue(local.backup)
+        assertEquals(fixture, server.payload)
+        assertEquals(7, server.number)
+    }
+
+    @Test fun authDiagnosticsAreAllowlisted() {
+        val path = "/auth/v1/token?grant_type=password"
+        val body = """{"error_code":"invalid_credentials","msg":"secret"}"""
+        assertContains(cloudError(400, path, body), "Passwort")
+        assertContains(cloudError(400, "/auth/v1/verify", ""), "Code")
+        assertContains(cloudError(400, "/rest/v1/rpc/widget_append", ""), "Revision")
+        for (error in listOf(body, "secret", """{"code":"secret"}""")) {
+            assertFalse(cloudError(400, path, error).contains("secret"))
+        }
+        val project = "abcdefghijklmnopqrst"
+        assertTrue(publicEndpoint(projectOrigin(project), "sb_publishable_test"))
+        assertFalse(publicEndpoint(projectOrigin("$project.example.org"), "sb_publishable_test"))
+    }
+
     @Test fun lostResponseDoesNotDuplicate() {
         server.failAfter = true
         assertFailsWith<IOException> { cycle.run(base) }

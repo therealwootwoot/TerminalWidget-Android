@@ -45,61 +45,70 @@ fun SettingsScreen(
     backup: @Composable () -> Unit = {},
     sync: @Composable () -> Unit = {},
     report: @Composable () -> Unit = {},
+    page: Int = 0, onPage: (Int) -> Unit = {},
     appLock: Boolean = false,
     onAppLock: (Boolean) -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        SectionHeader("Depot", Modifier.padding(top = 0.dp))
-        Group(TwIcons.Globe, "Depotwährung", "Alle Summen, G/V und Auswertungen in dieser Währung") {
-            Segmented(Currency.BASE_CHOICES, Currency.BASE_CHOICES.indexOf(state.base).coerceAtLeast(0), { onBase(Currency.BASE_CHOICES[it]) })
-        }
-
-        SectionHeader("Daten")
-        Group(TwIcons.Import, "Daten übernehmen", "Dateien vom Desktop (portfolio, transactions, alerts, cash, config), eine Broker-CSV, ein IBKR-Bericht oder eine Sicherung. Vorhandenes bleibt, eine Sicherung ersetzt alles.") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("Datei wählen", onImport, Modifier.weight(1f))
-                SecondaryButton("Sicherung", onExport, Modifier.weight(1f), icon = TwIcons.Shield)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        backup()
-        Spacer(Modifier.height(10.dp))
-        sync()
-        Spacer(Modifier.height(10.dp))
-        Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
-
-        SectionHeader("Benachrichtigungen")
-        NotificationsBlockedHint()
-        report()
-
-        SectionHeader("Sicherheit")
-        Group(TwIcons.Shield, "App-Sperre", "Beim Öffnen und nach 30 Sekunden im Hintergrund mit Fingerabdruck, Gesicht oder Displaysperre entsperren. Das Widget bleibt sichtbar.") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (appLock) "An" else "Aus", style = TwType.Label, color = if (appLock) TwColors.Text else TwColors.Muted, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(appLock, onAppLock)
-            }
-        }
-
-        SectionHeader("Homescreen")
-        Group(TwIcons.Widget, "Widget", "Lange auf den Homescreen tippen, Widgets, TerminalWidget. „Terminal Ticker“ zeigt bis zu ${com.terminalwidget.app.widget.TickerWidget.MAX_ROWS} Werte der Watchlist, „Terminal Depot“ Depotwert, Tagesänderung und größte Bewegungen. Beide laden etwa alle 15 Minuten neu." +
-            if (state.lists.size > 1) " Ein Tipp auf den Titel im Widget zeigt die nächste Watchlist." else "") {
-            if (state.lists.size > 1) {
-                Text("Watchlist im Widget", style = TwType.Caption, color = TwColors.Muted)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.lists.forEach { w -> Chip(w.name, w.id == state.widgetList) { onWidgetList(w.id) } }
+    Column(modifier.fillMaxSize()) {
+        TabStrip(listOf("Anzeige", "Sync", "Daten", "Hinweise & Schutz", "Widgets"), page, onPage)
+        androidx.compose.runtime.key(page) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                if (page == 0) {
+                    AppearanceSettings()
+                    SectionHeader("Depot", Modifier.padding(top = 0.dp))
+                    Group(TwIcons.Globe, "Depotwährung", "Alle Summen, G/V und Auswertungen in dieser Währung") {
+                        Segmented(Currency.BASE_CHOICES, Currency.BASE_CHOICES.indexOf(state.base).coerceAtLeast(0), { onBase(Currency.BASE_CHOICES[it]) })
+                    }
                 }
+                if (page == 1) sync()
+                if (page == 2) {
+                    Group(TwIcons.Import, "Daten übernehmen", "Dateien vom Desktop (portfolio, transactions, alerts, cash, config), eine Broker-CSV, ein IBKR-Bericht oder eine Sicherung. Vorhandenes bleibt, eine Sicherung ersetzt alles.") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton("Datei wählen", onImport, Modifier.weight(1f))
+                            SecondaryButton("Sicherung", onExport, Modifier.weight(1f), icon = TwIcons.Shield)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    backup()
+                    Spacer(Modifier.height(10.dp))
+                    Group(TwIcons.Link, "Interactive Brokers", "Trades, Cash und Positionen per Flex-Abfrage, nur lesend") { ibkr() }
+                }
+                if (page == 3) {
+                    SectionHeader("Benachrichtigungen")
+                    NotificationsBlockedHint()
+                    report()
+
+                    SectionHeader("Sicherheit")
+                    Group(TwIcons.Shield, "App-Sperre", "Beim Öffnen und nach 30 Sekunden im Hintergrund mit Fingerabdruck, Gesicht oder Displaysperre entsperren. Das Widget bleibt sichtbar.") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (appLock) "An" else "Aus", style = TwType.Label, color = if (appLock) TwColors.Text else TwColors.Muted, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.Switch(appLock, onAppLock)
+                        }
+                    }
+                }
+                if (page == 4) {
+                    Group(TwIcons.Widget, "Homescreen", "Auf dem Startbildschirm lange drücken, dann Widgets → TerminalWidget. Die Größe lässt sich dort anpassen. Installierte Widgets sind unten einzeln einstellbar. Die Standardliste gilt für Ticker und Mini-Charts ohne eigene Symbole.") {
+                        if (state.lists.size > 1) {
+                            Text("Watchlist im Widget", style = TwType.Caption, color = TwColors.Muted)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                state.lists.forEach { w -> Chip(w.name, w.id == state.widgetList) { onWidgetList(w.id) } }
+                            }
+                        }
+                    }
+
+                    WidgetSettings()
+                }
+                val t = if (state.lastUpdate > 0) SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(state.lastUpdate)) else "noch nie"
+                Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("TerminalWidget", style = TwType.BodyStrong, color = TwColors.Muted)
+                    Text("Version ${BuildConfig.VERSION_NAME}", style = TwType.Caption, color = TwColors.Faint)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Kurse von Yahoo Finance, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
+                        style = TwType.Caption, color = TwColors.Faint, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(40.dp))
             }
         }
-
-        val t = if (state.lastUpdate > 0) SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(Date(state.lastUpdate)) else "noch nie"
-        Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("TerminalWidget", style = TwType.BodyStrong, color = TwColors.Muted)
-            Text("Version ${BuildConfig.VERSION_NAME}", style = TwType.Caption, color = TwColors.Faint)
-            Spacer(Modifier.height(10.dp))
-            Text("Kurse von Yahoo Finance, teils verzögert. Zuletzt geladen: $t\nNur zur persönlichen Information, keine Anlageberatung.",
-                style = TwType.Caption, color = TwColors.Faint, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(40.dp))
     }
 }
 
@@ -175,7 +184,7 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
                 SecondaryButton("Jetzt sichern", onNow, Modifier.weight(1f))
                 SecondaryButton("Ordner ändern", onPick, Modifier.weight(1f))
             }
-            var pass by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+            var pass by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
             androidx.compose.material3.OutlinedTextField(pass, { pass = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(if (passSet) "Verschlüsselt: neues Passwort setzen" else "Passwort zum Verschlüsseln (optional)") },
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())

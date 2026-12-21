@@ -65,34 +65,27 @@ fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, mod
     val df = remember { SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY) }
     if (state.alerts.isEmpty() && state.alertLog.isEmpty()) {
         EmptyState(TwIcons.Bell, "Keine Alarme", "Lass dich benachrichtigen, wenn ein Kurs, eine Tagesänderung oder dein Depot eine Marke erreicht. Auch im Chart über „Alarm“.",
-            modifier.padding(top = 60.dp), "Alarm anlegen".takeIf { onAdd != null }, onAdd)
+            modifier.verticalScroll(rememberScrollState()).padding(top = 16.dp), "Alarm anlegen".takeIf { onAdd != null }, onAdd)
         return
     }
     val active = state.alerts.count { Alerts.status(it, now) == AlertStatus.Active }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         if (state.alerts.isNotEmpty()) {
             item { SectionHeader("Alarme · $active aktiv", Modifier.padding(top = 0.dp)) }
-            item {
-                TwCard(padding = 0.dp) {
-                    state.alerts.forEachIndexed { i, a ->
-                        if (i > 0) Hairline(start = 68.dp)
-                        AlertRow(a, Alerts.status(a, now), state, vm, onEdit = { onEdit(a) }, df = df)
-                    }
+            items(state.alerts, key = { "alarm:${it.id}" }, contentType = { "alarm" }) { a ->
+                TwCard(Modifier.padding(bottom = 4.dp), padding = 0.dp) {
+                    AlertRow(a, Alerts.status(a, now), state, vm, onEdit = { onEdit(a) }, df = df)
                 }
             }
         }
         if (state.alertLog.isNotEmpty()) {
             item { SectionHeader("Verlauf", action = "Leeren", onAction = vm::clearAlertLog) }
-            item {
-                TwCard(padding = 0.dp) {
-                    state.alertLog.asReversed().take(100).forEachIndexed { i, e ->
-                        if (i > 0) Hairline(start = 16.dp)
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text(df.format(Date(e.at)), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.width(78.dp))
-                            Text(e.text, style = TwType.Caption.copy(fontSize = 13.sp, lineHeight = 18.sp), color = TwColors.Text)
-                        }
-                    }
+            items(state.alertLog.asReversed().take(100), contentType = { "history" }) { e ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = Display.style.gap)) {
+                    Text(df.format(Date(e.at)), style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.width(86.dp))
+                    Text(e.text, style = TwType.Label, color = TwColors.Text)
                 }
+                Hairline()
             }
         }
     }
@@ -101,7 +94,7 @@ fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, mod
 @Composable
 private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppViewModel, onEdit: () -> Unit, df: SimpleDateFormat) {
     var menu by remember { mutableStateOf(false) }
-    val ev = remember(a, state.quotes, state.fx) { state.evaluate(a) }
+    val ev = remember(a, state.quotes, state.fx, state.positions, state.base, state.targets, state.cross) { state.evaluate(a) }
     val badge = when (status) {
         AlertStatus.Active -> TwColors.Accent
         AlertStatus.Hit -> TwColors.Up
@@ -109,7 +102,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
         AlertStatus.Expired -> TwColors.Faint
     }
     Box {
-        Row(Modifier.fillMaxWidth().pressable({ menu = true }, onEdit).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().pressable({ menu = true }, onEdit).padding(horizontal = 14.dp, vertical = Display.style.gap), verticalAlignment = Alignment.CenterVertically) {
             if (a.kind.portfolio) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(TwColors.Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                     Icon(TwIcons.Depot, null, tint = TwColors.Accent, modifier = Modifier.size(20.dp))

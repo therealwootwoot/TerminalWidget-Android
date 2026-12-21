@@ -38,8 +38,8 @@ internal class Supabase private constructor(
     }
 
     companion object {
-        private fun request(url: String, key: String, path: String, body: JsonObject?, token: String? = null): JsonElement {
-            require(publicEndpoint(url, key))
+        private fun request(url: String, key: String, path: String, body: JsonObject?, token: String? = null, method: String = "POST"): JsonElement {
+            if (!publicEndpoint(url, key)) throw SyncFailure("Projekt-ID und öffentlichen Schlüssel prüfen.")
             val http = URL(url + path).openConnection() as HttpURLConnection
             try {
                 http.instanceFollowRedirects = false
@@ -50,7 +50,7 @@ internal class Supabase private constructor(
                 http.setRequestProperty("Accept", "application/json")
                 if (token != null) http.setRequestProperty("Authorization", "Bearer $token")
                 if (body != null) {
-                    http.requestMethod = "POST"
+                    http.requestMethod = method
                     http.doOutput = true
                     http.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     val bytes = body.toString().toByteArray()
@@ -59,10 +59,18 @@ internal class Supabase private constructor(
                 }
                 when (val code = http.responseCode) {
                     in 200..299 -> Unit
-                    408, 429, in 500..599 -> throw IOException()
-                    409 -> throw SyncFailure("Konflikt (409). Vorschau neu laden.")
-                    400, 401, 403 -> throw SyncFailure("HTTP $code · Anmeldung und Zugriffsrechte prüfen.")
-                    else -> throw SyncFailure("HTTP $code · Projekt und Schema prüfen.")
+                    408, in 500..599 -> throw IOException()
+                    else -> {
+                        val bodyText = runCatching {
+                            http.errorStream?.bufferedReader()?.use { reader ->
+                                val buffer = CharArray(4096)
+                                String(buffer, 0, reader.read(buffer).coerceAtLeast(0))
+                            }
+                        }.getOrNull().orEmpty()
+                        val reason = cloudError(code, path, bodyText)
+                        if (code == 429) throw RateLimit(reason)
+                        throw SyncFailure(reason)
+                    }
                 }
                 val out = ByteArrayOutputStream()
                 http.inputStream.use { stream ->
@@ -74,8 +82,32 @@ internal class Supabase private constructor(
                         out.write(buffer, 0, n)
                     }
                 }
-                return Json.parseToJsonElement(out.toString("UTF-8"))
+                return if (out.size() == 0) JsonNull else Json.parseToJsonElement(out.toString("UTF-8"))
             } finally { http.disconnect() }
+        }
+
+        class RateLimit(val hint: String) : IOException()
+
+        fun test(url: String, key: String) {
+            val settings = request(url, key, "/auth/v1/settings", null).jsonObject
+            if (settings["external"]?.jsonObject?.get("email") == JsonPrimitive(false))
+                throw SyncFailure("E-Mail-Anmeldung im Projekt deaktiviert.")
+        }
+
+        fun sendCode(url: String, key: String, email: String) {
+            request(url, key, "/auth/v1/recover", buildJsonObject { put("email", email) })
+        }
+
+        // Separate recovery grant. No redirect handler, saved session or cloud comparison.
+        fun reset(url: String, key: String, email: String, code: String, password: String) {
+            val verified = request(url, key, "/auth/v1/verify", buildJsonObject {
+                put("email", email)
+                put("token", code)
+                put("type", "recovery")
+            }).jsonObject
+            val access = verified.getValue("access_token").jsonPrimitive.content
+            require(access.isNotBlank() && access != "null")
+            request(url, key, "/auth/v1/user", buildJsonObject { put("password", password) }, access, "PUT")
         }
 
         private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "widget-session"))
@@ -84,7 +116,7 @@ internal class Supabase private constructor(
         private fun authorize(context: Context, url: String, key: String, depot: String, grant: String,
                               body: JsonObject, previous: String? = null): Supabase {
             if (!publicEndpoint(url, key)) throw SyncFailure("Projekt-URL oder öffentlicher Schlüssel ungültig.")
-            require(depot.matches(Regex("[a-z0-9][a-z0-9_-]{0,63}")))
+            if (!depot.matches(Regex("[a-z0-9][a-z0-9_-]{0,63}"))) throw SyncFailure("Depot-ID prüfen. Für das Hauptdepot main verwenden.")
             val auth = request(url, key, "/auth/v1/token?grant_type=$grant", body).jsonObject
             fun token(name: String) = auth.getValue(name).jsonPrimitive.content.also { require(it.isNotBlank() && it != "null") }
             val id = auth.getValue("user").jsonObject.getValue("id").jsonPrimitive.content

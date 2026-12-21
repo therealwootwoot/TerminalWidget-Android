@@ -35,7 +35,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.terminalwidget.app.MainActivity
-import com.terminalwidget.app.data.Repository
+import com.terminalwidget.app.ui.Markets
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Quote
@@ -44,33 +44,34 @@ import java.util.Date
 import java.util.Locale
 
 /** Home screen ticker: the first watchlist values with price and day change. */
-class TickerWidget : GlanceAppWidget() {
+open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val opts = WidgetOptions.read(context, id, if (market) WidgetKind.MARKET else WidgetKind.TICKER)
         val store = Store(context)
         val listId = store.widgetWatchlist
-        val symbols = store.watchlistOf(listId).take(MAX_ROWS)
-        val title = store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
-        val many = store.watchlists.size > 1
+        val symbols = opts.symbols.ifEmpty { if (market) Markets.overview else store.watchlistOf(listId) }.take(opts.limit)
+        val title = if (market) "Märkte" else if (opts.symbols.isNotEmpty()) "Ticker" else store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
+        val many = !market && opts.symbols.isEmpty() && store.watchlists.size > 1
         val quotes = store.quotes
         val updated = store.lastUpdate
-        provideContent { Content(title, many, symbols, quotes, updated) }
+        provideContent { Content(opts, title, many, symbols, quotes, updated) }
     }
 
     @Composable
-    private fun Content(title: String, many: Boolean, symbols: List<String>, quotes: Map<String, Quote>, updated: Long) {
+    private fun Content(opts: WidgetOptions, title: String, many: Boolean, symbols: List<String>, quotes: Map<String, Quote>, updated: Long) {
         val size = androidx.glance.LocalSize.current
-        val rows = ((size.height.value - 44f) / 30f).toInt().coerceIn(1, MAX_ROWS)
+        val rows = ((size.height.value - opts.inset * 2 - 24f) / (if (opts.compact) 24f else 30f)).toInt().coerceIn(1, MAX_ROWS)
         val wide = size.width.value >= 200f
         Column(
-            modifier = GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp).padding(horizontal = 14.dp, vertical = 12.dp)
-                .clickable(actionStartActivity<MainActivity>()),
+            modifier = GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp)
+                .clickable(actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to if (market) "market" else "watchlist"))),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // with several watchlists, tapping the title shows the next one
                 Text(
-                    title + if (many) "  ›" else "", maxLines = 1,
+                    title + (if (opts.metric == 0) "" else " · ${opts.metricLabel}") + if (many) "  ›" else "", maxLines = 1,
                     style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     modifier = if (many) GlanceModifier.clickable(actionRunCallback<NextListAction>()) else GlanceModifier,
                 )
@@ -86,13 +87,13 @@ class TickerWidget : GlanceAppWidget() {
             if (symbols.isEmpty()) {
                 Text("Watchlist ist leer", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
-            symbols.take(rows).forEach { s -> QuoteRow(s, quotes[s], wide) }
+            symbols.take(rows).forEach { s -> QuoteRow(opts, s, quotes[s], wide) }
         }
     }
 
     @Composable
-    private fun QuoteRow(symbol: String, q: Quote?, wide: Boolean) {
-        val pct = q?.changePct
+    private fun QuoteRow(opts: WidgetOptions, symbol: String, q: Quote?, wide: Boolean) {
+        val pct = opts.value(q)
         val col = when {
             pct == null || pct == 0.0 -> MUTED
             pct > 0 -> UP
@@ -100,8 +101,8 @@ class TickerWidget : GlanceAppWidget() {
         }
         // a tap on a row opens that symbol's chart in the app
         val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "chart:$symbol"))
-        Row(modifier = GlanceModifier.fillMaxWidth().height(30.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
-            Text(symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Row(modifier = GlanceModifier.fillMaxWidth().height(if (opts.compact) 24.dp else 30.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (market) Markets.names[symbol] ?: symbol else symbol, style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
             Spacer(GlanceModifier.defaultWeight())
             if (wide) {
                 Text(q?.let { Fmt.price(it.price) } ?: "–", style = TextStyle(color = ColorProvider(TEXT), fontSize = 14.sp), maxLines = 1)
@@ -119,16 +120,10 @@ class TickerWidget : GlanceAppWidget() {
 
     companion object {
         const val MAX_ROWS = 8
-        // desktop "Dark" theme, "Standard" up/down colours
-        private val BG = Color(0xF20F151F)
-        private val TEXT = Color(0xFFEEF3F9)
-        private val MUTED = Color(0xFF94A3B8)
-        private val ACCENT = Color(0xFF38BDF8)
-        private val UP = Color(0xFF10B981)
-        private val DOWN = Color(0xFFF43F5E)
 
         suspend fun updateAll(context: Context) {
             runCatching { TickerWidget().updateAll(context) }
+            runCatching { MarketWidget().updateAll(context) }
             runCatching { DepotWidget().updateAll(context) }
             runCatching { AlertsWidget().updateAll(context) }
             runCatching { ReportWidget().updateAll(context) }
@@ -139,8 +134,7 @@ class TickerWidget : GlanceAppWidget() {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        runCatching { Repository.refresh(context) }
-        TickerWidget.updateAll(context)
+        RefreshWorker.request(context)
     }
 }
 
@@ -160,5 +154,17 @@ class NextListAction : ActionCallback {
         val i = lists.indexOfFirst { it.id == store.widgetWatchlist }
         store.widgetWatchlist = lists[(i + 1).mod(lists.size)].id
         TickerWidget.updateAll(context)
+    }
+}
+
+class MarketWidget : TickerWidget(market = true)
+
+class MarketWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = MarketWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        RefreshWorker.schedule(context)
+        RefreshWorker.request(context)
     }
 }

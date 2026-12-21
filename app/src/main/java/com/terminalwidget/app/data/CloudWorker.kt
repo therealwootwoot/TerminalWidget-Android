@@ -71,7 +71,7 @@ object CloudManager {
     suspend fun automatic(context: Context, enabled: Boolean) = withContext(Dispatchers.IO) {
         lock.withLock {
             val p = Store(context).prefs
-            if (enabled && (!p.getBoolean("cloud.connected", false) || p.getLong("cloud.revision", 0) == 0L)) return@withLock
+            if (enabled && (!p.getBoolean("cloud.connected", false) || p.getLong("cloud.revision", 0) == 0L || p.getBoolean("cloud.review", false))) return@withLock
             p.edit().putBoolean("cloud.auto", enabled).apply()
             if (enabled) schedule(context) else cancel(context)
             observe(context)
@@ -89,9 +89,28 @@ object CloudManager {
         }
     }
 
+    enum class Setup(val progress: String, val success: String) {
+        TEST("Verbindung wird geprüft …", "Projekt und Schlüssel erreichbar. Konto und Datenzugriff werden beim Anmelden geprüft."),
+        SEND("Code wird angefordert …", "Falls das Konto existiert, bitte die E-Mail prüfen."),
+        RESET("Code wird geprüft …", "Passwort geändert. Bitte neu anmelden."),
+    }
+
+    suspend fun setup(context: Context, step: Setup, project: String, key: String, email: String,
+                      code: String = "", password: String = "") {
+        execute(context, false, step.progress, step.success) {
+            val url = projectOrigin(project)
+            when (step) {
+                Setup.TEST -> Supabase.test(url, key.trim())
+                Setup.SEND -> Supabase.sendCode(url, key.trim(), email.trim())
+                Setup.RESET -> Supabase.reset(url, key.trim(), email.trim(), code.trim(), password)
+            }
+            null
+        }
+    }
+
     suspend fun login(context: Context, url: String, key: String, email: String, password: String, depot: String) =
-        execute(context, false) {
-            val server = Supabase.login(context, url.trim().trimEnd('/'), key.trim(), depot.trim().ifEmpty { "main" }, email.trim(), password)
+        execute(context, false, "Konto wird angemeldet …") {
+            val server = Supabase.login(context, projectOrigin(url), key.trim(), depot.trim().ifEmpty { "main" }, email.trim(), password)
             val p = Store(context).prefs
             synchronized(Store.dataLock) {
                 val edit = p.edit()
@@ -106,11 +125,12 @@ object CloudManager {
         }
 
     suspend fun sync(context: Context, background: Boolean = false, approval: Approval? = null) =
-        execute(context, background) {
+        execute(context, background, if (approval == null) "Revision wird geprüft …" else "Auswahl wird geprüft und angewendet …") {
             reconcile(context, Supabase.resume(context), !background && approval == null, approval)
         }
 
     private suspend fun reconcile(context: Context, server: Supabase, preview: Boolean, approval: Approval?): SyncPlan? {
+        if (preview) status.value = status.value.copy(message = "Cloud und lokale Bereiche werden verglichen …")
         val local = CloudReplica(context, server.account)
         val base = local.checkpoint()
         val plan = CloudCycle(server, local, server.depot).run(base, preview, approval)
@@ -122,13 +142,13 @@ object CloudManager {
     }
 
     /** True only for a transient failure that WorkManager should retry. */
-    private suspend fun execute(context: Context, background: Boolean, operation: suspend () -> SyncPlan?): Boolean =
+    private suspend fun execute(context: Context, background: Boolean, progress: String, setupMessage: String? = null, operation: suspend () -> SyncPlan?): Boolean =
         withContext(Dispatchers.IO) {
             lock.withLock {
                 val p = Store(context).prefs
                 if (background && (!p.getBoolean("cloud.auto", false) || status.value.review != null ||
                         p.getBoolean("cloud.review", false))) return@withLock false
-                status.value = status.value.copy(busy = true, review = null)
+                status.value = status.value.copy(busy = true, review = null, message = progress)
                 var completed = false
                 var retry = false
                 var plan: SyncPlan? = null
@@ -136,9 +156,12 @@ object CloudManager {
                     val message = try {
                         plan = operation()
                         completed = true
-                        if (plan == null) "Synchronisiert" else "Bitte Vorschau prüfen"
+                        if (plan == null) setupMessage ?: "Synchronisiert" else "Bitte Vorschau prüfen"
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: Supabase.Companion.RateLimit) {
+                        retry = true
+                        e.hint
                     } catch (e: IOException) {
                         retry = true
                         "Netzwerk, Server oder Speicher nicht verfügbar. Änderungen bleiben lokal."
@@ -149,7 +172,7 @@ object CloudManager {
                     }
                     val edit = p.edit().putString("cloud.message", message)
                         .putInt("cloud.retries", if (retry) p.getInt("cloud.retries", 0) + 1 else 0)
-                    if (completed) edit.putBoolean("cloud.review", plan != null)
+                    if (completed && setupMessage == null) edit.putBoolean("cloud.review", plan != null)
                     edit.apply()
                 } finally {
                     status.value = status.value.copy(busy = false, review = plan)
