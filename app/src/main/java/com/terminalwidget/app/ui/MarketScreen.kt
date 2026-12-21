@@ -1,6 +1,7 @@
 package com.terminalwidget.app.ui
 
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -193,10 +194,11 @@ private fun MarketRow(it: Markets.Item, q: Quote?, onClick: () -> Unit) {
 @Composable
 private fun ExchangesCard() {
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val now by androidx.compose.runtime.produceState(java.time.ZonedDateTime.now(), owner) {
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(java.time.ZonedDateTime.now()) }
+    androidx.compose.runtime.LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
-                value = java.time.ZonedDateTime.now()
+                now = java.time.ZonedDateTime.now()
                 kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
             }
         }

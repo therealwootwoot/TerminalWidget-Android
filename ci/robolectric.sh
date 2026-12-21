@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pin the same instrumented Android runtimes used by the RC22 Robolectric suites.
+# Pin the same instrumented Android runtimes used by the Robolectric suites.
 root=org/robolectric/android-all-instrumented
 mkdir -p "$HOME/.m2/repository/$root"
 cd "$HOME/.m2/repository/$root"

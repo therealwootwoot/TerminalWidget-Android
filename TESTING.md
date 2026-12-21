@@ -18,7 +18,7 @@ Every candidate is tied to an exact commit and APK. A tier passes only with actu
 - Application navigation and interactions; APK upgrade compatibility; background worker reliability; release channel isolation.
 
 ## Release policy
-Internal development APK: T0–T2. Automated QA and personal test APK: T0–T4. Stable: T0–T6. No P0/P1 defects may remain; P2 must be resolved before stable, P3/P4 documented. Separate development artifacts from shared preview and stable releases. Do not change signing identity without migration validation.
+Internal development APK: T0–T2. Automated QA and personal test APK: T0–T4. Stable: T0–T6. No P0/P1 defects may remain; P2 must be resolved before stable, P3/P4 documented. Development branches produce test artifacts. See README.md for automatic publication after CI. Do not change signing identity without migration validation.
 
 ## Evidence gaps
 Existing core and Compose tests are useful but recording screenshots is not visual regression comparison. Emulator smoke checks are not complete upgrade/data/worker tests. Dependency and security review requires actual evidence. Do not label an APK personal-test-ready until all gaps are resolved and the exact candidate has passed the full gates. Maintain a coverage report for the ten priorities. No production data or live broker credentials in CI.

@@ -1,242 +1,82 @@
-# All branches build test artifacts; only main publishes shared releases.
 name: Android
 
 on:
   push:
-    paths-ignore:
-      - ROADMAP.md
-      - README.md
-      - TESTING.md
-      - RC22-COVERAGE.md
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Core tests
-        run: ./gradlew :core:test --no-daemon
-
-      - name: Build APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease -PtwVersionCode=$((100 + ${{ github.run_number }})) --no-daemon
-
-      - name: Android lint
-        run: ./gradlew :app:lintDebug --no-daemon
-
-      # sample-data screenshots of every screen, pushed to the "screenshots" branch for design review
-      - name: RC22 lint details
-        if: always() && github.ref == 'refs/heads/development/rc22-stabilization'
-        run: |
-          report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
-          if test -f "$report"; then cat "$report"; fi
-
-      - name: Cache RC22 Android test runtimes
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        id: runtimes
-        uses: actions/cache/restore@v4
+      - uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: rc22-robolectric-${{ hashFiles('ci/rc22-runtimes.sh') }}
-
-      - name: Verify RC22 Android test runtimes
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        run: bash ci/rc22-runtimes.sh
-
-      - name: Save verified RC22 test runtimes
-        if: github.ref == 'refs/heads/development/rc22-stabilization' && steps.runtimes.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: ${{ steps.runtimes.outputs.cache-primary-key }}
-
-      - name: Application tests and screenshots
-        if: success()
-        id: shots
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
-
-      - name: Publish screenshots
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
+          key: robolectric-${{ hashFiles('ci/robolectric.sh') }}
+      - name: Verify Robolectric runtimes
+        run: bash ci/robolectric.sh
+      - name: Core tests, Android lint and application tests
+        run: ./gradlew :core:test :app:lintDebug :app:testDebugUnitTest --continue
+      - name: Build and verify signed APK
+        id: version
         run: |
-          mkdir -p /tmp/shots && cp app/build/screens/*.png /tmp/shots/ || exit 0
-          cd /tmp/shots && git init -q && git checkout -q -b screenshots && git add . \
-            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots ${GITHUB_SHA::7}" \
-            && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
-
-      - name: Check RC22 suites, lint and screen coverage
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        run: python3 ci/rc22-evidence.py
-
-      - name: RC22 test evidence
-        if: always() && github.ref == 'refs/heads/development/rc22-stabilization'
-        uses: actions/upload-artifact@v4
+          set -euo pipefail
+          version=$(sed -n 's/^twVersionName=//p' gradle.properties)
+          [[ "$version" =~ ^[0-9A-Za-z.-]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          code=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew :app:assembleRelease -PtwVersionCode="$code"
+          cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
+          bash ci/verify-apk.sh TerminalWidget.apk "$version" "$code"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
         with:
-          name: rc22-evidence-${{ github.sha }}
+          name: TerminalWidget-apk
+          path: TerminalWidget.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
           path: |
             app/build/screens/
             app/build/reports/lint-results-debug.*
             app/build/test-results/testDebugUnitTest/*.xml
             core/build/test-results/test/*.xml
-          if-no-files-found: error
 
-      - name: Upload APK
-        if: github.ref != 'refs/heads/development/rc22-stabilization'
-        uses: actions/upload-artifact@v4
+  release:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: android-stable-release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
         with:
           name: TerminalWidget-apk
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-      # Only main refreshes the shared pre-release with the APK, so the phone always finds
-      # the newest build under the same link.
-      - name: Publish pre-release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Publish new stable version and verify download
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
-          gh release delete android-preview --cleanup-tag --yes || true
-          gh release create android-preview TerminalWidget.apk --prerelease --target "$GITHUB_SHA" \
-            --title "TerminalWidget für Android (neuester Build $(grep '^twVersionName=' gradle.properties | cut -d= -f2), Build $((100 + ${{ github.run_number }})))" \
-            --notes "Neueste Android-Version (Zweig ${{ github.ref_name }} Commit ${GITHUB_SHA::7}). TerminalWidget.apk auf dem Handy öffnen und installieren. Updates lassen sich über die vorige Version installieren, die Daten bleiben."
-
-      # A new twVersionName in gradle.properties publishes a versioned release once,
-      # with the notes from release-notes/<version>.md; "-rc"/"-beta" versions are pre-releases.
-      - name: Publish versioned release
-        if: github.event_name == 'push' && github.ref_name == 'main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git log -1 --pretty=%B | grep -q '\[release\]' || exit 0   # only commits marked [release]
-          V=$(grep '^twVersionName=' gradle.properties | cut -d= -f2)
-          [ -n "$V" ] || exit 0
-          gh release view "v$V" >/dev/null 2>&1 && exit 0
-          NOTES="release-notes/$V.md"; [ -f "$NOTES" ] || NOTES=/dev/null
-          PRE=""; case "$V" in *-*) PRE="--prerelease";; esac
-          gh release create "v$V" TerminalWidget.apk $PRE --target "$GITHUB_SHA" --title "TerminalWidget für Android $V" --notes-file "$NOTES"
-
-      - name: Check out RC21 upgrade baseline
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        uses: actions/checkout@v5
-        with:
-          ref: 6c811b844f4da598784d118350311e2eeb2d8b9d
-          path: rc21
-          persist-credentials: false
-
-      - name: Review RC22 runtime dependencies
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        run: |
-          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon | tee runtime-dependencies.txt
-          ! grep -F ' FAILED' runtime-dependencies.txt
-        shell: bash
-
-      - name: Verify upgrade artifacts
-        id: verified
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        run: |
-          (cd rc21 && ./gradlew :app:assembleRelease -PtwVersionCode=100 --no-daemon)
-          ./gradlew :app:assembleReleaseAndroidTest -Prc22Upgrade -PtwVersionCode=$((100 + GITHUB_RUN_NUMBER)) --no-daemon
-          set -o pipefail
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          for apk in rc21/app/build/outputs/apk/release/*.apk app/build/outputs/apk/release/*.apk; do
-            "$signer" verify --print-certs "$apk" | grep 'certificate SHA-256 digest' > "$apk.cert"
-            sha256sum "$apk"
-          done
-          diff rc21/app/build/outputs/apk/release/*.cert app/build/outputs/apk/release/*.cert
-          apk=app/build/outputs/apk/release/app-release.apk
-          grep -Fq '752758cd021c25ecb3fa56e9055c6a5802a9a76c90cbbafc48d9b46fa9b27b9e' "$apk.cert"
-          sha256sum "$apk" > "$RUNNER_TEMP/rc22.sha256"
-          # Keep the verified APKs. Discard only generated intermediates on this ephemeral runner.
-          python3 - <<'PYTHON'
-          import shutil
-          from pathlib import Path
-          for root in (Path("app"), Path("rc21/app")):
-              path = root / "build/intermediates"
-              if path.is_dir():
-                  shutil.rmtree(path)
-          PYTHON
-          df -h "$HOME"
-          # API 26 enforces a 7.2 GiB free-space minimum even for a 2 GiB data image.
-          # This hosted runner has finished compiling. The emulators do not need the NDK.
-          for ndk in "$ANDROID_HOME"/ndk/*; do
-            test -f "$ndk/package.xml" || continue
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --uninstall "ndk;${ndk##*/}"
-          done
-          df -h "$HOME"
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
-
-      - name: RC21 upgrade and worker checks on API 26
-        id: api26
-        if: github.ref == 'refs/heads/development/rc22-stabilization'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 26
-          arch: x86_64
-          target: google_apis
-          disk-size: 2048M
-          emulator-boot-timeout: 360
-          disable-animations: true
-          script: bash ci/rc22-upgrade.sh
-
-      - name: Retire API 26 emulator before provisioning API 35
-        if: always() && !cancelled() && steps.verified.outcome == 'success' && github.ref == 'refs/heads/development/rc22-stabilization'
-        run: |
-          if test -d "$HOME/.android/avd/test.avd"; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n test
-          fi
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --uninstall 'system-images;android-26;google_apis;x86_64'
-          df -h "$HOME"
-
-      - name: RC21 upgrade and worker checks on API 35
-        id: api35
-        if: always() && !cancelled() && steps.verified.outcome == 'success' && github.ref == 'refs/heads/development/rc22-stabilization'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          disk-size: 2048M
-          emulator-boot-timeout: 360
-          disable-animations: true
-          script: bash ci/rc22-upgrade.sh
-
-      # Internal verification only. Personal distribution also requires the reviewed visual comparison.
-      - name: Verify tested RC22 APK and record provenance
-        id: provenance
-        if: >-
-          success() && github.event.repository.private == true &&
-          github.ref == 'refs/heads/development/rc22-stabilization' &&
-          steps.api26.outcome == 'success' && steps.api35.outcome == 'success'
-        run: |
-          sha256sum -c "$RUNNER_TEMP/rc22.sha256"
-          mkdir rc22-tested
-          cp app/build/outputs/apk/release/app-release.apk rc22-tested/TerminalWidget-RC22.apk
-          cp app/build/outputs/apk/release/app-release.apk.cert rc22-tested/signer.txt
-          cd rc22-tested
-          sha256sum TerminalWidget-RC22.apk > SHA256SUMS
-          printf 'commit=%s\nrun=%s\nattempt=%s\nversionCode=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$((100 + GITHUB_RUN_NUMBER))" > provenance.txt
-          cat SHA256SUMS provenance.txt
-
-      - name: Retain tested RC22 binary privately
-        if: success() && steps.provenance.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: rc22-tested-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: rc22-tested/
-          if-no-files-found: error
-          retention-days: 14
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash ci/publish.sh

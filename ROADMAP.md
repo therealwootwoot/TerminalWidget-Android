@@ -7,7 +7,7 @@ Approved by project owner on 2026-12-11. RC22 development authorized; every subs
 - Personal use only; modern premium fintech design, selectable German and English.
 - Manual import/export, automatic cloud-folder synchronization and optional API synchronization.
 - Audit, fix and integrate PR #1; preserve existing functionality and financial records.
-- Separate frequent development APKs, milestone previews and approved stable releases.
+- Keep development artifacts separate from normal GitHub releases.
 - No trading-bot integration now. Keep architectural extension points for later; no trading controls or execution.
 - Android repository remains independent of desktop and trading-bot repositories.
 
