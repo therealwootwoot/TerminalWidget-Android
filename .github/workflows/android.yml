@@ -67,9 +67,9 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') ||
-       (github.ref == 'refs/heads/development/v1.3.0-ui-ux' &&
-        needs.build.outputs.version == '1.3.0' &&
-        github.event.head_commit.message == 'Release TerminalWidget Android 1.3.0'))
+       (github.ref == 'refs/heads/development/v1.4.0-market-intelligence' &&
+        needs.build.outputs.version == '1.4.0' &&
+        github.event.head_commit.message == 'Release TerminalWidget Android 1.4.0'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
