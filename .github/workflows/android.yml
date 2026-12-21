@@ -1,80 +1,82 @@
-# Core tests on any JVM, then a debug and a release APK; every push refreshes the android-preview pre-release.
 name: Android
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Core tests
-        run: ./gradlew :core:test --no-daemon
-
-      - name: Build APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease -PtwVersionCode=$((100 + ${{ github.run_number }})) --no-daemon
-
-      # sample-data screenshots of every screen, pushed to the "screenshots" branch for design review
-      - name: Screenshots
-        id: shots
-        continue-on-error: true
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
-
-      - name: Publish screenshots
-        if: github.event_name == 'push' && always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ hashFiles('ci/robolectric.sh') }}
+      - name: Verify Robolectric runtimes
+        run: bash ci/robolectric.sh
+      - name: Core tests, Android lint and application tests
+        run: ./gradlew :core:test :app:lintDebug :app:testDebugUnitTest --continue
+      - name: Build and verify signed APK
+        id: version
         run: |
-          mkdir -p /tmp/shots && cp app/build/screens/*.png /tmp/shots/ || exit 0
-          cd /tmp/shots && git init -q && git checkout -q -b screenshots && git add . \
-            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots ${GITHUB_SHA::7}" \
-            && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          set -euo pipefail
+          version=$(sed -n 's/^twVersionName=//p' gradle.properties)
+          [[ "$version" =~ ^[0-9A-Za-z.-]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          code=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew :app:assembleRelease -PtwVersionCode="$code"
+          cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
+          bash ci/verify-apk.sh TerminalWidget.apk "$version" "$code"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
         with:
           name: TerminalWidget-apk
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/debug/*.apk
+          path: TerminalWidget.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            app/build/screens/
+            app/build/reports/lint-results-debug.*
+            app/build/test-results/testDebugUnitTest/*.xml
+            core/build/test-results/test/*.xml
 
-      # Every push refreshes one pre-release with the APK, so the phone always finds
-      # the newest build under the same link.
-      - name: Publish pre-release
-        if: github.event_name == 'push'
+  release:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: android-stable-release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: TerminalWidget-apk
+      - name: Publish new stable version and verify download
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
-          gh release delete android-preview --cleanup-tag --yes || true
-          gh release create android-preview TerminalWidget.apk --prerelease --target "$GITHUB_SHA" \
-            --title "TerminalWidget für Android (neuester Build $(grep '^twVersionName=' gradle.properties | cut -d= -f2), Build $((100 + ${{ github.run_number }})))" \
-            --notes "Neueste Android-Version (Zweig ${{ github.ref_name }} Commit ${GITHUB_SHA::7}). TerminalWidget.apk auf dem Handy öffnen und installieren. Updates lassen sich über die vorige Version installieren, die Daten bleiben."
-
-      # A new twVersionName in gradle.properties publishes a versioned release once,
-      # with the notes from release-notes/<version>.md; "-rc"/"-beta" versions are pre-releases.
-      - name: Publish versioned release
-        if: github.event_name == 'push' && github.ref_name == 'main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git log -1 --pretty=%B | grep -q '\[release\]' || exit 0   # only commits marked [release]
-          V=$(grep '^twVersionName=' gradle.properties | cut -d= -f2)
-          [ -n "$V" ] || exit 0
-          gh release view "v$V" >/dev/null 2>&1 && exit 0
-          NOTES="release-notes/$V.md"; [ -f "$NOTES" ] || NOTES=/dev/null
-          PRE=""; case "$V" in *-*) PRE="--prerelease";; esac
-          gh release create "v$V" TerminalWidget.apk $PRE --target "$GITHUB_SHA" --title "TerminalWidget für Android $V" --notes-file "$NOTES"
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash ci/publish.sh

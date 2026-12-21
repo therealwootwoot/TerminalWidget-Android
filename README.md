@@ -1,5 +1,7 @@
 # TerminalWidget für Android
 
+[![Aktuelle APK herunterladen](https://img.shields.io/badge/Android-APK%20herunterladen-16833B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/therealwootwoot/TerminalWidget-Android/releases/latest/download/TerminalWidget.apk)
+
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Kurse kommen wie am Desktop von Yahoo Finance.
 
 ## Funktionen
@@ -22,11 +24,13 @@ Bewusst nicht dabei: News.
 
 ## Installieren
 
-Die neueste APK liegt immer unter der Vorabversion **[android-preview](https://github.com/therealwootwoot/TerminalWidget-Android/releases/tag/android-preview)**: auf dem Handy `TerminalWidget.apk` herunterladen, öffnen und installieren (einmalig "Unbekannte Apps installieren" für den Browser erlauben). Jeder Push baut sie neu.
+[TerminalWidget.apk herunterladen](https://github.com/therealwootwoot/TerminalWidget-Android/releases/latest/download/TerminalWidget.apk) und auf dem Android-Gerät öffnen. Vor einem Update eine Sicherung erstellen. Paketname und Signatur müssen übereinstimmen, der Versionscode darf nicht sinken. Bei einer Installationssperre die vorhandene App nicht deinstallieren. Der bisherige Signaturschlüssel ist öffentlich. APKs nur aus dem offiziellen Repository beziehen.
 
-Versionierte Stände (zuletzt **1.1.0-rc21**) stehen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases) mit Release-Notes aus `release-notes/`. Ein neuer `twVersionName` in `gradle.properties` und ein Commit mit `[release]` in der Nachricht veröffentlichen die nächste Version.
+## Veröffentlichungen
 
-Alle Builds tragen dieselbe Signatur, darum lässt sich eine neue Version einfach über die alte installieren; die Daten bleiben. Signiert wird mit einem festen Debug-Schlüssel aus dem Repo (`app/debug.keystore`, Passwort `android`), das reicht für den eigenen Gebrauch. Für einen privaten Schlüssel die Umgebungsvariablen `TW_KEYSTORE`, `TW_KEYSTORE_PASSWORD`, `TW_KEY_ALIAS` und `TW_KEY_PASSWORD` setzen; dann lässt sich die neue Version aber nicht über eine mit dem Debug-Schlüssel signierte installieren.
+Für eine neue Version `twVersionName` in `gradle.properties` auf `X.Y.Z` erhöhen. Hinweise unter `release-notes/X.Y.Z.md` sind optional. Nach erfolgreichen Tests, Lint und Signaturprüfung veröffentlicht der Workflow neue Versionen auf `main` automatisch. Ein passender Git-Tag `vX.Y.Z` kann eine geprüfte Version auch separat freigeben. Pushes auf Entwicklungszweige und Pull Requests liefern ausschließlich Testartefakte.
+
+Der Workflow prüft die heruntergeladene APK und gibt den direkten Link in der Zusammenfassung aus. Frühere Versionen liegen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases).
 
 ## Aufbau
 
