@@ -22,7 +22,7 @@ object Backup {
     private const val MARK = "TerminalWidgetBackup"
 
     fun isBackup(text: String): Boolean = text.contains("\"$MARK\"") &&
-        runCatching { (Json.parseToJsonElement(text.trim().removePrefix("﻿")) as JsonObject).containsKey(MARK) }.getOrDefault(false)
+        runCatching { (Json.parseToJsonElement(text.trim().removePrefix("\uFEFF")) as JsonObject).containsKey(MARK) }.getOrDefault(false)
 
     private fun el(s: String): JsonElement = runCatching { Json.parseToJsonElement(s) }.getOrDefault(JsonNull)
 
@@ -58,7 +58,7 @@ object Backup {
 
     /** Replaces the app data with the backup. Returns a German summary, or null when it cannot be read. */
     fun restore(store: Store, text: String): String? {
-        val o = runCatching { Json.parseToJsonElement(text.trim().removePrefix("﻿")) as JsonObject }.getOrNull() ?: return null
+        val o = runCatching { Json.parseToJsonElement(text.trim().removePrefix("\uFEFF")) as JsonObject }.getOrNull() ?: return null
         if (!o.containsKey(MARK)) return null
         fun part(k: String) = o[k]?.takeIf { it !is JsonNull }?.toString()
         val wl = StateCodec.decodeWatchlist(part("Watchlist"))

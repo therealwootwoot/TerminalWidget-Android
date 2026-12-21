@@ -46,7 +46,7 @@ object DesktopSyncData {
         val loose = kids.filter { it.name.lowercase() in DesktopSync.FILES }
         if (loose.isEmpty()) return null
         val files = loose.associate { k ->
-            k.name.lowercase() to (context.contentResolver.openInputStream(k.uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }?.removePrefix("﻿") ?: "")
+            k.name.lowercase() to (context.contentResolver.openInputStream(k.uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }?.removePrefix("\uFEFF") ?: "")
         }.filterValues { it.isNotBlank() }
         val newest = loose.maxOf { it.modified }.takeIf { it > 0 } ?: System.currentTimeMillis()
         return Found("Desktop-Dateien", STAMP.format(Instant.ofEpochMilli(newest).atZone(ZoneId.systemDefault())), files)

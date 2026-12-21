@@ -364,7 +364,8 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = TwColors.Border, focusedBorderColor = TwColors.Accent, unfocusedContainerColor = TwColors.Card, focusedContainerColor = TwColors.Card),
                 )
                 Spacer(Modifier.height(10.dp))
-                val have = remember { vm.state.value.watchlist.toSet() }
+                val state by vm.state.collectAsState()
+                val have = remember(state.watchlist) { state.watchlist.toSet() }
                 if (q.isBlank()) {
                     // quick picks while the search is empty
                     SUGGESTIONS.forEach { (title, picks) ->
