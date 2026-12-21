@@ -1,6 +1,6 @@
 # Unified Cloud Synchronization
 
-Android 1.2.0 targets the [PowerShell contract at 8892d36](https://github.com/therealwootwoot/TerminalWidget/tree/8892d36adb182a5f1e8e27b34422e7d3ae6bf09c). Use a synthetic account on an isolated project for qualification. No production migration is part of the Android build.
+Android 1.3.0 targets the [PowerShell contract at 8892d36](https://github.com/therealwootwoot/TerminalWidget/tree/8892d36adb182a5f1e8e27b34422e7d3ae6bf09c). Use a synthetic account on an isolated project for qualification. No production migration is part of the Android build.
 
 ## Transport and access
 
@@ -9,6 +9,14 @@ The desktop migration `supabase/migrations/202612140001_widget.sql` owns the sch
 `Supabase.kt` accepts HTTPS project hosts with a 20-character reference and a publishable or legacy anon key. It uses the password grant and rotates refresh tokens through `/auth/v1/token`. The user ID must match on refresh. The password stays transient. The session is encrypted with Android Keystore and stored in the app's no-backup directory. Local sign-out deletes the session and leaves the checkpoint and offline data on the device. Changing project, user or depot resets the checkpoint and requires a new comparison.
 
 `RevisionStore` reads the latest revision and checksum from `widget_revisions`, then retrieves the payload by revision. SHA-256 covers the exact UTF-8 document. The only write is `POST /rest/v1/rpc/widget_append` with integer `expected` and string `document`. The database serializes writers per account. A conflict requires another read. After an ambiguous response the next cycle compares against the head before appending. The mobile app never acquires the paper trading lease.
+
+## Connection and account recovery
+
+The connection test requests only Auth settings. Login separately verifies the account and reads the revision. Diagnostics use fixed messages selected by route, status and known error codes. Raw error bodies are never displayed or persisted.
+
+For in-app password recovery, configure the Supabase Reset Password email template to show `{{ .Token }}` on your test project. The app requests a recovery email, verifies its single-use code with type `recovery`, and uses the returned bearer token only to change the password via Auth. Neither the code nor this session is saved. Sign in again on Android and update the PC login. Projects using the standard link template need a trusted configured reset page. Never paste recovery links or session tokens into the app.
+
+**Alle Cloud-Daten behalten** selects download for every difference, including suggested uploads. Review the removal counts before applying. This selection neither writes a revision nor enables automatic sync. Existing automatic sync stays paused during review and resumes after successful approval unless disabled.
 
 ## Shared snapshot
 

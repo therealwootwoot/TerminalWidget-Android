@@ -4,6 +4,12 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Kurse kommen wie am Desktop von Yahoo Finance.
 
+## Neu in 1.3.0
+
+- **Start → Anpassen** blendet Depot, Märkte, Watchlist, Alarme, Termine und Sync einzeln ein oder aus. Die Pfeile ändern die Reihenfolge. Auf breiten Bildschirmen stehen die Karten nebeneinander.
+- **Menü oben rechts → Anzeige** bietet drei dunkle Farbschemata, vier Akzente und zwei Informationsdichten.
+- **Menü → Widgets** konfiguriert jedes platzierte Widget separat. Auf dem Startbildschirm lange drücken, um die Größe zu ändern. Eigene Yahoo-Symbole bleiben lokal und ändern keine Watchlist.
+
 ## Funktionen
 
 - **Watchlist** im Desktop-Raster: Ticker, 5-Tage-Sparkline, Kurs, Tag %, Ext % (vor-/nachbörslich), RSI, Abstand zum 52-Wochen-Hoch, Marktstatus. Mehrere Watchlists, Werte über die Yahoo-Suche oder die Schnellauswahl hinzufügen, sortieren, im Bearbeiten-Modus per Ziehen ordnen, lange tippen für Alarm, Position, Verschieben oder Entfernen
@@ -18,23 +24,23 @@ Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widget
 - **Datensicherung**: alle App-Daten in eine Datei speichern und wieder laden (z. B. für ein neues Handy), auf Wunsch täglich automatisch in einen gewählten Ordner (die letzten 14 bleiben)
 - **App-Sperre** mit Fingerabdruck, Gesicht oder Displaysperre
 - **Import vom Desktop**: `portfolio.json`, `transactions.json`, `alerts.json`, `cash.json` und `config.json` (Watchlist) aus `%LOCALAPPDATA%\TerminalWidget`
-- **Homescreen-Widgets**: "Terminal Ticker" mit bis zu 8 Werten einer Watchlist (Titel antippen wechselt die Liste) und "Terminal Depot" mit Depotwert, Tages- und Gesamt-G/V und den größten Bewegungen. Aktualisierung etwa alle 15 Minuten, ⟳ lädt sofort, ein Tipp auf einen Wert öffnet seinen Chart
+- **Homescreen-Widgets** für Ticker, Depot, Märkte, Mini-Charts, Alarme und Tagesbericht. Automatische Aktualisierung etwa alle 15 Minuten bei Netzwerkverbindung. Android kann Termine verzögern. Ein Tipp auf ↻ fordert eine Aktualisierung an.
 
 Bewusst nicht dabei: News.
 
-## Cloud-Sync in 1.2.0
+## Cloud-Sync in 1.3.0
 
 Der Abgleich ist freiwillig und zunächst ausgeschaltet. Bestehende Daten, JSON-Sicherungen und der Desktop-Ordner bleiben lokal verfügbar. Für die Erprobung ein separates Supabase-Testprojekt und Beispieldaten verwenden.
 
 1. Das Projekt nach der [Anleitung des PowerShell-Widgets](https://github.com/therealwootwoot/TerminalWidget/blob/8892d36/docs/CLOUD.md) einrichten. Der PC legt den ersten Stand an. Android installiert kein SQL und legt keine neue Cloud-Datenbank an.
-2. Handy-Daten exportieren. In **Einstellungen → Daten → Cloud-Sync** die Projekt-URL, den öffentlichen Publishable- oder anon-Schlüssel, E-Mail und Passwort eingeben. `main` bezeichnet das Hauptdepot. Für ein anderes bestehendes Depot dessen ID eintragen. Das Handy verbindet jeweils ein Depot.
-3. **Anmelden und vergleichen** lädt die Vorschau. Bei Unterschieden pro Bereich Handy oder Cloud auswählen. Die Auswahl ersetzt den gesamten Bereich auf der Gegenseite, einschließlich fehlender Einträge. Positionen, Buchungen, Cash und Sparpläne bilden eine Einheit. Bei Unsicherheit beide Stände sichern und den Abgleich offen lassen.
-4. Über **Auswahl prüfen → Synchronisieren** bestätigen. **Jetzt prüfen** öffnet später erneut die Vorschau. Wer die Automatik aktiviert, erhält einen Abgleich beim App-Start und etwa alle 15 Minuten bei Netzwerkverbindung. Android kann Hintergrundarbeit verzögern. Konflikte und Löschungen halten die Automatik bis zur Prüfung an.
+2. Handy-Daten exportieren. In **Einstellungen → Sync → Cloud-Sync** die Projekt-ID oder URL, den öffentlichen Publishable- oder anon-Schlüssel, E-Mail und Passwort eingeben. `main` bezeichnet das Hauptdepot. Für ein anderes bestehendes Depot dessen ID eintragen. Das Handy verbindet jeweils ein Depot. **Verbindung testen** prüft Projekt und Schlüssel ohne Anmeldung.
+3. **Anmelden und vergleichen** lädt die Vorschau. Mit **Alle Cloud-Daten behalten** alle Unterschiede für den Download auswählen oder pro Bereich entscheiden. Die Auswahl ersetzt den gesamten Bereich auf der Gegenseite, einschließlich fehlender Einträge. Positionen, Buchungen, Cash und Sparpläne bilden eine Einheit. Bei Unsicherheit beide Stände sichern und den Abgleich offen lassen.
+4. Über **Auswahl prüfen** die Richtung und mögliche Löschungen kontrollieren. Danach **Übernehmen** oder ausdrücklich **Upload bestätigen** wählen. **Jetzt prüfen** öffnet später erneut die Vorschau. Wer die Automatik aktiviert, erhält einen Abgleich beim App-Start und etwa alle 15 Minuten bei Netzwerkverbindung. Android kann Hintergrundarbeit verzögern. Konflikte und Löschungen halten die Automatik bis zur Prüfung an.
 5. Die letzte Kopie vor einem Cloud-Schreibvorgang lässt sich über die Cloud-Einstellungen mit dem vorhandenen Wiederherstellungsdialog laden. Eine Wiederherstellung pausiert die Automatik. **Lokal abmelden** entfernt die verschlüsselte Sitzung. Lokale Daten bleiben erhalten.
 
 Die Hauptliste entspricht der Watchlist am PC. Weitere Listen entsprechen benannten Gruppen. Beim Hochladen übernimmt die Hauptliste auch Gruppensymbole, weil der PC Gruppen als Filter verwendet. Eindeutige Gruppennamen verwenden. Eigene Ziel- und Gewichtungsalarme bleiben auf Android. Das PC-Widget unterstützt diese Bedingungen noch nicht. Die Anwendung führt keine Orders aus.
 
-[Technik, Datenschutz und Grenzen](docs/cloud-sync.md) · [Versionshinweise](release-notes/1.2.0.md)
+[Technik, Datenschutz und Grenzen](docs/cloud-sync.md) · [Versionshinweise](release-notes/1.3.0.md)
 
 ## Installieren
 
@@ -42,7 +48,7 @@ Die Hauptliste entspricht der Watchlist am PC. Weitere Listen entsprechen benann
 
 ## Veröffentlichungen
 
-Für eine neue Version `twVersionName` in `gradle.properties` auf `X.Y.Z` erhöhen. Hinweise unter `release-notes/X.Y.Z.md` sind optional. Nach erfolgreichen Tests, Lint und Signaturprüfung veröffentlicht der Workflow neue Versionen auf `main` automatisch. Ein passender Git-Tag `vX.Y.Z` kann eine geprüfte Version auch separat freigeben. Pushes auf Entwicklungszweige und Pull Requests liefern ausschließlich Testartefakte.
+Für eine neue Version `twVersionName` in `gradle.properties` auf `X.Y.Z` erhöhen. Hinweise unter `release-notes/X.Y.Z.md` sind optional. Nach erfolgreichen Tests, Lint und Signaturprüfung veröffentlicht der Workflow neue Versionen auf `main` automatisch. Ein passender Git-Tag `vX.Y.Z` kann eine geprüfte Version auch separat freigeben. Pull Requests liefern ausschließlich Testartefakte. Die einmalige Freigabe von 1.3.0 ist zusätzlich an den exakten Entwicklungszweig, Versionswert und Freigabe-Commit im Workflow gebunden.
 
 Der Workflow prüft die heruntergeladene APK und gibt den direkten Link in der Zusammenfassung aus. Frühere Versionen liegen unter [Releases](https://github.com/therealwootwoot/TerminalWidget-Android/releases).
 
