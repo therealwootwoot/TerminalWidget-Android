@@ -4,6 +4,15 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 1.6.0
+
+- **Depot** verwaltet mehrere Depots. Mit verbundener Cloud kommen die Depots vom PC dazu und sind am Handy bearbeitbar, neue Depots vom Handy werden am PC angelegt.
+- **Langer Druck auf das App-Symbol** öffnet Watchlist, Depot, Alarme oder eine neue Buchung.
+- **Alarm-Meldungen** haben Knöpfe für Chart oder Depot, eine Stunde Pause und Pause bis morgen. Der Tagesbericht führt zu Terminen, Märkten und Alarmen.
+- Widgets, Tagesberichte und Depot-Alarme zeigen immer das Hauptdepot.
+
+[Versionshinweise](release-notes/1.6.0.md)
+
 ## Neu in 1.5.0
 
 - **Chart → Optionen** zeigt alle Laufzeiten mit impliziter Volatilität, Griechen, Break-even, erwarteter Bewegung, Put/Call-Verhältnis und Max Pain. **Chart → Risiko** zeigt Renditen, Schwankung, größten Rückgang, Tagesverlust, Beta und Korrelation zum S&P 500.

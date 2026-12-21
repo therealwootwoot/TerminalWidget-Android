@@ -93,7 +93,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val vm: AppViewModel by viewModels()
-    /** Tab requested by a notification tap. */
+    /** Target of a notification, widget or shortcut, held back while the app is locked. */
+    private val requested = MutableStateFlow<String?>(null)
     private val openTab = MutableStateFlow<String?>(null)
     /** App lock: true while the lock screen is shown. */
     private val locked = MutableStateFlow(false)
@@ -120,12 +121,18 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         ) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        openTab.value = intent?.getStringExtra(EXTRA_TAB)
+        // a restored activity or one from the recent apps carries its old intent: don't open the target a second time
+        if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) follow(intent)
         // the view model survives rotation but not a restart of the process, so a restored app locks again
         locked.value = vm.appLock.value && !vm.unlocked
         setContent {
             TerminalTheme {
                 val isLocked by locked.collectAsState()
+                val target by requested.collectAsState()
+                // sheets lie above the lock screen: a shortcut or notification only opens its target once unlocked
+                LaunchedEffect(target, isLocked) {
+                    if (target != null && !isLocked) { openTab.value = target; requested.value = null }
+                }
                 Box(Modifier.fillMaxSize()) {
                     App(vm, openTab)
                     val full by vm.chartFull.collectAsState()
@@ -146,11 +153,25 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openTab.value = intent.getStringExtra(EXTRA_TAB)
+        follow(intent)
+    }
+
+    private fun follow(intent: Intent?) {
+        val tab = intent?.getStringExtra(EXTRA_TAB) ?: return
+        requested.value = tab
+        // Android closes a notification on a tap, but not on one of its buttons
+        if (intent.hasExtra(EXTRA_NOTE)) androidx.core.app.NotificationManagerCompat.from(this).cancel(intent.getIntExtra(EXTRA_NOTE, 0))
     }
 
     companion object {
+        /**
+         * Where to go: watchlist, market, events, alerts, depot, booking (new booking), backup, ibkr, or with a value
+         * "chart:SYMBOL", "depot:ID" and "bookings:ID" (an empty ID is the main depot). Used by widgets, notifications
+         * and res/xml/shortcuts.xml.
+         */
         const val EXTRA_TAB = "tab"
+        /** id of the notification whose button was pressed */
+        const val EXTRA_NOTE = "note"
     }
 
     private var prompting = false
@@ -245,7 +266,15 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         if (requestedTab == "watchlist") { tab = Tab.Watchlist; detail = null }
         if (requestedTab == "market") { tab = Tab.Market; page = 0; detail = null }
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
+        if (requestedTab == "events") { tab = Tab.Market; page = 1; detail = null }
+        if (requestedTab == "backup") { tab = Tab.Settings; settingsPage = 2; detail = null }
         if (requestedTab == "depot") { tab = Tab.Depot; depotSection = DepotSection.Positions; detail = null }
+        if (requestedTab == "booking") { tab = Tab.Depot; depotSection = DepotSection.Bookings; detail = null; txEdit = TxTarget(null, null) }
+        requestedTab?.takeIf { it.startsWith("depot:") || it.startsWith("bookings:") }?.let {
+            vm.switchDepot(it.substringAfter(':'))
+            tab = Tab.Depot; detail = null
+            depotSection = if (it.startsWith("bookings:")) DepotSection.Bookings else DepotSection.Positions
+        }
         requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
         if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = 2; detail = null; vm.ibkrOpenPending() }
         vm.ibkrConnRefresh()
@@ -412,7 +441,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     com.terminalwidget.app.ui.Economics()
                                 } else {
                                     val dv by vm.dividends.collectAsState()
-                                    LaunchedEffect(state.positions.size) { vm.loadDividends() }
+                                    LaunchedEffect(state.activeDepot, state.positions.size) { vm.loadDividends() }
                                     val est = remember(dv.center) { dv.center?.upcoming?.map { it.ticker to it.exDate }.orEmpty() }
                                     Refreshable(state.refreshing, { vm.refreshEvents() }) {
                                         com.terminalwidget.app.ui.CalendarView(state, est, onOpen = { detail = it })
@@ -421,6 +450,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             }
                             Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                             Tab.Depot -> Column(Modifier.fillMaxSize()) {
+                                com.terminalwidget.app.ui.DepotBar(state, vm)
                                 com.terminalwidget.app.ui.TabStrip(DepotSection.entries.map { it.title }, depotSection.ordinal, { depotSection = DepotSection.entries[it] })
                                 Spacer(Modifier.height(10.dp))
                                 AnimatedContent(depotSection, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(100)) }, label = "depot") { sec ->
@@ -441,7 +471,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                         DepotSection.Rebalance -> com.terminalwidget.app.ui.RebalanceView(state, onTarget = vm::setRebalanceTarget)
                                         DepotSection.Dividends -> {
                                             val dv by vm.dividends.collectAsState()
-                                            LaunchedEffect(state.positions.size) { vm.loadDividends() }
+                                            LaunchedEffect(state.activeDepot, state.positions.size) { vm.loadDividends() }
                                             Refreshable(dv.loading, { vm.loadDividends(true) }) {
                                                 com.terminalwidget.app.ui.DividendsView(state, dv, onOpen = { detail = it })
                                             }
@@ -478,7 +508,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     val conn by vm.ibkrConn.collectAsState()
                                     IbkrSection(ibkr, conn, onFetch = vm::ibkrFetch,
                                         onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) },
-                                        onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
+                                        depots = if (state.depots.isEmpty()) emptyList() else listOf(com.terminalwidget.app.data.Store.HOME to state.homeName) + state.depots.map { it.id to it.name },
+                                        onDepot = vm::setIbkrDepot, onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
                                 },
                                 report = {
                                     val r by vm.report.collectAsState()
@@ -523,7 +554,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         TwSheet(
             onDismissRequest = { vm.confirmBackup(false) },
             title = { Text("Sicherung laden?") },
-            text = { Text("Watchlist, Depot, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.") },
+            text = { Text("Watchlist, Depots, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.") },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(true) }) { Text("Ersetzen") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(false) }) { Text("Abbrechen") } },
         )

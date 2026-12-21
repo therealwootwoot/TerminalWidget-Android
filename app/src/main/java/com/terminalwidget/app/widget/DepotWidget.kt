@@ -60,7 +60,7 @@ class DepotWidget : GlanceAppWidget() {
     private fun Content(opts: WidgetOptions, sum: PortfolioSummary, hide: Boolean, updated: Long) {
         val size = androidx.glance.LocalSize.current
         fun money(v: Double) = Fmt.money(v, sum.base).let { if (hide) it.replace(Regex("[0-9][0-9.,]*"), "••••") else it }
-        val depotTab = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "depot"))
+        val depotTab = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "depot:"))
         Column(
             modifier = GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(depotTab),
         ) {

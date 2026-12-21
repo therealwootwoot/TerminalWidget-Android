@@ -13,4 +13,12 @@
     <string name="depot_widget_description">Depotwert, Tagesänderung, G/V und größte Bewegungen</string>
     <string name="market_widget_name">Terminal Märkte</string>
     <string name="market_widget_description">Indizes, Wechselkurse und eigene Symbole</string>
+    <string name="shortcut_watchlist">Watchlist</string>
+    <string name="shortcut_watchlist_long">Watchlist öffnen</string>
+    <string name="shortcut_depot">Depot</string>
+    <string name="shortcut_depot_long">Depot öffnen</string>
+    <string name="shortcut_alerts">Alarme</string>
+    <string name="shortcut_alerts_long">Alarme öffnen</string>
+    <string name="shortcut_booking">Buchung</string>
+    <string name="shortcut_booking_long">Buchung erfassen</string>
 </resources>

@@ -5,7 +5,7 @@
 | Teil | Aufgabe | Schreibt in die Cloud |
 | --- | --- | --- |
 | PowerShell-Widget | Führt Depots, Simulatoren und die geschlossene Feldliste (Schema 43) | Ganze Revision |
-| Android-App | Ein Depot, Listen, Alarme, Zeichnungen, Notizen, Ziele. Weitere Depots und Simulatoren nur lesend | Geänderte Bereiche, übrige Inhalte bleiben unverändert |
+| Android-App | Depots, Listen, Alarme, Zeichnungen, Notizen, Ziele. Simulatoren nur lesend | Geänderte Bereiche, übrige Inhalte bleiben unverändert |
 | C#-Projekt | Zukünftiger Nachfolger der Berechnungen auf dem PC | Noch nicht |
 
 Das Datenformat steht in [cloud-sync.md](cloud-sync.md). Das Handy startet keinen Simulator, plant keine Aufträge und hat keinen Zugang zu einem Broker.
@@ -28,4 +28,4 @@ pwsh tools/engine-contract.ps1 -Desktop <Pfad zu TerminalWidget>
 
 - Der C#-Kern hat noch keinen Test gegen diese Datei. Das gehört ins Desktop-Repository.
 - Das Buchen von Ausführungen (`Add-PaperSettlement`), Risikogrenzen und Finanzierung sind nicht Teil von Version 1.
-- Die App bearbeitet weiterhin genau ein Depot.
+- Umbenennen und Löschen abgeglichener Depots geht nur am PC.

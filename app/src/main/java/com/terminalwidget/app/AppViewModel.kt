@@ -94,7 +94,23 @@ data class AppState(
     val drawings: Map<String, List<com.terminalwidget.core.Drawing>> = emptyMap(),
     /** target weights for the rebalancing, % per position */
     val rebalance: Map<String, Double> = emptyMap(),
+    /** depots besides the main one; the depot shown right now ("" = main) and the positions of all the others */
+    val depots: List<com.terminalwidget.app.data.DepotRef> = emptyList(),
+    val homeName: String = "Hauptdepot",
+    val activeDepot: String = Store.HOME,
+    val otherPositions: Map<String, List<Position>> = emptyMap(),
+    /** depots whose name and removal the PC decides about */
+    val syncedDepots: Set<String> = emptySet(),
 ) {
+    val depotName: String get() = depotName(activeDepot)
+    fun depotName(id: String): String = depots.firstOrNull { it.id == id }?.name ?: homeName
+    fun positionsOf(depot: String): List<Position> = if (depot == activeDepot) positions else otherPositions[depot].orEmpty()
+
+    /** Depot alerts, widgets and reports always mean the main depot. */
+    private val homeSummary: PortfolioSummary by lazy {
+        if (activeDepot == Store.HOME) summary else Portfolio.summarize(positionsOf(Store.HOME), quotes, fx, base)
+    }
+
     val summary: PortfolioSummary by lazy { Portfolio.summarize(positions, quotes, fx, base) }
 
     /** Cash balance (account currency) or null while the cash account is off. */
@@ -105,8 +121,10 @@ data class AppState(
 
     /** Current state of an alert for display, from the cached quotes. */
     fun evaluate(a: Alert): AlertEval {
-        val s = summary
-        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, positions, s.takeIf { it.incomplete == 0 && positions.isNotEmpty() }, cross, targets)
+        val home = positionsOf(Store.HOME)
+        val s = homeSummary
+        val ctx = Repository.alertContext(a, quotes, quotes.keys, fx, home, s.takeIf { it.incomplete == 0 && home.isNotEmpty() }, cross, targets,
+            depots.flatMap { positionsOf(it.id) })
             ?: return AlertEval(false)
         return Alerts.evaluate(a, ctx)
     }
@@ -130,7 +148,8 @@ data class ChartState(
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = Store(app)
+    /** The store of the depot shown right now. Jobs that run over a depot switch keep their own reference. */
+    private var store = Store(app).let { it.of(it.activeDepot) }
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
@@ -172,7 +191,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             planWaiting = store.plansWaiting,
             drawings = store.drawings,
             rebalance = store.rebalanceTargets,
+            depots = store.depots,
+            homeName = store.homeName,
+            activeDepot = store.depot,
+            otherPositions = store.everyDepot().filter { it.depot != store.depot }.associate { it.depot to it.positions },
+            syncedDepots = store.depots.map { it.id }.filter(store::depotSynced).toSet(),
         )
+    }
+
+    // ---- Several depots ----
+    /** Shows another depot. Everything worked out for the previous one is dropped. */
+    fun switchDepot(id: String) {
+        if (id == store.depot || (id != Store.HOME && store.depots.none { it.id == id })) return
+        ibkrJob?.cancel()
+        _ibkr.value = IbkrUi()
+        _csv.value = null
+        useDepot(id)
+    }
+
+    private fun useDepot(id: String) {
+        store.activeDepot = id
+        store = store.of(store.activeDepot)
+        _undo.value = null
+        resetDepotViews()
+        _state.value = loadState().copy(refreshing = _state.value.refreshing, offline = _state.value.offline)
+    }
+
+    private fun resetDepotViews() {
+        _dividends.value = DividendState()
+        riskJob?.cancel()
+        _risk.update { RiskData(years = it.years, benchSymbol = it.benchSymbol) }
+    }
+
+    /** A new, empty depot. While the cloud is connected it is also created on the PC with the next sync. */
+    fun createDepot(name: String) {
+        val n = name.trim().take(40).ifEmpty { return }
+        val id = "d" + newId().take(12)
+        store.depots = store.depots + com.terminalwidget.app.data.DepotRef(id, n, if (cloudConnected()) freeCloudId(n) else null)
+        useDepot(id)
+        CloudManager.observe(getApplication())
+    }
+
+    private fun cloudConnected() = store.prefs.getBoolean("cloud.connected", false)
+    private fun freeCloudId(name: String): String {
+        val linked = store.prefs.getString("cloud.account", "").orEmpty().substringAfterLast('/')
+        return com.terminalwidget.core.WidgetDocument.depotId(name, store.depots.mapNotNull { it.cloudId } + linked + "main")
+    }
+
+    /** A depot that only exists on the phone gets created on the PC with the next sync. */
+    fun linkDepot(id: String) {
+        if (!cloudConnected()) return
+        store.depots = store.depots.map { if (it.id == id && it.cloudId == null) it.copy(cloudId = freeCloudId(it.name)) else it }
+        _state.update { it.copy(depots = store.depots, message = "Wird beim nächsten Abgleich am PC angelegt") }
+        CloudManager.observe(getApplication())
+    }
+
+    fun renameDepot(id: String, name: String) {
+        val n = name.trim().take(40).ifEmpty { return }
+        if (store.depotSynced(id)) return
+        store.depots = store.depots.map { if (it.id == id) it.copy(name = n) else it }
+        _state.update { it.copy(depots = store.depots) }
+    }
+
+    fun deleteDepot(id: String) {
+        val ref = store.depots.firstOrNull { it.id == id } ?: return
+        if (store.depotSynced(id)) return
+        if (store.depot == id) switchDepot(Store.HOME)
+        val back = store.removeDepot(id)
+        _undo.value = Undo("„${ref.name}“ gelöscht") { back(); _state.value = loadState() }
+        _state.value = loadState().copy(refreshing = _state.value.refreshing, offline = _state.value.offline)
+    }
+
+    /** IBKR reports are booked into one fixed depot. Shows it before a report is read. */
+    private fun showIbkrDepot() {
+        if (store.depot == store.ibkrDepot) return
+        useDepot(store.ibkrDepot)
+        _state.update { it.copy(message = "IBKR-Import in „${it.depotName}“") }
+    }
+
+    fun setIbkrDepot(id: String) {
+        store.ibkrDepot = id
+        ibkrConnRefresh()
     }
 
     /** Refreshes every minute while the app is in the foreground. */
@@ -216,7 +315,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.refreshing) return
         _state.update { it.copy(refreshing = true) }
         viewModelScope.launch {
-            val ok = runCatching { com.terminalwidget.app.data.EventsData.refresh(store, (store.allWatchlistSymbols() + store.positions.map { it.ticker }).distinct(), force = true) }.getOrDefault(false)
+            val ok = runCatching { com.terminalwidget.app.data.EventsData.refresh(store, (store.allWatchlistSymbols() + store.everyDepot().flatMap { it.positions }.map { it.ticker }).distinct(), force = true) }.getOrDefault(false)
             _state.value = loadState().copy(message = if (ok) null else "Termine konnten nicht geladen werden (Yahoo)")
         }
     }
@@ -541,8 +640,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (booked.isEmpty()) { _state.update { it.copy(message = "Keine Käufe oder Verkäufe gebucht") }; return }
         if (positionJob?.isActive == true) return
         _state.update { it.copy(message = "Positionen werden berechnet, Splits werden geprüft …") }
+        val depot = store
         positionJob = viewModelScope.launch {
-            val note = rebuildPositions(booked)
+            val note = rebuildPositions(depot, booked)
             _state.update { it.copy(message = "Positionen aus ${booked.size} Werten mit Buchungen neu berechnet$note") }
             refresh()
         }
@@ -551,18 +651,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var positionJob: Job? = null
 
     /** Rebuilds [tickers] on the data as it is after the split download. Returns a note about unknown splits. */
-    private suspend fun rebuildPositions(tickers: Set<String>, imported: Set<String> = emptySet()): String {
-        val splits = SplitData.load(store.transactions, tickers)
+    private suspend fun rebuildPositions(s: Store, tickers: Set<String>, imported: Set<String> = emptySet()): String {
+        val splits = SplitData.load(s.transactions, tickers)
         if (imported.isNotEmpty() && splits.splits.values.any { it.isNotEmpty() }) {
             // the results of imported sells were worked out before the splits were known
-            val all = store.transactions
-            setTransactions(all.map { t ->
+            val all = s.transactions
+            s.transactions = all.map { t ->
                 if (t.id in imported) Bookings.withRealized(all, t, splits.splits[t.ticker.uppercase()].orEmpty()) else t
-            })
+            }.sortedWith(compareBy({ it.date }, { it.id }))
         }
-        val list = Bookings.rebuild(store.positions, store.transactions, tickers, splits.splits, splits.failed)
-        store.positions = list
-        _state.update { it.copy(positions = list) }
+        val list = Bookings.rebuild(s.positions, s.transactions, tickers, splits.splits, splits.failed)
+        s.positions = list
+        // the depot may have been switched while the splits were loading
+        _state.update {
+            if (it.activeDepot == s.depot) it.copy(positions = list, transactions = s.transactions)
+            else it.copy(otherPositions = it.otherPositions + (s.depot to list))
+        }
         return splitNote(splits.failed)
     }
 
@@ -580,8 +684,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (cur.loading) return
         if (!force && cur.center != null && System.currentTimeMillis() - cur.loadedAt < 60 * 60_000) return
         _dividends.update { it.copy(loading = true) }
+        val s = store
         viewModelScope.launch {
-            val c = runCatching { com.terminalwidget.app.data.DividendData.center(store) }.getOrNull()
+            val c = runCatching { com.terminalwidget.app.data.DividendData.center(s) }.getOrNull()
+            if (s !== store) return@launch
             _dividends.value = if (c != null) DividendState(false, c, System.currentTimeMillis()) else cur.copy(loading = false, failed = true)
         }
     }
@@ -747,9 +853,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val touched = add.filter { it.isTrade }.map { it.ticker.uppercase() }.toSet()
         if (!updatePositions || touched.isEmpty()) { refresh(); return }
         val previous = positionJob
+        val depot = store
         positionJob = viewModelScope.launch {
             previous?.join()
-            val note = rebuildPositions(touched, add.map { it.id }.toSet())
+            val note = rebuildPositions(depot, touched, add.map { it.id }.toSet())
             _state.update { it.copy(message = message + note) }
             refresh()
         }
@@ -975,6 +1082,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun restoreBackup(text: String): String {
         val n = Backup.restore(store, text) ?: return "Sicherung konnte nicht gelesen werden"
+        store = store.of(store.activeDepot)
+        resetDepotViews()
         CloudManager.observe(getApplication())
         _state.value = loadState()
         _undo.value = null
@@ -1009,6 +1118,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class IbkrConn(
         val connected: Boolean = false, val query: String = "", val account: String = "", val lastSync: Long = 0,
         val lastNew: Int = 0, val error: String = "", val auto: Boolean = false, val pending: Boolean = false,
+        val depot: String = Store.HOME,
     )
     private val _conn = MutableStateFlow(IbkrConn())
     val ibkrConn: StateFlow<IbkrConn> = _conn.asStateFlow()
@@ -1018,6 +1128,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             connected = store.ibkrToken.isNotEmpty() && store.ibkrQuery.isNotEmpty(), query = store.ibkrQuery,
             account = store.ibkrAccount, lastSync = store.ibkrLastSync, lastNew = store.ibkrLastNew, error = store.ibkrLastError,
             auto = store.ibkrAuto, pending = com.terminalwidget.app.data.IbkrSync.pendingFile(getApplication()).exists(),
+            depot = store.ibkrDepot,
         )
     }
 
@@ -1227,8 +1338,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun syncSnapshot() = com.terminalwidget.core.DesktopSync.Current(
-        store.watchlist, store.positions, store.transactions, store.alerts, store.cash, store.savingsPlans, store.notes, store.targets, store.drawings)
+    /** The desktop's folder copy only holds its main depot, so it is compared with the main depot whatever is shown. */
+    private fun syncSnapshot() = store.of(Store.HOME).let { home -> com.terminalwidget.core.DesktopSync.Current(
+        home.watchlist, home.positions, home.transactions, home.alerts, home.cash, home.savingsPlans, home.notes, home.targets, home.drawings) }
 
     private fun openSyncReview(files: Map<String, String>, name: String, stamp: String, manual: Boolean) {
         val b = com.terminalwidget.core.DesktopSync.read(files, name, stamp, store.baseCurrency)
@@ -1285,13 +1397,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val positions = b.positions?.takeIf { on("positions") }?.also { done += "Depot" }
             val trades = b.transactions?.takeIf { on("transactions") }?.also { done += "Buchungen" }
             val plans = b.plans?.takeIf { on("plans") }?.also { done += "Sparpläne" }
-            if (done.isNotEmpty() && !store.savePortfolioSnapshot(
-                    trades?.sortedWith(compareBy({ it.date }, { it.id })) ?: store.transactions,
-                    positions ?: store.positions, plans ?: store.savingsPlans)) {
+            val home = store.of(Store.HOME)
+            if (done.isNotEmpty() && !home.savePortfolioSnapshot(
+                    trades?.sortedWith(compareBy({ it.date }, { it.id })) ?: home.transactions,
+                    positions ?: home.positions, plans ?: home.savingsPlans)) {
                 _state.update { it.copy(message = "Desktop-Sync konnte nicht gespeichert werden.") }
                 return@launch
             }
-            if (on("cash")) b.cash?.let { store.cash = it; done += "Cash" }
+            if (on("cash")) b.cash?.let { home.cash = it; done += "Cash" }
             if (on("alerts")) b.alerts?.let { list ->
                 // keep the phone's trigger state for alerts that are the same
                 val mine = store.alerts.associateBy { it.id }
@@ -1354,6 +1467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ibkrJob = viewModelScope.launch {
             try {
                 val xml = IbkrClient.fetch(token, query.trim()) { msg -> _ibkr.update { it.copy(status = msg) } }
+                showIbkrDepot()
                 val r = Ibkr.parseReport(xml, Ibkr.knownIds(store.transactions, store.cash.entries))
                 com.terminalwidget.app.data.IbkrSync.record(store, r.takeIf { it.ok }, if (r.ok) "" else r.error)
                 com.terminalwidget.app.data.IbkrSync.pendingFile(getApplication()).delete()
@@ -1368,6 +1482,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** XML text (fetched or from a file) -> preview. */
     private suspend fun ibkrLoad(xml: String) {
+        showIbkrDepot()
         val r = Ibkr.parseReport(xml, Ibkr.knownIds(store.transactions, store.cash.entries))
         if (!r.ok) { _ibkr.update { it.copy(busy = false, problem = true, status = r.error) }; return }
         val symbols = HashMap(store.ibkrSymbols)
@@ -1505,12 +1620,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     init {
         viewModelScope.launch {
+            // a pause chosen on a notification while the app is open
+            com.terminalwidget.app.data.AlertActionReceiver.changed.drop(1).collect { _state.update { it.copy(alerts = store.alerts) } }
+        }
+        viewModelScope.launch {
             CloudManager.installed.drop(1).collect {
                 _undo.value = null
                 _syncReview.value = null
-                _dividends.value = DividendState()
-                riskJob?.cancel()
-                _risk.value = RiskData()
+                resetDepotViews()
                 _state.value = loadState().copy(refreshing = _state.value.refreshing)
                 refresh()
             }

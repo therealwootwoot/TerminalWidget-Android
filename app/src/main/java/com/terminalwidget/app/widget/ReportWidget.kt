@@ -77,7 +77,7 @@ class ReportWidget : GlanceAppWidget() {
     @Composable
     private fun Content(opts: WidgetOptions, d: Data) {
         val size = androidx.glance.LocalSize.current
-        val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "depot"))
+        val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "depot:"))
         Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(open)) {
             Text("Tagesbericht", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
             Spacer(GlanceModifier.height(4.dp))

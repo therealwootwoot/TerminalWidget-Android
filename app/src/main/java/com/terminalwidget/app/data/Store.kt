@@ -13,15 +13,100 @@ import com.terminalwidget.core.StateCodec
 
 data class WatchlistRef(val id: String, val name: String)
 
-/** Persists the app state in SharedPreferences (JSON via :core StateCodec). */
-class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
+/** A further depot. [cloudId] is its id on the PC, null = only on this phone. */
+data class DepotRef(val id: String, val name: String, val cloudId: String? = null)
+
+/**
+ * Persists the app state in SharedPreferences (JSON via :core StateCodec).
+ * Positions, bookings, cash, savings plans and target weights belong to one [depot] ("" = main depot, stored
+ * under the keys used before 1.6). Everything else is shared by all depots.
+ */
+class Store(context: Context, val depot: String = HOME) : com.terminalwidget.core.PortfolioRepository {
+    private val app = context.applicationContext
+
+    /** Key of a value that belongs to the depot. */
+    private fun own(key: String) = depotKey(key, depot)
+
+    /** This store for another depot. */
+    fun of(id: String) = if (id == depot) this else Store(app, id)
+
+    /** All depots besides the main one, in display order. */
+    var depots: List<DepotRef>
+        get() = runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(prefs.getString("depots", "[]")!!).let { it as kotlinx.serialization.json.JsonArray }.map { e ->
+                fun s(k: String) = ((e as kotlinx.serialization.json.JsonObject)[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+                DepotRef(s("Id")!!, s("Name")!!, s("CloudId"))
+            }
+        }.getOrDefault(emptyList())
+        set(v) = synchronized(dataLock) { prefs.edit().putString("depots", encodeDepots(v)).apply() }
+
+    internal fun encodeDepots(v: List<DepotRef>) = kotlinx.serialization.json.JsonArray(v.map { d ->
+        kotlinx.serialization.json.JsonObject(listOfNotNull("Id" to d.id, "Name" to d.name, d.cloudId?.let { "CloudId" to it })
+            .associate { it.first to kotlinx.serialization.json.JsonPrimitive(it.second) })
+    }).toString()
+
+    /** Name of the main depot, as on the PC once synced. */
+    var homeName: String
+        get() = prefs.getString("depot_home_name", null)?.takeIf { it.isNotBlank() } ?: "Hauptdepot"
+        set(v) = prefs.edit().putString("depot_home_name", v).apply()
+
+    /** The depot the app shows. Widgets, reports and depot alerts always use the main depot. */
+    var activeDepot: String
+        get() = prefs.getString("depot_active", HOME)!!.takeIf { id -> depots.any { it.id == id } } ?: HOME
+        set(v) = prefs.edit().putString("depot_active", v).apply()
+
+    /** Depot that receives IBKR imports. */
+    var ibkrDepot: String
+        get() = prefs.getString("ibkr_depot", HOME)!!.takeIf { id -> depots.any { it.id == id } } ?: HOME
+        set(v) = prefs.edit().putString("ibkr_depot", v).apply()
+
+    /** One store per depot, the main depot first. */
+    fun everyDepot(): List<Store> = (listOf(HOME) + depots.map { it.id }).map(::of)
+
+    /** Names of the further depots with edits that have not reached the cloud. */
+    fun pendingDepots(): List<String> = depots.filter { d ->
+        d.cloudId != null && com.terminalwidget.core.DEPOT_DATASETS.any { prefs.getBoolean("cloud.depot.${d.id}.pending.$it", false) }
+    }.map { it.name }
+
+    /** True once the depot has been synced: from then on the PC decides about its name and removal. */
+    fun depotSynced(id: String): Boolean = prefs.contains("cloud.depot.$id.revision")
+
+    /** Removes a further depot with its data and sync state. Returns what is needed to bring it back. */
+    fun removeDepot(id: String): () -> Unit = synchronized(dataLock) {
+        val list = depots
+        val ref = list.first { it.id == id }
+        val kept = DEPOT_KEYS.mapNotNull { k -> prefs.getString(depotKey(k, id), null)?.let { depotKey(k, id) to it } }
+        val edit = prefs.edit().putString("depots", encodeDepots(list - ref))
+        dropDepot(edit, id)
+        edit.apply()
+        return {
+            synchronized(dataLock) {
+                if (depots.none { it.id == id }) {
+                    val back = prefs.edit().putString("depots", encodeDepots(depots.toMutableList().apply { add(minOf(list.indexOf(ref), size), ref) }))
+                    kept.forEach { (k, v) -> back.putString(k, v) }
+                    back.apply()
+                }
+            }
+        }
+    }
+
+    internal fun dropDepot(edit: android.content.SharedPreferences.Editor, id: String) {
+        DEPOT_KEYS.forEach { edit.remove(depotKey(it, id)) }
+        forgetDepotSync(edit, id)
+    }
+
+    internal fun forgetDepotSync(edit: android.content.SharedPreferences.Editor, id: String) {
+        prefs.all.keys.filter { it.startsWith("cloud.depot.$id.") }.forEach { edit.remove(it) }
+    }
+
     override fun snapshot() = com.terminalwidget.core.PortfolioSnapshot(transactions, positions, savingsPlans)
 
-    internal val prefs = context.applicationContext.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
+    internal val prefs = app.getSharedPreferences("terminalwidget", Context.MODE_PRIVATE)
 
     // Coalesce edits by dataset. The preference value itself is the durable queue payload.
     private fun android.content.SharedPreferences.Editor.queue(dataset: Dataset) = this.also { editor ->
-        if (prefs.contains("cloud.account")) editor.putBoolean("cloud.pending.$dataset", true)
+        if (prefs.contains("cloud.account")) editor.putBoolean(
+            if (depot != HOME && dataset in com.terminalwidget.core.DEPOT_DATASETS) "cloud.depot.$depot.pending.$dataset" else "cloud.pending.$dataset", true)
     }
 
     /** First-run introduction done; users who already have data never see it. */
@@ -63,8 +148,8 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
     internal fun key(id: String) = if (id == MAIN) K_WATCHLIST else "$K_WATCHLIST:$id"
 
     var positions: List<Position>
-        get() = StateCodec.decodePositions(prefs.getString(K_POSITIONS, null)) ?: emptyList()
-        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString(K_POSITIONS, StateCodec.encodePositions(v)).apply() }
+        get() = StateCodec.decodePositions(prefs.getString(own(K_POSITIONS), null)) ?: emptyList()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString(own(K_POSITIONS), StateCodec.encodePositions(v)).apply() }
 
     var quotes: Map<String, Quote>
         get() = StateCodec.decodeQuotes(prefs.getString(K_QUOTES, null)).associateBy { it.symbol }
@@ -97,14 +182,22 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
             hits
         }
 
+    /** Pause button of an alert notification. Returns the time it stays quiet until, null when the alert is gone or expires before. */
+    internal fun remindAlert(id: String, kind: String, now: Long): Long? = synchronized(dataLock) {
+        val list = alerts
+        val next = list.firstOrNull { it.id == id }?.let { com.terminalwidget.core.Alerts.remind(it, kind, now) } ?: return null
+        alerts = list.map { if (it.id == id) next else it }
+        next.snoozeUntil
+    }
+
     /** Alert history, newest last, at most [LOG_MAX] entries. */
     var alertLog: List<StateCodec.LogEntry>
         get() = StateCodec.decodeLog(prefs.getString(K_LOG, null))
         set(v) = prefs.edit().putString(K_LOG, StateCodec.encodeLog(v.takeLast(LOG_MAX))).apply()
 
     var transactions: List<com.terminalwidget.core.Transaction>
-        get() = StateCodec.decodeTransactions(prefs.getString("transactions", null)) ?: emptyList()
-        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString("transactions", StateCodec.encodeTransactions(v)).apply() }
+        get() = StateCodec.decodeTransactions(prefs.getString(own("transactions"), null)) ?: emptyList()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString(own("transactions"), StateCodec.encodeTransactions(v)).apply() }
 
     var timeframe: Timeframe
         get() = runCatching { Timeframe.valueOf(prefs.getString("tf", "D1")!!) }.getOrDefault(Timeframe.D1)
@@ -136,8 +229,8 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
 
     /** Target weights in % per position for the rebalancing (phone only). */
     var rebalanceTargets: Map<String, Double>
-        get() = com.terminalwidget.core.Planner.decodeTargets(prefs.getString("rebalance", null))
-        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.WEIGHTS).putString("rebalance", com.terminalwidget.core.Planner.encodeTargets(v)).apply() }
+        get() = com.terminalwidget.core.Planner.decodeTargets(prefs.getString(own("rebalance"), null))
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.WEIGHTS).putString(own("rebalance"), com.terminalwidget.core.Planner.encodeTargets(v)).apply() }
 
     /** Chart drawings per ticker, same format as the desktop drawings.json. */
     var drawings: Map<String, List<com.terminalwidget.core.Drawing>>
@@ -172,8 +265,8 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
 
     /** Savings plans (desktop savingsplans.json) and the day they were last checked. */
     var savingsPlans: List<com.terminalwidget.core.SavingsPlan>
-        get() = com.terminalwidget.core.SavingsPlans.decode(prefs.getString("plans", null)) ?: emptyList()
-        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString("plans", com.terminalwidget.core.SavingsPlans.encode(v)).apply() }
+        get() = com.terminalwidget.core.SavingsPlans.decode(prefs.getString(own("plans"), null)) ?: emptyList()
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString(own("plans"), com.terminalwidget.core.SavingsPlans.encode(v)).apply() }
     /** Persist the three related savings-plan records in one preference transaction. */
     fun savePortfolioSnapshot(
         transactions: List<com.terminalwidget.core.Transaction>,
@@ -181,27 +274,27 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
         plans: List<com.terminalwidget.core.SavingsPlan>,
     ): Boolean = synchronized(dataLock) {
         prefs.edit().queue(Dataset.ACCOUNT)
-            .putString("transactions", StateCodec.encodeTransactions(transactions))
-            .putString(K_POSITIONS, StateCodec.encodePositions(positions))
-            .putString("plans", com.terminalwidget.core.SavingsPlans.encode(plans))
+            .putString(own("transactions"), StateCodec.encodeTransactions(transactions))
+            .putString(own(K_POSITIONS), StateCodec.encodePositions(positions))
+            .putString(own("plans"), com.terminalwidget.core.SavingsPlans.encode(plans))
             .commit()
     }
 
     /** plan id -> why a due month is not booked yet (last savings round) */
     var plansWaiting: Map<String, String>
-        get() = com.terminalwidget.core.SavingsPlans.decodeWaiting(prefs.getString("plans_waiting", null))
-        set(v) = prefs.edit().putString("plans_waiting", com.terminalwidget.core.SavingsPlans.encodeWaiting(v)).apply()
+        get() = com.terminalwidget.core.SavingsPlans.decodeWaiting(prefs.getString(own("plans_waiting"), null))
+        set(v) = prefs.edit().putString(own("plans_waiting"), com.terminalwidget.core.SavingsPlans.encodeWaiting(v)).apply()
     var plansChecked: String
-        get() = prefs.getString("plans_checked", "") ?: ""
-        set(v) = prefs.edit().putString("plans_checked", v).apply()
+        get() = prefs.getString(own("plans_checked"), "") ?: ""
+        set(v) = prefs.edit().putString(own("plans_checked"), v).apply()
 
     var lastUpdate: Long
         get() = prefs.getLong(K_UPDATED, 0L)
         set(v) = prefs.edit().putLong(K_UPDATED, v).apply()
 
     var cash: com.terminalwidget.core.CashAccount
-        get() = StateCodec.decodeCash(prefs.getString("cash", null), baseCurrency) ?: com.terminalwidget.core.CashAccount(currency = baseCurrency)
-        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString("cash", StateCodec.encodeCash(v)).apply() }
+        get() = StateCodec.decodeCash(prefs.getString(own("cash"), null), baseCurrency) ?: com.terminalwidget.core.CashAccount(currency = baseCurrency)
+        set(v) = synchronized(dataLock) { prefs.edit().queue(Dataset.ACCOUNT).putString(own("cash"), StateCodec.encodeCash(v)).apply() }
 
     var ibkrQuery: String
         get() = prefs.getString("ibkr_query", "") ?: ""
@@ -303,6 +396,10 @@ class Store(context: Context) : com.terminalwidget.core.PortfolioRepository {
 
     companion object {
         internal val dataLock = Any()
+        /** the main depot */
+        const val HOME = ""
+        internal val DEPOT_KEYS = listOf("positions", "transactions", "cash", "plans", "rebalance", "plans_waiting", "plans_checked")
+        internal fun depotKey(key: String, depot: String) = if (depot == HOME) key else "$key@$depot"
         // same start list as the desktop widget
         val DEFAULT_WATCHLIST = listOf("NVDA", "ABBN.SW", "MSFT", "AAPL", "AMD", "AMZN")
         private const val K_WATCHLIST = "watchlist"

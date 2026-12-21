@@ -377,4 +377,37 @@ class ScreensTest {
         card("29-diagnose") { com.terminalwidget.app.ui.DiagnosticsList(rows, {}, {}) }
         compose.onAllNodesWithText("1 Punkt prüfen").onFirst().assertIsDisplayed()
     }
+
+    private fun secondDepot() {
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        store.depots = listOf(com.terminalwidget.app.data.DepotRef("d1", "Zweitbroker"))
+        store.of("d1").positions = listOf(Position("AAPL", 10.0, 210.0, "USD"), Position("AMZN", 5.0, 180.0, "USD"))
+    }
+
+    @Test fun switchDepot() {
+        secondDepot()
+        shell("30-depot-zweitbroker", "Depot", "Zweitbroker")
+        compose.onAllNodesWithText("Hauptdepot").onFirst().assertIsDisplayed()
+        org.junit.Assert.assertEquals("d1", Store(ApplicationProvider.getApplicationContext<Application>()).activeDepot)
+    }
+
+    @Test fun manageDepots() {
+        secondDepot()
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("depot:d1")) } }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Verwalten").onFirst().performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Neues Depot").onFirst().assertExists()
+        compose.onAllNodesWithText("Nur auf diesem Handy.").onFirst().assertExists()
+    }
+
+    @Test fun bookingShortcut() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>("booking")
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        compose.waitForIdle()
+        org.junit.Assert.assertNull(open.value)
+        compose.onAllNodesWithText("Buchung", substring = true).onFirst().assertExists()
+    }
 }

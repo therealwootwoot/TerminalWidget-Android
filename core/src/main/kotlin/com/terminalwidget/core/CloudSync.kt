@@ -69,18 +69,20 @@ enum class Dataset(val label: String, vararg val keys: String) {
 enum class Direction { UPLOAD, DOWNLOAD, REVIEW, MERGE }
 data class Difference(val dataset: Dataset, val direction: Direction, val local: Int, val cloud: Int,
                       val onlyLocal: Int, val onlyCloud: Int, val changed: String)
+/** [depot]: phone id of the depot this plan is about ("" = main ledger). [notes]: depots that a confirmed sync creates or takes over. */
 data class SyncPlan(val revision: Revision, val fingerprint: String, val changes: List<Difference>, val first: Boolean,
-                    val mergedAlerts: JsonArray? = null) {
+                    val mergedAlerts: JsonArray? = null, val depot: String = "", val notes: List<String> = emptyList()) {
     fun keepCloud() = changes.associate { it.dataset to Direction.DOWNLOAD }
     val requiresReview get() = first || changes.any { it.direction == Direction.REVIEW }
 }
 
 /** Only disjoint datasets reconcile automatically. Never split the financial ledger. */
 object Reconcile {
-    fun plan(base: Revision?, hashes: Map<Dataset, String>, head: Revision, local: JsonObject, remote: JsonObject, baseAlerts: JsonArray? = null): SyncPlan {
+    fun plan(base: Revision?, hashes: Map<Dataset, String>, head: Revision, local: JsonObject, remote: JsonObject, baseAlerts: JsonArray? = null,
+             scope: Collection<Dataset> = Dataset.entries): SyncPlan {
         require(base == null || head.number > base.number || head == base)
         var merged: JsonArray? = null
-        val changes = Dataset.entries.mapNotNull { d ->
+        val changes = scope.mapNotNull { d ->
             val left = d.slice(local)
             val right = d.slice(remote)
             if (left == right) return@mapNotNull null
@@ -128,7 +130,7 @@ object Reconcile {
             }
         }
         // Desktop group membership is a filter of the master watchlist.
-        if (Dataset.WATCH.slice(remote) != Dataset.WATCH.slice(JsonObject(out))) {
+        if (plan.changes.any { it.dataset == Dataset.WATCH } && Dataset.WATCH.slice(remote) != Dataset.WATCH.slice(JsonObject(out))) {
             val main = out.getValue("Watchlist").jsonArray
             val members = out.getValue("WatchGroups").jsonArray.flatMap { it.jsonObject.getValue("Symbols").jsonArray }
             out["Watchlist"] = JsonArray((main + members).distinct())
@@ -139,7 +141,11 @@ object Reconcile {
 
 /** [alerts] is the last common alert list, null for checkpoints written before 1.5. */
 data class Checkpoint(val revision: Revision, val hashes: Map<Dataset, String>, val alerts: JsonArray? = null)
-data class Approval(val fingerprint: String, val choices: Map<Dataset, Direction>)
+data class Approval(val fingerprint: String, val choices: Map<Dataset, Direction>, val depot: String = "")
+
+/** What belongs to one depot. Everything else exists once per account. */
+val DEPOT_DATASETS = setOf(Dataset.ACCOUNT, Dataset.WEIGHTS)
+fun Collection<Dataset>.only(data: JsonObject): JsonObject = flatMap { it.keys.toList() }.let { keys -> JsonObject(data.filterKeys { it in keys }) }
 
 interface LocalReplica {
     fun snapshot(): JsonObject
@@ -151,21 +157,41 @@ interface LocalReplica {
 
 class SyncFailure(val reason: String) : Exception(reason)
 
-/** Stateless cycle. A lost append response is reconciled against the next head before retry. */
-class CloudCycle(private val server: RevisionStore, private val local: LocalReplica, private val depot: String) {
+/** Keeps the last document, so that several depots of one sync download it once. */
+class CachedRevisions(private val server: RevisionStore) : RevisionStore {
+    private var last: Pair<Revision, String>? = null
+    var appended = false
+        private set
+    override fun head() = server.head()
+    override fun read(revision: Revision) = last?.takeIf { it.first == revision }?.second
+        ?: server.read(revision).also { last = revision to it }
+    override fun append(expected: Long, document: String): Long {
+        val number = server.append(expected, document)
+        last = Revision(number, cloudHash(document)) to document
+        appended = true
+        return number
+    }
+}
+
+/**
+ * Stateless cycle. A lost append response is reconciled against the next head before retry.
+ * With a smaller [scope] the replica only holds those datasets, the rest of the document stays as it is.
+ */
+class CloudCycle(private val server: RevisionStore, private val local: LocalReplica, private val depot: String,
+                 private val scope: Collection<Dataset> = Dataset.entries) {
     fun run(base: Checkpoint?, preview: Boolean = false, approval: Approval? = null): SyncPlan? {
         val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
         if (base != null && head.number <= base.revision.number && head != base.revision)
             throw SyncFailure("Revision rückläufig oder Prüfsumme geändert.")
         val current = local.snapshot()
-        val unchanged = base != null && base.revision == head && Dataset.entries.all { base.hashes[it] == it.hash(current) }
+        val unchanged = base != null && base.revision == head && scope.all { base.hashes[it] == it.hash(current) }
         val document = if (unchanged) null else WidgetDocument.read(server.read(head), head, depot)
-        val remote = document?.data ?: current
-        val plan = Reconcile.plan(base?.revision, base?.hashes.orEmpty(), head, current, remote, base?.alerts)
+        val remote = document?.data?.let(scope::only) ?: current
+        val plan = Reconcile.plan(base?.revision, base?.hashes.orEmpty(), head, current, remote, base?.alerts, scope)
         if (approval != null && approval.fingerprint != plan.fingerprint) throw SyncFailure("Vorschau veraltet. Erneut prüfen.")
         if (preview || (plan.requiresReview && approval == null)) return plan
         val next = Reconcile.resolve(plan, approval?.choices.orEmpty(), current, remote)
-        val upload = if (next != remote) requireNotNull(document).patch(next) else null
+        val upload = if (next != remote) requireNotNull(document).let { it.patch(JsonObject(it.data + next)) } else null
         if (upload != null || next != current) local.prepare(current)
         val revision = if (upload != null) {
             val number = server.append(head.number, upload)
@@ -175,7 +201,7 @@ class CloudCycle(private val server: RevisionStore, private val local: LocalRepl
             if (next != current && server.head() != head) throw SyncFailure("Cloud geändert. Erneut prüfen.")
             head
         }
-        local.install(current, next, Checkpoint(revision, Dataset.entries.associateWith { it.hash(next) }, next.getValue("alerts").jsonArray))
+        local.install(current, next, Checkpoint(revision, scope.associateWith { it.hash(next) }, next["alerts"]?.jsonArray))
         return null
     }
 }

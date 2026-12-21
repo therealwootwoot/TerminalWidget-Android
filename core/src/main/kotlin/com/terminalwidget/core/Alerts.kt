@@ -340,6 +340,17 @@ object Alerts {
         }
     }
 
+    /**
+     * "Remind me again" for an alert that fired: armed again, but quiet until [kind] is over. A trailing
+     * stop keeps its high, so it fires again while the price is still below the stop. Null when the
+     * alert would be expired by then.
+     */
+    fun remind(a: Alert, kind: String, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Alert? {
+        val until = snoozeUntil(kind, nowMs, zone)
+        if (until <= nowMs || isExpired(a, until, zone)) return null
+        return a.copy(triggered = false, snoozeUntil = until)
+    }
+
     /** Short display of what an alert watches (Format-AlertBody). */
     fun describe(a: Alert): String {
         val t = a.target

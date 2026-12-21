@@ -30,10 +30,8 @@ object Repository {
     suspend fun refresh(context: Context): Result = mutex.withLock {
         val store = Store(context)
         // savings plans: due buys once a day, before the quotes so the new shares count
-        if (store.plansChecked != java.time.LocalDate.now().toString() && store.savingsPlans.any { it.active }) {
-            runCatching { SavingsData.run(context) }
-        }
-        val positions = store.positions
+        runCatching { SavingsData.run(context, onlyUnchecked = true) }
+        val positions = store.everyDepot().flatMap { it.positions }
         val alerts = store.alerts
         val alertTickers = alerts.filterNot { it.kind.portfolio }.map { it.ticker }
         val symbols = (store.allWatchlistSymbols() + positions.map { it.ticker } + alertTickers).distinct()
@@ -95,13 +93,14 @@ object Repository {
 
         // alerts: never fire on a cached quote from an earlier round
         val now = System.currentTimeMillis()
-        val current = store.positions
+        val current = store.positions // depot alerts follow the main depot, whatever the app shows
+        val others = store.depots.flatMap { store.of(it.id).positions }
         val targets = store.targets
         val summary = Portfolio.summarize(current, quotes, fx, store.baseCurrency)
             .takeIf { it.incomplete == 0 && current.isNotEmpty() && current.all { p -> p.ticker in live } }
         // Read rules again after network I/O. Serialize the short read/check/write with UI edits.
         val hits = store.checkAlerts(now) { a ->
-            alertContext(a, quotes, live, fx, current, summary, cross, targets)
+            alertContext(a, quotes, live, fx, current, summary, cross, targets, others)
         }
         hits.forEach { Notifier.alert(context, it) }
         Result(fresh.size, failed, hits)
@@ -116,6 +115,8 @@ object Repository {
         summary: com.terminalwidget.core.PortfolioSummary?,
         cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
         targets: Map<String, com.terminalwidget.core.OwnTarget> = emptyMap(),
+        /** positions of the further depots: the average price of a stock only held there */
+        others: List<com.terminalwidget.core.Position> = emptyList(),
     ): AlertContext? {
         val cur = a.currency.uppercase()
         if (a.kind.portfolio) {
@@ -133,7 +134,7 @@ object Repository {
             low52 = q.low52,
             rsi = q.rsi,
             sma = q.sma,
-            avgCost = pos?.let { fx.convert(it.avgPrice, it.currency, cur) },
+            avgCost = (pos ?: others.firstOrNull { it.ticker == a.ticker })?.let { fx.convert(it.avgPrice, it.currency, cur) },
             rsiPeriod = RSI_PERIOD,
             smaPeriod = SMA_PERIOD,
             gapPct = q.gapPct,

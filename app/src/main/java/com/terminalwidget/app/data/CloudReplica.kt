@@ -7,20 +7,27 @@ import kotlinx.serialization.json.*
 import java.io.File
 import java.util.UUID
 
-/** Financial data, queue acknowledgements and the common ancestor share one preference commit. */
-internal class CloudReplica(private val context: Context, private val account: String) : LocalReplica {
+/**
+ * Financial data, queue acknowledgements and the common ancestor share one preference commit.
+ * [depot] "" is the main ledger with everything that exists once per account; another depot has its own
+ * checkpoint and only holds [DEPOT_DATASETS].
+ */
+internal class CloudReplica(private val context: Context, private val account: String, private val depot: String = Store.HOME) : LocalReplica {
+    val scope: Collection<Dataset> = if (depot == Store.HOME) Dataset.entries else DEPOT_DATASETS
+    private val mark = if (depot == Store.HOME) "cloud." else "cloud.depot.$depot."
+    private fun own(key: String) = Store.depotKey(key, depot)
     var changed = false
         private set
-    private val store = Store(context)
+    private val store = Store(context, depot)
     private val prefs = store.prefs
 
     fun checkpoint(): Checkpoint? {
         check(prefs.getString("cloud.account", null) == account)
-        val rev = prefs.getLong("cloud.revision", 0)
+        val rev = prefs.getLong("${mark}revision", 0)
         if (rev == 0L) return null
-        return Checkpoint(Revision(rev, prefs.getString("cloud.checksum", null)!!),
-            Dataset.entries.associateWith { prefs.getString("cloud.hash.$it", null)!! },
-            prefs.getString("cloud.base.alerts", null)?.let { Json.parseToJsonElement(it).jsonArray })
+        return Checkpoint(Revision(rev, prefs.getString("${mark}checksum", null)!!),
+            scope.associateWith { prefs.getString("${mark}hash.$it", null)!! },
+            prefs.getString("${mark}base.alerts", null)?.let { Json.parseToJsonElement(it).jsonArray })
     }
 
     override fun snapshot(): JsonObject = synchronized(Store.dataLock) {
@@ -44,13 +51,28 @@ internal class CloudReplica(private val context: Context, private val account: S
                     "cash" -> StateCodec.encodeCash(store.cash)
                     else -> "{}"
                 }
-                put(k, Json.parseToJsonElement(prefs.getString(k, default)!!))
+                put(k, Json.parseToJsonElement(prefs.getString(if (k in ownKeys) own(k) else k, default)!!))
             }
             val alerts = store.alerts
             require(alerts.size == Json.parseToJsonElement(prefs.getString("alerts", "[]")!!).jsonArray.size)
             put("alerts", Json.parseToJsonElement(StateCodec.encodeAlerts(alerts.filter(WidgetDocument::shared))))
         }
-        WidgetDocument.normalize(raw)
+        scope.only(WidgetDocument.normalize(raw))
+    }
+
+    private val ownKeys = DEPOT_DATASETS.flatMap { it.keys.toList() }.toSet()
+
+    /** Takes a depot of the PC over that this phone does not know yet. Adds only, nothing local is replaced. */
+    fun adopt(ref: DepotRef, data: JsonObject, revision: Revision) {
+        synchronized(Store.dataLock) {
+            check(prefs.getString("cloud.account", null) == account && store.depots.none { it.id == ref.id || it.cloudId == ref.cloudId })
+            val edit = prefs.edit().putString("depots", store.encodeDepots(store.depots + ref))
+            for (key in ownKeys) edit.putString(own(key), data.getValue(key).toString())
+            for (d in DEPOT_DATASETS) edit.putString("${mark}hash.$d", d.hash(data))
+            edit.putLong("${mark}revision", revision.number).putString("${mark}checksum", revision.checksum)
+            if (!edit.commit()) throw SyncFailure("Lokales Speichern fehlgeschlagen.")
+            changed = true
+        }
     }
 
     private fun verify(expected: JsonObject) {
@@ -85,10 +107,10 @@ internal class CloudReplica(private val context: Context, private val account: S
                     val incoming = requireNotNull(StateCodec.decodeAlerts(value.toString()))
                     require(incoming.none { a -> retained.any { it.id == a.id } })
                     edit.putString(key, StateCodec.encodeAlerts(incoming + retained))
-                } else edit.putString(key, value.toString())
-                if (key == "plans") edit.remove("plans_checked").remove("plans_waiting")
+                } else edit.putString(if (key in ownKeys) own(key) else key, value.toString())
+                if (key == "plans") edit.remove(own("plans_checked")).remove(own("plans_waiting"))
             }
-            if (Dataset.WATCH.slice(expected) != Dataset.WATCH.slice(next)) {
+            if (Dataset.WATCH in scope && Dataset.WATCH.slice(expected) != Dataset.WATCH.slice(next)) {
                 val old = store.watchlists
                 val main = old.firstOrNull { it.id == Store.MAIN } ?: old.first()
                 val refs = mutableListOf(main)
@@ -102,10 +124,10 @@ internal class CloudReplica(private val context: Context, private val account: S
                 (old - refs.toSet()).forEach { edit.remove(store.key(it.id)) }
                 edit.putString("wl_lists", refs.joinToString("\n") { "${it.id}|${it.name}" })
             }
-            for ((dataset, hash) in checkpoint.hashes) edit.putString("cloud.hash.$dataset", hash).remove("cloud.pending.$dataset")
-            edit.putString("cloud.base.alerts", checkpoint.alerts?.toString()) // null removes the key
-            edit.putLong("cloud.revision", checkpoint.revision.number)
-                .putString("cloud.checksum", checkpoint.revision.checksum)
+            for ((dataset, hash) in checkpoint.hashes) edit.putString("${mark}hash.$dataset", hash).remove("${mark}pending.$dataset")
+            edit.putString("${mark}base.alerts", checkpoint.alerts?.toString()) // null removes the key
+            edit.putLong("${mark}revision", checkpoint.revision.number)
+                .putString("${mark}checksum", checkpoint.revision.checksum)
                 .putLong("cloud.last", System.currentTimeMillis())
             if (!edit.commit()) throw SyncFailure("Lokales Speichern fehlgeschlagen.")
             changed = expected != next

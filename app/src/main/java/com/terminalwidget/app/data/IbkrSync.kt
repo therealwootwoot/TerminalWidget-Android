@@ -3,9 +3,7 @@ package com.terminalwidget.app.data
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -19,7 +17,6 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.terminalwidget.app.MainActivity
 import com.terminalwidget.app.R
 import com.terminalwidget.core.CashPlanState
 import com.terminalwidget.core.FlexReport
@@ -68,7 +65,7 @@ object IbkrSync {
 
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
-            val store = Store(applicationContext)
+            val store = Store(applicationContext).let { it.of(it.ibkrDepot) }
             val token = store.ibkrToken
             val query = store.ibkrQuery
             if (!store.ibkrAuto || !Ibkr.validToken(token) || !Ibkr.validQuery(query)) return Result.success()
@@ -99,18 +96,12 @@ object IbkrSync {
                 nm.createNotificationChannel(NotificationChannel(CHANNEL, "IBKR-Abgleich", NotificationManager.IMPORTANCE_DEFAULT))
             }
         }
-        val open = PendingIntent.getActivity(
-            context, 7,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(MainActivity.EXTRA_TAB, TAB),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_alert)
             .setContentTitle("IBKR: $n neue Buchung" + if (n == 1) "" else "en")
             .setContentText("Tippen zum Prüfen und Übernehmen.")
             .setAutoCancel(true)
-            .setContentIntent(open)
+            .setContentIntent(Notifier.open(context, TAB))
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(4711, note) }
     }

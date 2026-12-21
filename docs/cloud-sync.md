@@ -24,15 +24,23 @@ Schema 43 uses a closed settings list and a complete file map. Values are inner 
 
 | Area | Representation |
 | --- | --- |
-| Selected portfolio | Root or `depots/<id>/` files for portfolio, transactions, cash and savings plans |
+| Main depot and further depots | Root or `depots/<id>/` files for portfolio, transactions, cash and savings plans |
 | Watchlists | `settings.Watchlist` and `settings.WatchGroups` with Name and Symbols |
 | Goals | `settings.OwnTargets` and `settings.TargetWeights[depot]` |
 | Shared records | `alerts.json`, `drawings.json`, `notes.json` |
-| Shown read-only | Positions of every depot and both simulator accounts (`DesktopView`), kept for offline use in the no-backup directory until sign-out |
-| Preserved on server | Other depots, alert history, snapshots, simulation files, rules and research settings |
+| Shown read-only | Overview of every depot and both simulator accounts (`DesktopView`), kept for offline use in the no-backup directory until sign-out |
+| Preserved on server | Alert history, snapshots, simulation files, rules and research settings |
 | Device only | Android-specific alert conditions, local alert history, credentials, permissions, widget preferences, quotes and UI state |
 
-Android uses one local ledger. Switching the selected depot requires sign-out, sign-in and review. IDs must be unique within their dataset. Malformed or unsupported inputs can stop an entire cycle. For example, a combined alarm with two different currencies cannot be represented faithfully on Android. Review the original on the PC. Never remove a file merely to make validation pass.
+The depot chosen at sign-in is the main depot on the phone. Changing it requires sign-out, sign-in and review. It carries everything that exists once per account. Since 1.6 every further depot has its own ledger and its own checkpoint for account and target weights (`DepotSync`):
+
+- A depot of the PC that the phone does not know is added after the first approved comparison. Nothing local is replaced.
+- A depot created on the phone is written with its contents in one revision, together with its `settings.Depots` entry.
+- Each depot is compared and approved separately. The first one that needs a decision ends the cycle, the others follow after the approval.
+- Names and removal of synced depots are decided on the PC. A depot removed there stays on the phone as a local one and is not created again.
+- An unreadable depot is reported and skipped. Network errors end the cycle and are retried.
+
+IDs must be unique within their dataset. Malformed or unsupported inputs can stop an entire cycle. For example, a combined alarm with two different currencies cannot be represented faithfully on Android. Review the original on the PC. Never remove a file merely to make validation pass.
 
 ## Offline and recovery contract
 

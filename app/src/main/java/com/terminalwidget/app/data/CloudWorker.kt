@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 data class CloudStatus(
     val connected: Boolean = false, val auto: Boolean = false, val revision: Long = 0, val last: Long = 0,
-    val pending: List<Dataset> = emptyList(), val message: String = "", val busy: Boolean = false,
+    val pending: List<String> = emptyList(), val message: String = "", val busy: Boolean = false,
     val paused: Boolean = false, val review: SyncPlan? = null, val depot: String = "", val retries: Int = 0,
 )
 
@@ -30,7 +30,7 @@ object CloudManager {
         if (!status.value.busy) status.value = CloudStatus(
             connected = p.getBoolean("cloud.connected", false), auto = p.getBoolean("cloud.auto", false),
             revision = p.getLong("cloud.revision", 0), last = p.getLong("cloud.last", 0),
-            pending = Dataset.entries.filter { p.getBoolean("cloud.pending.$it", false) },
+            pending = Dataset.entries.filter { p.getBoolean("cloud.pending.$it", false) }.map { it.label } + Store(context).pendingDepots(),
             message = p.getString("cloud.message", "").orEmpty(), review = status.value.review,
             paused = p.getBoolean("cloud.review", false),
             depot = p.getString("cloud.account", "")!!.substringAfterLast('/'), retries = p.getInt("cloud.retries", 0),
@@ -165,6 +165,8 @@ object CloudManager {
                 if (p.getString("cloud.account", null) != server.account) {
                     p.all.keys.filter { it.startsWith("cloud.") }.forEach { edit.remove(it) }
                     Dataset.entries.forEach { edit.putBoolean("cloud.pending.$it", true) }
+                    // depots of another account or main depot stay on the phone, but no longer belong to a depot of the PC
+                    Store(context).let { s -> edit.putString("depots", s.encodeDepots(s.depots.map { it.copy(cloudId = null) })) }
                 }
                 check(edit.putString("cloud.account", server.account).putBoolean("cloud.connected", true)
                     .putBoolean("cloud.auto", false).commit())
@@ -174,19 +176,24 @@ object CloudManager {
 
     suspend fun sync(context: Context, background: Boolean = false, approval: Approval? = null) =
         execute(context, background, if (approval == null) "Revision wird geprüft …" else "Auswahl wird geprüft und angewendet …") {
-            reconcile(context, Supabase.resume(context), !background && approval == null, approval)
+            reconcile(context, Supabase.resume(context), !background && approval == null, approval, Store(context).prefs.getBoolean("cloud.auto", false))
         }
 
-    private suspend fun reconcile(context: Context, server: Supabase, preview: Boolean, approval: Approval?): SyncPlan? {
+    /** What the last cycle has to say about single depots, shown after "Synchronisiert". */
+    private var depotNote = ""
+
+    private suspend fun reconcile(context: Context, server: Supabase, preview: Boolean, approval: Approval?, auto: Boolean = false): SyncPlan? {
         if (preview) status.value = status.value.copy(message = "Cloud und lokale Bereiche werden verglichen …")
-        val local = CloudReplica(context, server.account)
-        val base = local.checkpoint()
-        val plan = CloudCycle(server, local, server.depot).run(base, preview, approval)
-        if (local.changed) {
-            installed.value++
-            com.terminalwidget.app.widget.TickerWidget.updateAll(context)
+        val run = DepotSync(context, server, server.account, server.depot)
+        try {
+            return run.run(preview, approval, auto)
+        } finally {
+            depotNote = run.problems.joinToString(" ")
+            if (run.changed) {
+                installed.value++
+                com.terminalwidget.app.widget.TickerWidget.updateAll(context)
+            }
         }
-        return plan
     }
 
     /** True only for a transient failure that WorkManager should retry. */
@@ -204,7 +211,7 @@ object CloudManager {
                     val message = try {
                         plan = operation()
                         completed = true
-                        if (plan == null) setupMessage ?: "Synchronisiert" else "Bitte Vorschau prüfen"
+                        if (plan == null) setupMessage ?: listOf("Synchronisiert", depotNote).filter { it.isNotEmpty() }.joinToString(". ") else "Bitte Vorschau prüfen"
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Supabase.Companion.RateLimit) {

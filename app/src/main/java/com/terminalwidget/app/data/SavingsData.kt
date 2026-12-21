@@ -12,15 +12,18 @@ import java.time.ZoneOffset
  * position updated like a booked buy. Missed months are caught up (at most 24).
  */
 object SavingsData {
-    /** Returns the number of buys booked. */
-    suspend fun run(context: Context): Int = runAt(context, LocalDate.now()) { url ->
-        History.parseDaily(YahooClient.get(url))
+    /** Books the due buys of every depot, with [onlyUnchecked] of those not checked today. Returns the number of buys booked. */
+    suspend fun run(context: Context, onlyUnchecked: Boolean = false): Int {
+        val today = LocalDate.now()
+        return Store(context).everyDepot()
+            .filter { !onlyUnchecked || (it.plansChecked != today.toString() && it.savingsPlans.any { p -> p.active }) }
+            .sumOf { d -> runAt(context, today, d.depot) { url -> History.parseDaily(YahooClient.get(url)) } }
     }
 
     internal suspend fun runAt(
-        context: Context, today: LocalDate, history: suspend (String) -> com.terminalwidget.core.DailyHistory?,
+        context: Context, today: LocalDate, depot: String = Store.HOME, history: suspend (String) -> com.terminalwidget.core.DailyHistory?,
     ): Int {
-        val store = Store(context)
+        val store = Store(context, depot)
         val originalPlans = store.savingsPlans
         val due = SavingsPlans.due(originalPlans, today)
         if (due.isEmpty()) { store.plansChecked = today.toString(); store.plansWaiting = emptyMap(); return 0 }
@@ -38,7 +41,8 @@ object SavingsData {
             check(store.savePortfolioSnapshot(r.transactions.sortedWith(compareBy({ it.date }, { it.id })), r.positions, r.plans)) {
                 "Savings booking persistence failed"
             }
-            if (r.booked > 0) Notifier.info(context, "Sparplan", if (r.booked == 1) "1 Kauf gebucht – siehe Depot > Buchungen" else "${r.booked} Käufe gebucht – siehe Depot > Buchungen")
+            if (r.booked > 0) Notifier.info(context, "Sparplan" + (store.depots.firstOrNull { it.id == depot }?.let { " · ${it.name}" } ?: ""),
+                if (r.booked == 1) "1 Kauf gebucht" else "${r.booked} Käufe gebucht", tab = "bookings:$depot", button = "Buchungen ansehen")
         }
         store.plansWaiting = r.waiting
         // Once a day is enough when every plan is booked or waits for a reason a retry cannot fix

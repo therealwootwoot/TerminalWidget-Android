@@ -38,7 +38,7 @@ fun CloudSettings(vm: AppViewModel) {
             val stamp = if (status.last == 0L) "noch nie" else DateFormat.getDateTimeInstance().format(Date(status.last))
             Text("Depot ${status.depot} · Revision ${status.revision}\nLetzter Abgleich: $stamp",
                 style = TwType.Label, color = TwColors.Text)
-            Text("Wartend: " + status.pending.joinToString { it.label }.ifEmpty { "keine Änderungen" } +
+            Text("Wartend: " + status.pending.joinToString().ifEmpty { "keine Änderungen" } +
                 " · Fehlversuche: ${status.retries}", style = TwType.Caption, color = TwColors.Muted)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Automatisch herunterladen und hochladen · beim Start und ca. alle 15 Min.", Modifier.weight(1f), color = TwColors.Text, style = TwType.Label)
@@ -69,21 +69,23 @@ fun CloudSettings(vm: AppViewModel) {
             Text("Automatik pausiert. Bitte erneut prüfen.", style = TwType.Caption, color = TwColors.Warn)
         }
         status.review?.let { plan ->
+            if (plan.notes.isNotEmpty()) Text("Nach der Bestätigung: " + plan.notes.joinToString(" "), style = TwType.Label, color = TwColors.Text)
             if (plan.changes.isEmpty()) {
-                Text("Keine Unterschiede · Revision ${plan.revision.number}", color = TwColors.Up, style = TwType.BodyStrong)
-                Text("Der Stand wird erneut geprüft und lokal bestätigt. Kein Upload.", style = TwType.Caption, color = TwColors.Muted)
-                Button(onClick = { vm.cloudCheck(Approval(plan.fingerprint, emptyMap())) }, enabled = !status.busy) {
+                Text((if (plan.notes.isEmpty()) "Keine Unterschiede" else "Sonst keine Unterschiede") + " · Revision ${plan.revision.number}", color = TwColors.Up, style = TwType.BodyStrong)
+                Text("Der Stand wird erneut geprüft und lokal bestätigt." + if (plan.notes.isEmpty()) " Kein Upload." else "", style = TwType.Caption, color = TwColors.Muted)
+                Button(onClick = { vm.cloudCheck(Approval(plan.fingerprint, emptyMap(), plan.depot)) }, enabled = !status.busy) {
                     Text("Stand bestätigen")
                 }
                 return@let
             }
+            val depotName = vm.state.collectAsState().value.takeIf { it.depots.isNotEmpty() }?.depotName(plan.depot)
             var choices by remember(plan.fingerprint) { mutableStateOf(emptyMap<Dataset, Direction>()) }
             var confirm by remember(plan.fingerprint) { mutableStateOf(false) }
             val merges = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.MERGE }
             // a merged list is written to the cloud as well
             val uploads = merges + plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.UPLOAD }
             val unresolved = plan.changes.count { (choices[it.dataset] ?: it.direction) == Direction.REVIEW }
-            Text((if (plan.first) "Erster Vergleich" else "Vorschau") + " · Cloud-Revision ${plan.revision.number}", color = TwColors.Text, style = TwType.BodyStrong)
+            Text((depotName?.let { "$it · " } ?: "") + (if (plan.first) "Erster Vergleich" else "Vorschau") + " · Cloud-Revision ${plan.revision.number}", color = TwColors.Text, style = TwType.BodyStrong)
             Text("Die gewählte Seite ersetzt die andere pro Bereich. Fehlende Einträge werden entfernt. Beim Upload kommen Gruppensymbole auch in die Hauptliste. Vor Änderungen wird eine lokale Kopie erstellt. Bei offener Vorschau pausiert die Automatik.",
                 color = TwColors.Warn, style = TwType.Caption)
             OutlinedButton(onClick = {
@@ -125,7 +127,7 @@ fun CloudSettings(vm: AppViewModel) {
                 }.ifEmpty { "Gemeinsamen Stand bestätigen" }, Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = { TextButton(onClick = {
                     confirm = false
-                    vm.cloudCheck(Approval(plan.fingerprint, choices))
+                    vm.cloudCheck(Approval(plan.fingerprint, choices, plan.depot))
                 }) { Text(if (uploads > 0) "Upload bestätigen" else "Übernehmen") } },
                 dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } },
             )
@@ -174,7 +176,8 @@ private fun CloudAccount(vm: AppViewModel, busy: Boolean) {
             }
         }, singleLine = true, visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation())
     if (!recovery) OutlinedTextField(depot, { depot = it }, Modifier.fillMaxWidth(),
-        label = { Text("Depot-ID · main für Hauptdepot") }, singleLine = true)
+        label = { Text("Hauptdepot am Handy · Depot-ID, sonst main") }, singleLine = true)
+    if (!recovery) Text("Die übrigen Depots vom PC kommen automatisch dazu.", style = TwType.Caption, color = TwColors.Muted)
     Button(onClick = {
         if (recovery) vm.cloudSetup(CloudManager.Setup.RESET, url, key, email, code, password)
         else vm.cloudLogin(url, key, email, password, depot)

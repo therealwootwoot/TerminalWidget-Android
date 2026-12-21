@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,7 @@ fun IbkrSection(
     ui: AppViewModel.IbkrUi, conn: AppViewModel.IbkrConn,
     onFetch: (String, String, Boolean) -> Unit, onFile: () -> Unit,
     onAuto: (Boolean) -> Unit, onDisconnect: () -> Unit, onPending: () -> Unit,
+    depots: List<Pair<String, String>> = emptyList(), onDepot: (String) -> Unit = {},
 ) {
     var setup by remember { mutableStateOf(false) }
     var confirmOff by remember { mutableStateOf(false) }
@@ -100,6 +103,12 @@ fun IbkrSection(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { setup = true }) { Text("Zugang ändern", color = TwColors.Accent) }
             TextButton(onClick = { confirmOff = true }) { Text("Trennen", color = TwColors.Muted) }
+        }
+    }
+    if (depots.isNotEmpty()) {
+        Text("Importe buchen in", style = TwType.Caption, color = TwColors.Muted)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            depots.forEach { (id, name) -> Chip(name, id == conn.depot) { onDepot(id) } }
         }
     }
     if (setup) IbkrSetupSheet(conn.query, onDismiss = { setup = false }, onConnect = { t, q -> setup = false; onFetch(t, q, true) })

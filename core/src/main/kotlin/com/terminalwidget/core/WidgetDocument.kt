@@ -3,7 +3,7 @@ package com.terminalwidget.core
 import kotlinx.serialization.json.*
 
 /** Schema 43, CloudStore.ps1 at 8892d36. Keep opaque desktop files as their original strings. */
-class WidgetDocument private constructor(private val root: JsonObject, private val depot: String) {
+class WidgetDocument private constructor(private val root: JsonObject, private val depot: String, private val escaped: Boolean) {
     private val settings = root.getValue("settings").jsonObject
     private val files = root.getValue("files").jsonObject
     private val prefix = if (depot == "main") "" else "depots/$depot/"
@@ -41,9 +41,9 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
                 else -> f[paths.getValue(k)] = JsonPrimitive(merged.toString())
             }
         }
-        val document = JsonObject(root + mapOf("settings" to JsonObject(s), "files" to JsonObject(f))).toString()
+        val document = write(JsonObject(root + mapOf("settings" to JsonObject(s), "files" to JsonObject(f))), escaped)
         checkContent(document)
-        require(WidgetDocument(parse(document).jsonObject, depot).data == next)
+        require(WidgetDocument(parse(document).jsonObject, depot, escaped).data == next)
         return document
     }
 
@@ -68,6 +68,7 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
 
     companion object {
         private val emptyObject = JsonObject(emptyMap())
+        private val RESERVED = Regex("main|con|nul|prn|aux|com[0-9]|lpt[0-9]")
         internal val fields = "BtFeePct BtSlipPct BtRange BtHistory BtPfSymbols BtPfIndex BtPfTrain BtPfTest RiskRange RiskBench SizeRiskPct SizeFeePct SizeMaxPct RebBand OptRange OptMaxW OptMinW CandSym CandRange TtSyms TtRange TtMonthly TtLump TtFee CrisisRange CrisisFrom CrisisTo HzSym HzMode HzRange BhRange RebMinTrade RebFeePct RebFeeMin RebWhole RebBuyOnly TradeRules RuleDrafts RuleLog PaperBook RuleLast RuleCapital RuleRiskPct RuleStopPct RuleMaxValue RuleSnapshots RuleMaxOpen RuleMaxPerDay RulePauseDd RuleLossStreak PlanSource PlanSymbol PlanRet PlanVol PlanMonthly PlanYears PlanGoal PlanWithdrawFrom PlanWithdraw PlanInflation PlanDiscount GoalAmount GoalDate GoalStartDate GoalStartValue GoalMonthly GoalReturn GoalSnapshots BotEnabled BotPaused BotKill BotSymbols BotCapital BotMaxPosValue BotMaxDayLoss BotMaxOpen BotMaxPerDay BotFeePct BotFeeMin BotSlipPct BotLimitBuffer BotPartialAbove BotLast BotMaxPosPct BotMaxDayLossPct BotMinTrade BotAiMaxPerDay BotExt BotSlipExtPct BotFeeExtMult BotFullLast IdEnabled IdPaused IdKill IdLastTs IdInterval IdTradePre IdTradePost IdSelect IdFrom IdFlatten IdPosPct IdMaxTrades IdMaxDayLossPct IdCapital IdFeePct IdFeeMin IdFeeExtMult IdRequireReportedVolume IdSlipReg IdSlipExt IdMinPrice IdMinBarDollar IdMinSwitchMin IdMaxSwitches IdSwitchMargin IdMaxScan IdScanTopMin IdScanFullMin IdOnline IdUseWatch IdExtraSymbols ScreenerWatch ScreenerWatchLast Depots MainDepotName DepotGoals GoalAllValue GoalAllDividend Watchlist WatchGroups SignalWatch SignalWatchLast PeerGroups RiskFreePct TargetWeights OwnTargets AlertTemplates SavingsCalc ConcentrationWarnPct SmaFastPeriod SmaSlowPeriod RsiPeriod RsiOverbought RsiOversold MaType".split(' ').toSet()
         internal val arrays = "Depots Watchlist TradeRules RuleDrafts RuleSnapshots SignalWatch WatchGroups BtHistory ScreenerWatch".split(' ')
         internal fun paths(ids: List<String>) = buildSet {
@@ -89,7 +90,51 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
             val root = verified(text, revision)
             require(depot == "main" || root.getValue("settings").jsonObject.getValue("Depots").jsonArray
                 .any { it.jsonObject.getValue("Id").jsonPrimitive.content == depot })
-            return WidgetDocument(root, depot)
+            return WidgetDocument(root, depot, escaped(text))
+        }
+
+        /**
+         * Windows PowerShell 5.1 writes ' < > & as \u0027 \u003c \u003e \u0026, PowerShell 7 writes them plainly. The PC
+         * compares the checksum with its own output after taking over a revision, so the phone writes the same style.
+         */
+        private fun escaped(text: String) = text.none { it in "'<>&" }
+        private fun write(root: JsonObject, escaped: Boolean): String = root.toString().let { json ->
+            // outside of strings JSON has none of these characters
+            if (!escaped) json else json.replace("'", "\\u0027").replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+        }
+
+        /** Id and name of every depot, the main one first. */
+        fun depots(text: String, revision: Revision): List<Pair<String, String>> {
+            val settings = verified(text, revision).getValue("settings").jsonObject
+            fun name(e: JsonElement?) = (e as? JsonPrimitive)?.contentOrNull.orEmpty()
+            return listOf("main" to name(settings["MainDepotName"]).ifBlank { "Hauptdepot" }) + settings.getValue("Depots").jsonArray.map {
+                val id = it.jsonObject.getValue("Id").jsonPrimitive.content
+                id to name(it.jsonObject["Name"]).ifBlank { id }
+            }
+        }
+
+        /** The document with one more, still empty depot. Files keep the order of the desktop's Get-CloudPaths. */
+        fun withDepot(text: String, revision: Revision, id: String, name: String): String {
+            val root = verified(text, revision)
+            val settings = root.getValue("settings").jsonObject
+            require(name.isNotBlank() && name.length <= 40 && name.none { it.isISOControl() })
+            val depots = JsonArray(settings.getValue("Depots").jsonArray + buildJsonObject { put("Id", id); put("Name", name) })
+            val files = root.getValue("files").jsonObject
+            val order = paths(depots.map { it.jsonObject.getValue("Id").jsonPrimitive.content })
+            val out = write(JsonObject(root + mapOf(
+                "settings" to JsonObject(settings + ("Depots" to depots)),
+                "files" to JsonObject(order.associateWith { files[it] ?: JsonNull }),
+            )), escaped(text))
+            read(out, Revision(revision.number + 1, cloudHash(out)), id)
+            return out
+        }
+
+        /** Folder-safe id for a new depot (ConvertTo-DepotId), unlike every id in [taken]. */
+        fun depotId(name: String, taken: Collection<String>): String {
+            val s = name.trim().lowercase(java.util.Locale.ROOT).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+                .replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "depot" }.take(40).trim('-')
+            val base = if (s.matches(RESERVED)) "depot-$s" else s
+            return (sequenceOf(base) + generateSequence(2) { it + 1 }.map { "$base-$it" }).first { it !in taken }
         }
 
         private fun verified(text: String, revision: Revision): JsonObject {
@@ -101,7 +146,7 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
             require(settings.keys == fields && arrays.all { settings[it] is JsonArray })
             val ids = settings.getValue("Depots").jsonArray.map { it.jsonObject.getValue("Id").jsonPrimitive.content }
             require(ids.distinct().size == ids.size && ids.all { it.matches(Regex("[a-z0-9][a-z0-9_-]{0,63}")) &&
-                !it.matches(Regex("main|con|nul|prn|aux|com[0-9]|lpt[0-9]")) })
+                !it.matches(RESERVED) })
             val files = root.getValue("files").jsonObject
             require(files.keys == paths(ids) && files.values.all { it is JsonNull || (it is JsonPrimitive && it.isString) })
             return root

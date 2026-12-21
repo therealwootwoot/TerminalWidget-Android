@@ -3,9 +3,7 @@ package com.terminalwidget.app.data
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -19,7 +17,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.terminalwidget.app.MainActivity
 import com.terminalwidget.app.R
 import com.terminalwidget.core.DailyReport
 import com.terminalwidget.core.Portfolio
@@ -114,21 +111,18 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     })
                 }
             }
-            val open = PendingIntent.getActivity(
-                context, 7,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    .putExtra(MainActivity.EXTRA_TAB, "depot"),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val note = if (evening) 9102 else 9101
             val n = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_alert)
                 .setContentTitle(t.title)
                 .setContentText(t.body.lineSequence().first())
                 .setStyle(NotificationCompat.BigTextStyle().bigText(t.body))
                 .setAutoCancel(true)
-                .setContentIntent(open)
+                .setContentIntent(Notifier.open(context, "depot:"))
+                .addAction(if (evening) Notifier.openButton(context, "Märkte", "market", note) else Notifier.openButton(context, "Termine", "events", note))
+                .addAction(Notifier.openButton(context, "Alarme", "alerts", note))
                 .build()
-            runCatching { NotificationManagerCompat.from(context).notify(if (evening) 9102 else 9101, n) }
+            runCatching { NotificationManagerCompat.from(context).notify(note, n) }
         }
 
         /** Shows a report right now (settings: "Probe senden"). */

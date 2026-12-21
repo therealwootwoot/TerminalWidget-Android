@@ -111,7 +111,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (a.kind.portfolio) "Depot" else a.ticker, style = TwType.BodyStrong)
+                    Text(if (!a.kind.portfolio) a.ticker else if (state.depots.isEmpty()) "Depot" else state.homeName, style = TwType.BodyStrong)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.clip(PillShape).background(badge.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 1.dp)) {
                         Text(status.label, style = TwType.Caption.copy(fontSize = 11.sp), color = badge)

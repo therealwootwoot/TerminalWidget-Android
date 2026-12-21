@@ -13,7 +13,7 @@ import com.terminalwidget.core.*
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 
-/** Every desktop depot and both simulators from the last cloud snapshot. Read-only, also offline. */
+/** Every desktop depot and both simulators as in the last cloud snapshot. This view is read-only, also offline. */
 @Composable
 internal fun DesktopOverview(state: AppState) {
     val context = LocalContext.current
@@ -35,7 +35,7 @@ internal fun DesktopOverview(state: AppState) {
         } finally { busy = false }
     }
     if (!connected) return
-    Group(TwIcons.Depot, "Desktop im Überblick", "Alle Depots und beide Simulatoren aus dem letzten Cloud-Stand. Nur lesen: Das Handy ändert hier nichts und sendet keine Aufträge.") {
+    Group(TwIcons.Depot, "Desktop im Überblick", "Alle Depots und beide Simulatoren aus dem letzten Cloud-Stand, nur zum Ansehen. Bearbeiten kannst du die Depots im Tab Depot. Das Handy sendet keine Aufträge.") {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (data.error.isNotEmpty()) Text(data.error, style = TwType.Label, color = TwColors.Warn)
         data.view?.let { DesktopContent(it, data.at, state.base, state.fx, state.quotes + extra) }

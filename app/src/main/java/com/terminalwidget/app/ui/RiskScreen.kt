@@ -65,7 +65,7 @@ private fun calc(state: AppState, data: AppViewModel.RiskData): RiskCalc {
 
 @Composable
 fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
+    LaunchedEffect(state.activeDepot, state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
     val base = state.base
     val c = remember(data, state.summary) { calc(state, data) }
     val s = c.stats
@@ -198,7 +198,7 @@ private val MONTH_SHORT = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O
 /** Rückblick: month table, drawdown episodes, where the depot stands now (desktop 28.3). */
 @Composable
 fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
+    LaunchedEffect(state.activeDepot, state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
     val c = remember(data, state.summary) { calc(state, data) }
     val s = c.stats
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

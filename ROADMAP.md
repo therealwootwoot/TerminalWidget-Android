@@ -36,6 +36,12 @@ desktop data on the phone, a shared engine contract for PowerShell, Android and 
 offline support, security and diagnostics. Not part of 1.5: order execution, a simulator that
 runs on the phone, and editing more than one depot. See docs/ecosystem.md.
 
+## 1.6 scope
+
+Agreed with the project owner on 2026-12-22: quick access through app shortcuts and
+notification buttons, and editing several depots on the phone including cloud sync. Not part
+of 1.6: an English version and a database instead of preferences.
+
 ## RC22 development status
 
 The development branch `development/rc22-stabilization` incorporates PR #2 and the

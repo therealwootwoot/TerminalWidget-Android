@@ -28,7 +28,8 @@ object Backup {
 
     private fun el(s: String): JsonElement = runCatching { Json.parseToJsonElement(s) }.getOrDefault(JsonNull)
 
-    fun encode(store: Store): String {
+    fun encode(active: Store): String {
+        val store = active.of(Store.HOME)
         val o = store.chartOptions
         val snapshot = store.snapshot()
         return buildJsonObject {
@@ -50,6 +51,18 @@ object Backup {
             put("Notes", el(com.terminalwidget.core.TickerMeta.encodeNotes(store.notes)))
             put("SavingsPlans", el(SavingsPlans.encode(snapshot.plans)))
             put("Drawings", el(com.terminalwidget.core.Drawings.encode(store.drawings)))
+            put("Depots", kotlinx.serialization.json.JsonArray(store.depots.map { ref ->
+                val d = store.of(ref.id)
+                val part = d.snapshot()
+                buildJsonObject {
+                    put("Id", ref.id); put("Name", ref.name)
+                    put("Portfolio", el(StateCodec.encodePositions(part.positions)))
+                    put("Transactions", el(StateCodec.encodeTransactions(part.transactions)))
+                    put("SavingsPlans", el(SavingsPlans.encode(part.plans)))
+                    put("Cash", el(StateCodec.encodeCash(d.cash)))
+                    put("RebalanceTargets", el(Planner.encodeTargets(d.rebalanceTargets)))
+                }
+            }))
             put("Settings", buildJsonObject {
                 put("Currency", store.baseCurrency)
                 put("Timeframe", store.timeframe.name)
@@ -70,7 +83,27 @@ object Backup {
 
     /** Replaces the app data with the backup. Returns a German summary, or null when it cannot be read. */
     fun restore(store: Store, text: String): String? = synchronized(Store.dataLock) {
-        restoreLocked(store, text)
+        restoreLocked(store.of(Store.HOME), text)
+    }
+
+    /** The further depots of a backup as ready preference values, or null when one of them would lose data. */
+    private fun depots(raw: JsonElement): List<Pair<DepotRef, Map<String, String>>>? {
+        val rows = raw as? kotlinx.serialization.json.JsonArray ?: return null
+        val out = rows.map { e ->
+            val o = e as? JsonObject ?: return null
+            fun string(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            val id = string("Id")?.takeIf { it.matches(Regex("[a-z0-9]{1,40}")) } ?: return null
+            fun <T> same(key: String, decode: (String) -> T?, encode: (T) -> String): String? =
+                runCatching { decode(o[key].toString())?.let(encode) }.getOrNull()?.takeIf { el(it) == o[key] }
+            DepotRef(id, string("Name") ?: return null) to mapOf(
+                "positions" to (same("Portfolio", StateCodec::decodePositions, StateCodec::encodePositions) ?: return null),
+                "transactions" to (same("Transactions", StateCodec::decodeTransactions, StateCodec::encodeTransactions) ?: return null),
+                "plans" to (same("SavingsPlans", SavingsPlans::decode, SavingsPlans::encode) ?: return null),
+                "cash" to (same("Cash", { StateCodec.decodeCash(it) }, StateCodec::encodeCash) ?: return null),
+                "rebalance" to (same("RebalanceTargets", Planner::decodeTargets, Planner::encodeTargets) ?: return null),
+            )
+        }
+        return out.takeIf { l -> l.map { it.first.id }.toSet().size == l.size }
     }
 
     private fun restoreLocked(store: Store, text: String): String? {
@@ -112,7 +145,18 @@ object Backup {
                 Triple(id, name, symbols)
             }
         }
+        // backups before 1.6 know one depot only: the others then stay as they are
+        val depots = o["Depots"]?.let { depots(it) ?: return null }
         if (!store.savePortfolioSnapshot(tx, pos, plans ?: store.savingsPlans)) return null
+        if (depots != null) {
+            val known = store.depots
+            // the next sync lists the depots of the PC again, one missing here comes back
+            val edit = store.prefs.edit().remove("cloud.depots.seen")
+            known.forEach { store.dropDepot(edit, it.id) }
+            edit.putString("depots", store.encodeDepots(depots.map { (ref, _) -> ref.copy(cloudId = known.firstOrNull { it.id == ref.id }?.cloudId) }))
+            depots.forEach { (ref, values) -> values.forEach { (k, v) -> edit.putString(Store.depotKey(k, ref.id), v) } }
+            if (!edit.commit()) return null
+        }
         if (store.prefs.contains("cloud.account")) {
             store.prefs.edit().putBoolean("cloud.review", true)
                 .putString("cloud.message", "Sicherung geladen. Vor dem Abgleich erneut prüfen.").apply()
@@ -151,6 +195,7 @@ object Backup {
             str("IbkrQueryId")?.let { store.ibkrQuery = it }
             (s["IbkrSymbols"] as? JsonObject)?.let { m -> store.ibkrSymbols = m.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.filterValues { it.isNotEmpty() } }
         }
-        return "Sicherung geladen: ${wl?.size ?: 0} Watchlist-Werte, ${pos.size} Positionen, ${tx.size} Buchungen, ${al?.size ?: 0} Alarme"
+        return "Sicherung geladen: ${wl?.size ?: 0} Watchlist-Werte, ${pos.size} Positionen, ${tx.size} Buchungen, ${al?.size ?: 0} Alarme" +
+            if (depots.isNullOrEmpty()) "" else ", ${depots.size + 1} Depots"
     }
 }

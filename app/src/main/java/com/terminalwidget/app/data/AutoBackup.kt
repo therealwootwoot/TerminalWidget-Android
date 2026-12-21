@@ -83,7 +83,7 @@ object AutoBackup {
             if (run(applicationContext)) return Result.success()
             if (store.backupEncrypted && store.backupPass.isEmpty()) {
                 // retrying cannot help: the password has to be entered again
-                Notifier.info(applicationContext, "Automatische Sicherung angehalten", store.autoBackupError)
+                Notifier.info(applicationContext, "Automatische Sicherung angehalten", store.autoBackupError, tab = "backup", button = "Passwort eingeben")
                 return Result.success()
             }
             return Result.retry()

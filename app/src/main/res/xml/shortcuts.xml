@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app icon. The targets are the same as in MainActivity.EXTRA_TAB. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="watchlist"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_watchlist"
+        android:shortcutShortLabel="@string/shortcut_watchlist"
+        android:shortcutLongLabel="@string/shortcut_watchlist_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.terminalwidget.app"
+            android:targetClass="com.terminalwidget.app.MainActivity">
+            <extra
+                android:name="tab"
+                android:value="watchlist" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="depot"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_depot"
+        android:shortcutShortLabel="@string/shortcut_depot"
+        android:shortcutLongLabel="@string/shortcut_depot_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.terminalwidget.app"
+            android:targetClass="com.terminalwidget.app.MainActivity">
+            <extra
+                android:name="tab"
+                android:value="depot" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="alerts"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_alerts"
+        android:shortcutShortLabel="@string/shortcut_alerts"
+        android:shortcutLongLabel="@string/shortcut_alerts_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.terminalwidget.app"
+            android:targetClass="com.terminalwidget.app.MainActivity">
+            <extra
+                android:name="tab"
+                android:value="alerts" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="booking"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_booking"
+        android:shortcutShortLabel="@string/shortcut_booking"
+        android:shortcutLongLabel="@string/shortcut_booking_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.terminalwidget.app"
+            android:targetClass="com.terminalwidget.app.MainActivity">
+            <extra
+                android:name="tab"
+                android:value="booking" />
+        </intent>
+    </shortcut>
+</shortcuts>
