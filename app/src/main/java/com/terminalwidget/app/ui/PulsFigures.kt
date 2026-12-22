@@ -20,18 +20,10 @@ import com.terminalwidget.core.PulsMood.DOZE
 import com.terminalwidget.core.PulsMood.HAPPY
 import com.terminalwidget.core.PulsMood.NERVOUS
 import com.terminalwidget.core.PulsMood.SHIVER
-import com.terminalwidget.core.tr
+import com.terminalwidget.core.PulsFigure
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
-
-/** What Puls looks like. Every figure shows at a glance whether it goes up or down. */
-internal enum class PulsFigure(val label: String) {
-    COMET(tr("Komet")), ROBOT(tr("Roboter")), ROCKET(tr("Rakete")), LINE(tr("Linie"));
-
-    /** Height of the drawing for a width of 1. */
-    val ratio get() = if (this == LINE) 0.64f else 0.8f
-}
 
 /** Where the movement stands. [t]: seconds since it began, 0 at rest. */
 internal class PulsMotion(val t: Float, hop: Boolean) {
@@ -119,13 +111,21 @@ private fun DrawScope.face(mood: PulsMood, gap: Float, ink: Color, white: Color,
 }
 
 /** Draws on a field of 120 x 96. */
-internal fun DrawScope.pulsFigure(figure: PulsFigure, mood: PulsMood, m: PulsMotion) {
+internal fun DrawScope.pulsFigure(figure: PulsFigure, mood: PulsMood, m: PulsMotion, extreme: Boolean = false) {
     val unit = size.width / 120f
     withTransform({ scale(unit, unit, Offset.Zero) }) {
+        if (extreme) {
+            if (mood == DANCE) {
+                val rise = m.wave(1.4f) * 2f
+                placed(0f, rise) { line("M8 32l11 -12 11 12M8 20l11 -12 11 12", spark, 4f) }
+            } else {
+                placed(m.wave(4f), 0f) { line("M12 56v17m0 9v1M24 50v20m0 10v1", Color(0xFFE23B55), 5f) }
+            }
+        }
         when (figure) {
             PulsFigure.ROBOT -> robot(mood, m)
             PulsFigure.ROCKET -> rocket(mood, m)
-            else -> comet(mood, m)
+            PulsFigure.COMET -> comet(mood, m)
         }
     }
 }

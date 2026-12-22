@@ -1668,6 +1668,7 @@ internal fun englishTexts(): Map<String, String> = HashMap<String, String>(3284)
     en7(m)
     en8(m)
     en9(m)
+    en26(m)
 }
 
 // ---- 2.0 ----
@@ -1788,4 +1789,43 @@ private fun en9(m: HashMap<String, String>) {
     m["Gilt für Sprüche, Animationen und Puls. Benachrichtigungen bleiben sachlich."] = "Applies to the sayings, animations and Puls. Notifications stay factual."
     m["So klingt das: {0}"] = "It sounds like this: {0}"
     m["An schlechten Tagen gibt es keinen Spruch."] = "No saying on bad days."
+}
+
+private fun en26(m: HashMap<String, String>) {
+    m["Puls ist außer sich vor Freude"] = "Puls is overjoyed"
+    m["Puls ist erschrocken"] = "Puls is startled"
+    m["Ein kräftiger Sprung."] = "A big jump."
+    m["Heute deutlich im Plus."] = "Well up today."
+    m["Heute geht’s treppab."] = "Taking the stairs down today."
+    m["Einmal durchatmen."] = "Take a breath."
+    m["Auch Kometen ziehen mal einen Bogen. Durchatmen."] = "Even comets take a detour. Take a breath."
+    m["Pausenmodus bereit. Nimm dir einen Moment."] = "Pause mode ready. Take a moment."
+    m["Holpriger Flug. Wir atmen zusammen durch."] = "Bumpy flight. Let's take a breath together."
+    m["Huch! Mein Schweif kommt kaum hinterher!"] = "Whoa! My tail can barely keep up!"
+    m["Was für ein Höhenflug!"] = "What a climb!"
+    m["Siehst du meinen goldenen Schweif?"] = "See my golden tail?"
+    m["Ein kleiner Funke nach oben."] = "A little spark on the way up."
+    m["Ich döse noch eine Umlaufbahn."] = "I'll nap for one more orbit."
+    m["Kleine Delle in der Flugbahn."] = "A little dip in my orbit."
+    m["Mein Schweif macht Zickzack."] = "My tail is zigzagging."
+    m["Wer hat die Schwerkraft aufgedreht?"] = "Who turned up gravity?"
+    m["Freudenspeicher voll. Starte Freudentanz!"] = "Joy buffer full. Starting happy dance!"
+    m["Freude bei 100 Prozent."] = "Joy at 100 percent."
+    m["Tanzprogramm gestartet."] = "Dance routine started."
+    m["Lächeln aktiviert."] = "Smile enabled."
+    m["Energiesparmodus aktiv."] = "Power saving mode on."
+    m["Ein kleines Minus im System."] = "A small minus in the system."
+    m["Meine Schrauben klappern."] = "My bolts are rattling."
+    m["Schwerkrafttest bestanden. Leider."] = "Gravity test passed. Unfortunately."
+    m["Hallo Mond! Wo war die Ausfahrt?"] = "Hello Moon! Where was my exit?"
+    m["Die Wolken liegen unter uns!"] = "The clouds are below us!"
+    m["Wir haben abgehoben!"] = "We have lift-off!"
+    m["Die Nase zeigt nach oben."] = "Nose pointing up."
+    m["Triebwerke im Leerlauf."] = "Engines idling."
+    m["Leichte Turbulenzen."] = "Light turbulence."
+    m["Wo ist mein Sicherheitsgurt?"] = "Where's my seat belt?"
+    m["Das war die Expressroute zur Erde!"] = "That was the express route back to Earth!"
+    m["Noch keine Tagesänderung"] = "No daily change yet"
+    m["Puls im Chart"] = "Puls on charts"
+    m["Für einen Spruch auf Puls tippen."] = "Tap Puls for a saying."
 }
