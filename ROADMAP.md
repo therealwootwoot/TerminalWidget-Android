@@ -65,23 +65,17 @@ number and duration of background jobs, because Android does not tell an app its
 
 ## 2.0 to 3.0 plan
 
-On 2026-12-22 the project owner chose the start page "Heute" as the goal of 3.0 and asked for
-bigger, bolder features in the versions. The contents below are proposed. Each version still
-needs explicit approval before it is built. 2.1 to 2.4 can be swapped or dropped. Before 2.0,
-1.5 to 1.9 are released after the owner's phone test and a cloud sync test with sample data.
+Direction by the project owner on 2026-12-22: keep the app light and fun. Earlier drafts with
+larger features were rejected. The contents below are proposed, and each version needs explicit
+approval before it is built. The owner's phone test of 1.9 comes first.
 
-| Version | Headline feature | Also |
-| --- | --- | --- |
-| 2.0 | Live depot: opt-in display on the lock screen during trading hours | Follow an alert, full-screen trading day page, quick settings tile |
-| 2.1 | Depot simulator: try trades on a copy and see risk, goal, tax and crisis effects | Shadow depot on real prices, goal plan, check of a new holding, holding period, optimizer |
-| 2.2 | Trade film and chart training on anonymous past charts | Trade journal of the PC (read-only), trade review, behaviour check, position size |
-| 2.3 | Rule workshop: build a rule from blocks, see and test it on past prices | Rule watch, price archive, larger screener, ideas with reasons |
-| 2.4 | The duel: own depot against the bots, the S&P 500 and a plain savings plan | Bot events with reasons, read-only, notifications after a sync |
-| 3.0 | "Heute": prioritised list with reasons, effects shown in advance and a record of how good past hints were | Next savings instalment, spoken briefing, weekly review, widget. The previous start page stays available |
+| Version | Proposed scope |
+| --- | --- |
+| 2.0 Light | Three depot sections and "Mehr", a calm chart with one button for its options, one short settings page, last known figures at once on start |
+| 2.5 Fun | Milestones, depot weather, a picture to share without amounts, colour worlds, haptics and smooth transitions that can be switched off |
+| 3.0 Ten seconds | A start page of at most three cards: how the depot stands, what moved, what is coming up. A short weekly review on Sundays |
 
-Not planned without a new decision by the owner: orders to a paper account from the phone,
-headlines that explain price moves, an AI assistant. Not part of this plan: real-money orders,
-controlling bots or their emergency stop from the phone, the Play Store and a tablet layout.
+Which specialist features move behind "Mehr" or are removed is for the owner to decide.
 
 ## RC22 development status
 
