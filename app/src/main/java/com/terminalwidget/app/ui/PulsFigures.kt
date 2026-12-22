@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import com.terminalwidget.core.Playfulness
 import com.terminalwidget.core.PulsMood
 import com.terminalwidget.core.PulsMood.DANCE
 import com.terminalwidget.core.PulsMood.DOZE
@@ -38,7 +39,8 @@ internal class PulsMotion(val t: Float, hop: Boolean) {
     val live = if (t <= 0f) 0f else minOf(1f, t / 0.4f, (PULS_MOVE - t).coerceAtLeast(0f) / 0.6f)
     /** Height of the jump after a tap. */
     val jump = if (hop && t < 0.6f) abs(sin(t / 0.6f * PI.toFloat())) * 9f else 0f
-    fun wave(hz: Float, shift: Float = 0f) = live * sin((t * hz + shift) * 2 * PI.toFloat())
+    private val strength = when (Display.style.play) { Playfulness.SUBTLE -> 0.5f; Playfulness.CLEAR -> 1f; Playfulness.CRAZY -> 1.4f }
+    fun wave(hz: Float, shift: Float = 0f) = live * strength * sin((t * hz + shift) * 2 * PI.toFloat())
 }
 
 private val Ink = Color(0xFF17202E)

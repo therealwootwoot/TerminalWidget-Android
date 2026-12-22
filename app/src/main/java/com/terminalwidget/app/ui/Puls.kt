@@ -1,6 +1,7 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.terminalwidget.app.AppState
+import com.terminalwidget.core.Playfulness
 import com.terminalwidget.core.PulsMood
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -37,9 +40,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal fun AppState.pulsMood(): PulsMood = PulsMood.of(
+/** Change of the day in percent: of the depot, without one the average of the watchlist. */
+internal fun AppState.dayChange(): Double? = PulsMood.change(
     summary.dayPct.takeIf { positions.isNotEmpty() }, watchlist.map { quotes[it]?.changePct },
 )
+
+internal fun AppState.pulsMood(): PulsMood = PulsMood.of(dayChange())
 
 /** The mascot, unless it is switched off in the settings. */
 @Composable
@@ -48,11 +54,14 @@ internal fun PulsOf(state: AppState, modifier: Modifier = Modifier, width: Dp = 
 }
 
 internal const val PULS_MOVE = 9f
-private const val REST = 14_000L
+/** Pause between two dances in ms. */
+private val rest get() = when (Display.style.play) { Playfulness.SUBTLE -> 40_000L; Playfulness.CLEAR -> 14_000L; Playfulness.CRAZY -> 5_000L }
+private const val SPIN = 0.7f
 
 /**
  * "Puls", drawn as the [figure] chosen in the settings.
- * It moves for a few seconds, then rests, so an open page does not draw all the time. Nothing moves when
+ * It moves for a few seconds, then rests, so an open page does not draw all the time. The control for the fun sets how
+ * far it moves and how long it rests; at the top end a tap makes it spin. Nothing moves when
  * animations are switched off in Android.
  */
 @Composable
@@ -67,11 +76,13 @@ internal fun Puls(mood: PulsMood, modifier: Modifier = Modifier, width: Dp = 84.
             val start = withInfiniteAnimationFrameNanos { it }
             do { time = (withInfiniteAnimationFrameNanos { it } - start) / 1e9f } while (time < PULS_MOVE)
             time = 0f
-            delay(REST)
+            delay(rest)
         }
     }
     Canvas(
-        modifier.width(width).height(width * figure.ratio).named(mood.label).pointerInput(Unit) {
+        modifier.width(width).height(width * figure.ratio).named(mood.label).graphicsLayer {
+            if (taps > 0 && time in 0.001f..SPIN && Display.style.play == Playfulness.CRAZY) rotationZ = 360f * FastOutSlowInEasing.transform(time / SPIN)
+        }.pointerInput(Unit) {
             detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); taps++ }
         },
     ) { puls(figure, mood, PulsMotion(time, hop = taps > 0)) }

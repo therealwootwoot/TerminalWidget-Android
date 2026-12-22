@@ -22,6 +22,9 @@ enum class PulsMood(val label: String) {
 
         /** The depot decides; without one it is the average of the watchlist. */
         fun of(depotPct: Double?, watchlist: List<Double?>): PulsMood =
-            of(depotPct ?: watchlist.filterNotNull().takeIf { it.isNotEmpty() }?.average())
+            of(change(depotPct, watchlist))
+
+        fun change(depotPct: Double?, watchlist: List<Double?>): Double? =
+            depotPct ?: watchlist.filterNotNull().takeIf { it.isNotEmpty() }?.average()
     }
 }

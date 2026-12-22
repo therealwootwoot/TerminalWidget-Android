@@ -20,6 +20,15 @@ import java.time.LocalDate
 
 @Composable
 internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(state) { CloudManager.observe(app) }
+    if (Display.style.glance) Glance(state, vm, open, navigate) else Overview(state, vm, open, navigate)
+}
+
+/** The tiles, chosen and sorted by the person. */
+@Composable
+private fun Overview(state: AppState, vm: AppViewModel, open: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val style = Display.style
     var editing by rememberSaveable { mutableStateOf(false) }
     if (editing) DashboardEditor { editing = false }
@@ -27,8 +36,6 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
     val cloud by CloudManager.status.collectAsStateWithLifecycle()
     val showMarket = Module.MARKET in style.modules || Module.REGIME in style.modules
     val sectors = Module.REGIME in style.modules
-    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    LaunchedEffect(state) { CloudManager.observe(app) }
     LaunchedEffect(showMarket, sectors) { if (showMarket) vm.markets.loadMarket(overview = true, sectors = sectors) }
     Refreshable(state.refreshing, { vm.refresh(); if (showMarket) vm.markets.loadMarket(true, overview = true, sectors = sectors) }) {
         LazyVerticalGrid(GridCells.Adaptive(320.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -60,18 +67,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                                 quotes.isEmpty() && loading -> repeat(3) { Skeleton(Modifier.fillMaxWidth().height(36.dp)) }
                                 else -> symbols.forEach { symbol ->
                                     val q = quotes[symbol] ?: state.quotes[symbol]
-                                    Row(Modifier.fillMaxWidth().pressable({ open(symbol) }).heightIn(min = 48.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Text(Markets.names[symbol] ?: symbol, Modifier.weight(1f), style = TwType.BodyStrong,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        if (q != null) {
-                                            if (!style.compact) {
-                                                Sparkline(q.spark, TwColors.forChange(q.changePct), Modifier.width(48.dp).height(22.dp))
-                                            }
-                                            LiveText(Fmt.price(q.price), q.price, TwType.Num, Modifier.padding(horizontal = 6.dp))
-                                            ChangePill(q.changePct)
-                                        } else Hint(tr("Kein Kurs"))
-                                    }
+                                    QuoteRow(symbol, q, open)
                                 }
                             }
                         }
@@ -87,10 +83,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                             last.ticker.ifBlank { tr("Depot") } + " · " + Privacy.mask(Alerts.describe(last)))
                     }
                     Module.EVENTS -> Panel(tr("Nächste Termine"), TwIcons.Receipt, { navigate(Tab.Market, true) }) {
-                        val events = remember(state.events, state.watchlist, state.listSymbols, state.positions, LocalDate.now()) {
-                            val symbols = state.listSymbols.values.flatten() + state.watchlist + state.positions.map { it.ticker }
-                            Events.calendar(state.events, symbols.distinct(), days = 60).take(3)
-                        }
+                        val events = nextDates(state).take(3)
                         if (events.isEmpty()) Hint(tr("Keine bekannten Termine in den nächsten 60 Tagen"))
                         events.forEach { e ->
                             Row(Modifier.fillMaxWidth().pressable({ open(e.ticker) }).heightIn(min = 48.dp),
@@ -118,13 +111,41 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(24.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                TextButton(onClick = { Display.save(context, Display.style.copy(glance = true)) }, Modifier.padding(bottom = 24.dp)) { Text(tr("Zur Startseite „Ein Blick“")) }
+            }
         }
     }
 }
 
+/** One symbol with its price; [name] adds the name of the company below the symbol. */
 @Composable
-private fun Panel(title: String, icon: ImageVector, onOpen: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+internal fun QuoteRow(symbol: String, q: Quote?, open: (String) -> Unit, modifier: Modifier = Modifier, name: Boolean = false) {
+    Row(modifier.fillMaxWidth().pressable({ open(symbol) }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(Markets.names[symbol] ?: symbol, style = TwType.BodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (name && q != null && q.name.isNotBlank() && q.name != symbol) Text(q.name, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (q != null) {
+            if (!Display.style.compact) {
+                Sparkline(q.spark, TwColors.forChange(q.changePct), Modifier.width(48.dp).height(22.dp))
+            }
+            LiveText(Fmt.price(q.price), q.price, TwType.Num, Modifier.padding(horizontal = 6.dp))
+            ChangePill(q.changePct)
+        } else Hint(tr("Kein Kurs"))
+    }
+}
+
+/** Known dates of everything in the depot and the lists. */
+@Composable
+internal fun nextDates(state: AppState): List<CalendarEntry> =
+    remember(state.events, state.watchlist, state.listSymbols, state.positions, LocalDate.now()) {
+        val symbols = state.listSymbols.values.flatten() + state.watchlist + state.positions.map { it.ticker }
+        Events.calendar(state.events, symbols.distinct(), days = 60)
+    }
+
+@Composable
+internal fun Panel(title: String, icon: ImageVector, onOpen: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
     TwCard(onClick = onOpen) {
         Row(Modifier.fillMaxWidth().semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(19.dp), tint = TwColors.Accent)
@@ -137,4 +158,4 @@ private fun Panel(title: String, icon: ImageVector, onOpen: () -> Unit, body: @C
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, style = TwType.Label, color = TwColors.Muted)
+internal fun Hint(text: String) = Text(text, style = TwType.Label, color = TwColors.Muted)

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.core.Fmt
@@ -65,7 +66,7 @@ fun depotSeries(sum: PortfolioSummary, points: Int = 60): List<Double> {
 
 /** Depot summary on the start screen: value, today, 5-day line you can scrub. Tap opens the depot. */
 @Composable
-fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modifier, chart: Dp = 96.dp) {
     val sum = state.summary
     val series = remember(sum) { depotSeries(sum) }
     var scrub by remember { mutableStateOf<Int?>(null) }
@@ -94,7 +95,7 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
             }
         }
         if (series.size > 1) {
-            HeroChart(series, color, Modifier.fillMaxWidth().height(96.dp).padding(top = 12.dp).named(tr("Verlauf des Depotwerts")), onScrub = { scrub = it })
+            HeroChart(series, color, Modifier.fillMaxWidth().height(chart).padding(top = 12.dp).named(tr("Verlauf des Depotwerts")), onScrub = { scrub = it })
         } else Spacer(Modifier.height(18.dp))
     }
 }

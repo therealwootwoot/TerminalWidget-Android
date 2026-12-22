@@ -6,7 +6,9 @@ Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widget
 
 ## Neu in 2.5.0
 
-- **Puls** gibt es jetzt als Komet, Roboter oder Rakete, dazu weiter die Linie aus 2.0.
+- **Startseite „Ein Blick“** mit Puls, Depot und ganzer Watchlist und einer Zeile, was heute los ist. Die Übersicht mit Kacheln bleibt wählbar.
+- **Sprüche zum Tag**, ein Regler für die Verspieltheit und ein eigener Ton für schlechte Tage.
+- **Puls** als Komet, Roboter oder Rakete, dazu weiter die Linie aus 2.0.
 
 [Versionshinweise](release-notes/2.5.0.md)
 
