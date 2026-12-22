@@ -59,6 +59,7 @@ import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Quote
+import com.terminalwidget.core.TickerMood
 
 private val SORTS = listOf("" to tr("Eigene Reihenfolge"), "Tag %" to tr("Tagesänderung"), "Ticker" to "Name A–Z", "Kurs" to tr("Kurs"), "Ext %" to tr("Vor-/Nachbörse"), "RSI" to "RSI", "52W-H" to tr("Abstand 52W-Hoch"), "Markt" to tr("Marktstatus"), "Ziel" to tr("Abstand Zielkurs"), "Gap" to tr("Eröffnungslücke"))
 
@@ -287,8 +288,15 @@ private fun WatchRow(
                             Box(Modifier.size(6.dp).clip(CircleShape).background(TwColors.Accent))
                         }
                     }
-                    if (quote != null) Text(quote.name, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    else Text(tr("Kein Kurs"), style = TwType.Caption, color = TwColors.Muted)
+                    if (quote != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(quote.name, Modifier.weight(1f, fill = false), style = TwType.Caption, color = TwColors.Muted,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val style = Display.style
+                        if (style.puls && style.watchPuls) TickerMood.of(day)?.let { mood ->
+                            // No animation clock or tap handler per row. The row already announces the percentage.
+                            PulsStill(style.figure, if (compact) 22.dp else 28.dp, mood.pose, mood.extreme, Modifier.padding(start = 3.dp))
+                        }
+                    } else Text(tr("Kein Kurs"), style = TwType.Caption, color = TwColors.Muted)
                 }
                 if (!compact) {
                     Box(Modifier.width(64.dp).height(30.dp)) {

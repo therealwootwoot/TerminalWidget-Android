@@ -53,6 +53,7 @@ internal data class Appearance(
     val play: Playfulness = Playfulness.CLEAR,
     val badDays: BadDayTone = BadDayTone.CHEER,
     val chartPuls: Boolean = true,
+    val watchPuls: Boolean = true,
 ) {
     val gap get() = if (compact) 8.dp else 14.dp
     val inset get() = if (compact) 10.dp else 16.dp
@@ -106,7 +107,8 @@ internal object Display {
             PulsFigure.restore(p.getString("puls_figure", null)),
             p.getBoolean("glance", true), Playfulness.entries.find { it.name == p.getString("play", null) } ?: Playfulness.CLEAR,
             BadDayTone.entries.find { it.name == p.getString("bad_days", null) } ?: BadDayTone.CHEER,
-            chartPuls = p.getBoolean("chart_puls", true))
+            chartPuls = p.getBoolean("chart_puls", true),
+            watchPuls = p.getBoolean("watch_puls", true))
     }
     fun save(context: Context, next: Appearance) {
         style = next
@@ -114,6 +116,7 @@ internal object Display {
             .putInt("accent", next.accent).putBoolean("compact", next.compact).putBoolean("theme_auto", next.auto)
             .putBoolean("haptic", next.haptic).putBoolean("puls", next.puls)
             .putBoolean("chart_puls", next.chartPuls)
+            .putBoolean("watch_puls", next.watchPuls)
             .putString("puls_figure", next.figure.name).putBoolean("glance", next.glance)
             .putString("play", next.play.name).putString("bad_days", next.badDays.name)
             .putString("modules", next.modules.joinToString(",") { it.name }).apply()
@@ -147,6 +150,7 @@ internal fun AppearanceSettings() {
         SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
         if (s.puls) {
             SwitchRow(tr("Puls im Chart"), s.chartPuls, tr("Für einen Spruch auf Puls tippen.")) { Display.save(context, s.copy(chartPuls = it)) }
+            SwitchRow(tr("Mini-Puls in der Watchlist"), s.watchPuls, tr("Zeigt die Tagesstimmung neben dem Namen, ganz ohne Bewegung.")) { Display.save(context, s.copy(watchPuls = it)) }
             FigurePicker(s.figure) { Display.save(context, s.copy(figure = it)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 84.dp)

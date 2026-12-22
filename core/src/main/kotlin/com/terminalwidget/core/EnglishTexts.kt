@@ -1828,4 +1828,6 @@ private fun en26(m: HashMap<String, String>) {
     m["Noch keine Tagesänderung"] = "No daily change yet"
     m["Puls im Chart"] = "Puls on charts"
     m["Für einen Spruch auf Puls tippen."] = "Tap Puls for a saying."
+    m["Mini-Puls in der Watchlist"] = "Mini Puls on the watchlist"
+    m["Zeigt die Tagesstimmung neben dem Namen, ganz ohne Bewegung."] = "Shows the day’s mood next to the name without animation."
 }
