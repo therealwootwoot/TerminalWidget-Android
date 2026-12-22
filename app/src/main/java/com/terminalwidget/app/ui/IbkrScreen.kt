@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.IbkrFeature
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Ibkr
 import com.terminalwidget.core.PlanState
@@ -50,7 +51,7 @@ import com.terminalwidget.core.Transaction
 /** Settings block for the IBKR connection (Flex Web Service, read only): status, fetch, daily sync, setup. */
 @Composable
 fun IbkrSection(
-    ui: AppViewModel.IbkrUi, conn: AppViewModel.IbkrConn,
+    ui: IbkrFeature.IbkrUi, conn: IbkrFeature.IbkrConn,
     onFetch: (String, String, Boolean) -> Unit, onFile: () -> Unit,
     onAuto: (Boolean) -> Unit, onDisconnect: () -> Unit, onPending: () -> Unit,
     depots: List<Pair<String, String>> = emptyList(), onDepot: (String) -> Unit = {},
@@ -175,7 +176,7 @@ private fun Step(n: Int, title: String, text: String) {
 /** Preview of the report and, after the import, the comparison with IBKR's positions. */
 @Composable
 fun IbkrDialog(
-    ui: AppViewModel.IbkrUi, onToggle: (Int) -> Unit, onSymbol: (String, String) -> Unit, onImport: (Boolean) -> Unit, onClose: () -> Unit,
+    ui: IbkrFeature.IbkrUi, onToggle: (Int) -> Unit, onSymbol: (String, String) -> Unit, onImport: (Boolean) -> Unit, onClose: () -> Unit,
     onToggleCash: (Int) -> Unit = {}, onWithCash: (Boolean) -> Unit = {}, cashOn: Boolean = false,
 ) {
     val r = ui.report

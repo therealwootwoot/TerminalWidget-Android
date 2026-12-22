@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.ImportFeature
 import com.terminalwidget.core.Bookings
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Transaction
@@ -283,7 +284,7 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
 
 /** Review of a broker CSV before booking (like the desktop import dialog). */
 @Composable
-fun CsvReviewDialog(review: AppViewModel.CsvReview, cashOn: Boolean, onDismiss: () -> Unit, onImport: (Boolean, Boolean) -> Unit) {
+fun CsvReviewDialog(review: ImportFeature.CsvReview, cashOn: Boolean, onDismiss: () -> Unit, onImport: (Boolean, Boolean) -> Unit) {
     var updatePos by remember { mutableStateOf(true) }
     val hasCash = review.rows.any { it.cash && it.ok }
     var withCash by remember { mutableStateOf(cashOn) }

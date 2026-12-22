@@ -123,7 +123,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // a restored activity or one from the recent apps carries its old intent: don't open the target a second time
         if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) follow(intent)
         // the view model survives rotation but not a restart of the process, so a restored app locks again
-        locked.value = vm.appLock.value && !vm.unlocked
+        locked.value = vm.settings.appLock.value && !vm.settings.unlocked
         setContent {
             LaunchedEffect(Display.shade) { systemBars() }
             TerminalTheme {
@@ -135,12 +135,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 }
                 Box(Modifier.fillMaxSize()) {
                     App(vm, openTab)
-                    val full by vm.chartFull.collectAsState()
-                    val chartState by vm.chart.collectAsState()
+                    val full by vm.charts.chartFull.collectAsState()
+                    val chartState by vm.charts.chart.collectAsState()
                     val appState by vm.state.collectAsState()
                     if (full && chartState.symbol.isNotEmpty()) {
                         com.terminalwidget.app.ui.FullscreenChart(chartState, appState,
-                            onTimeframe = { vm.openChart(chartState.symbol, it) }, onOptions = vm::setChartOptions, onClose = { vm.setChartFull(false) })
+                            onTimeframe = { vm.charts.openChart(chartState.symbol, it) }, onOptions = vm.charts::setChartOptions, onClose = { vm.charts.setChartFull(false) })
                     }
                     androidx.compose.animation.AnimatedVisibility(isLocked, enter = fadeIn(), exit = fadeOut()) {
                         com.terminalwidget.app.ui.LockScreen(onUnlock = ::unlock)
@@ -190,14 +190,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if (prompting || !locked.value) return
         val auth = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (androidx.biometric.BiometricManager.from(this).canAuthenticate(auth) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
-            vm.unlocked = true; locked.value = false // lock removed on the phone: don't lock the person out
+            vm.settings.unlocked = true; locked.value = false // lock removed on the phone: don't lock the person out
             return
         }
         prompting = true
         val prompt = androidx.biometric.BiometricPrompt(this, androidx.core.content.ContextCompat.getMainExecutor(this),
             object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
-                    prompting = false; vm.unlocked = true; locked.value = false
+                    prompting = false; vm.settings.unlocked = true; locked.value = false
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { prompting = false }
             })
@@ -212,7 +212,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onStart() {
         super.onStart()
         // lock again after more than 30 s in the background
-        if (vm.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) { vm.unlocked = false; locked.value = true }
+        if (vm.settings.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) { vm.settings.unlocked = false; locked.value = true }
         vm.startAutoRefresh()
         com.terminalwidget.app.data.CloudManager.startup(applicationContext)
     }
@@ -257,7 +257,7 @@ private sealed interface Screen {
 @Composable
 internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val state by vm.state.collectAsState()
-    val chart by vm.chart.collectAsState()
+    val chart by vm.charts.chart.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var page by rememberSaveable { mutableStateOf(0) }
     var settingsPage by rememberSaveable { mutableStateOf(0) }
@@ -271,8 +271,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     var depotSection by rememberSaveable { mutableStateOf(DepotSection.Positions) }
     var txEdit by remember { mutableStateOf<TxTarget?>(null) }
     var metaEdit by remember { mutableStateOf<String?>(null) }
-    val csvReview by vm.csv.collectAsState()
-    val ibkr by vm.ibkr.collectAsState()
+    val csvReview by vm.imports.csv.collectAsState()
+    val ibkr by vm.broker.ibkr.collectAsState()
     val requestedTab by openTab.collectAsState()
     LaunchedEffect(requestedTab) {
         if (requestedTab == "watchlist") { tab = Tab.Watchlist; detail = null }
@@ -288,7 +288,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             depotSection = if (it.startsWith("bookings:")) DepotSection.Bookings else DepotSection.Positions
         }
         requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
-        if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = 2; detail = null; vm.ibkrOpenPending() }
+        if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = 2; detail = null; vm.broker.ibkrOpenPending() }
         if (requestedTab == "home") { tab = Tab.Dashboard; detail = null }
         if (requestedTab == "economy") { tab = Tab.Market; page = 2; detail = null }
         val settingsTarget = when (requestedTab) { "sync" -> 1; "notes" -> 3; else -> requestedTab?.takeIf { it.startsWith("settings:") }?.substringAfter(':')?.toIntOrNull() }
@@ -303,23 +303,23 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             }
         }
         if (requestedTab != null) searching = false
-        vm.ibkrConnRefresh()
-        vm.backupConnRefresh()
+        vm.broker.ibkrConnRefresh()
+        vm.settings.backupConnRefresh()
         openTab.value = null
     }
     val snack = remember { SnackbarHostState() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importDesktopFile(uri)
+        if (uri != null) vm.imports.importDesktopFile(uri)
     }
     val backupDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) vm.autoBackupFolder(uri)
+        if (uri != null) vm.settings.autoBackupFolder(uri)
     }
     val syncDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) vm.syncFolder(uri)
+        if (uri != null) vm.desktopSync.syncFolder(uri)
     }
-    LaunchedEffect(Unit) { vm.syncOnStart() }
-    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.Form.JSON.mime), vm::exportBackup)
-    val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.Form.ZIP.mime), vm::exportBackup)
+    LaunchedEffect(Unit) { vm.desktopSync.syncOnStart() }
+    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.Form.JSON.mime), vm.backups::exportBackup)
+    val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.Form.ZIP.mime), vm.backups::exportBackup)
 
     LaunchedEffect(state.message) {
         state.message?.let { snack.showSnackbar(it); vm.clearMessage() }
@@ -339,11 +339,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         )
         return
     }
-    LaunchedEffect(detail) { detail?.let { vm.openChart(it) } }
+    LaunchedEffect(detail) { detail?.let { vm.charts.openChart(it) } }
     // an open chart reloads itself: every minute intraday, every 5 minutes otherwise
     androidx.lifecycle.compose.LifecycleStartEffect(detail) {
-        if (detail != null) vm.startChartLive()
-        onStopOrDispose { vm.stopChartLive() }
+        if (detail != null) vm.charts.startChartLive()
+        onStopOrDispose { vm.charts.stopChartLive() }
     }
     BackHandler(enabled = detail != null && !searching) { detail = null }
     BackHandler(enabled = searching) { searching = false }
@@ -391,7 +391,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         }) else null,
                         onSearch = { searching = true },
                         refreshing = state.refreshing || (d != null && chart.loading),
-                        onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) }; if (tab == Tab.Market) vm.loadMarket(true); if (tab == Tab.Dashboard && Display.style.modules.any { it == Module.MARKET || it == Module.REGIME }) vm.loadMarket(true, overview = true, sectors = Module.REGIME in Display.style.modules) },
+                        onRefresh = { vm.refresh(); detail?.let { vm.charts.openChart(it) }; if (tab == Tab.Market) vm.markets.loadMarket(true); if (tab == Tab.Dashboard && Display.style.modules.any { it == Module.MARKET || it == Module.REGIME }) vm.markets.loadMarket(true, overview = true, sectors = Module.REGIME in Display.style.modules) },
                     )
                     AnimatedVisibility(state.offline, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
                         com.terminalwidget.app.ui.OfflineBanner(updated) { vm.refresh() }
@@ -433,14 +433,14 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     when (sc) {
                         is Screen.Detail -> ChartScreen(
                             chart = chart, app = state,
-                            onTimeframe = { vm.openChart(sc.symbol, it) },
-                            onOptions = vm::setChartOptions,
+                            onTimeframe = { vm.charts.openChart(sc.symbol, it) },
+                            onOptions = vm.charts::setChartOptions,
                             onAddToWatchlist = { vm.addSymbol(sc.symbol) },
                             onEditPosition = { editing = EditTarget(state.positions.firstOrNull { it.ticker == sc.symbol }, sc.symbol) },
                             onAlert = { alertEdit = AlertTarget(null, sc.symbol) },
-                            onFullscreen = { vm.setChartFull(true) },
+                            onFullscreen = { vm.charts.setChartFull(true) },
                             onMeta = { metaEdit = sc.symbol },
-                            onCompare = vm::toggleCompare,
+                            onCompare = vm.charts::toggleCompare,
                             lines = remember(vm) { com.terminalwidget.app.ui.ChartLineActions(vm::addLine, vm::removeDrawing, vm::alertFromLine, vm::addDrawing) },
                         )
                         is Screen.TabScreen -> when (sc.tab) {
@@ -462,16 +462,16 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 com.terminalwidget.app.ui.TabStrip(listOf(tr("Märkte"), tr("Termine"), tr("US-Konjunktur")), page, { page = it })
                                 Spacer(Modifier.height(10.dp))
                                 if (page == 0) {
-                                    val mk by vm.market.collectAsState()
-                                    LaunchedEffect(Unit) { vm.loadMarket() }
-                                    Refreshable(mk.loading, { vm.loadMarket(true) }) {
+                                    val mk by vm.markets.market.collectAsState()
+                                    LaunchedEffect(Unit) { vm.markets.loadMarket() }
+                                    Refreshable(mk.loading, { vm.markets.loadMarket(true) }) {
                                         com.terminalwidget.app.ui.MarketScreen(mk.quotes, mk.loading, mk.loadedAt, onOpen = { detail = it })
                                     }
                                 } else if (page == 2) {
                                     com.terminalwidget.app.ui.Economics()
                                 } else {
-                                    val dv by vm.dividends.collectAsState()
-                                    LaunchedEffect(state.activeDepot, state.positions.size) { vm.loadDividends() }
+                                    val dv by vm.research.dividends.collectAsState()
+                                    LaunchedEffect(state.activeDepot, state.positions.size) { vm.research.loadDividends() }
                                     val est = remember(dv.center) { dv.center?.upcoming?.map { it.ticker to it.exDate }.orEmpty() }
                                     Refreshable(state.refreshing, { vm.refreshEvents() }) {
                                         com.terminalwidget.app.ui.CalendarView(state, est, onOpen = { detail = it })
@@ -492,17 +492,17 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                         DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
                                             onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
                                         DepotSection.Years -> {
-                                            val an by vm.analysis.collectAsState()
-                                            LaunchedEffect(state.transactions, state.positions, state.base) { if (state.transactions.isNotEmpty()) vm.loadAnalysis() }
+                                            val an by vm.research.analysis.collectAsState()
+                                            LaunchedEffect(state.transactions, state.positions, state.base) { if (state.transactions.isNotEmpty()) vm.research.loadAnalysis() }
                                             YearsView(state, fxh = an.fx)
                                         }
                                         DepotSection.Plans -> com.terminalwidget.app.ui.SavingsPlansView(state, onSave = vm::savePlan, onDelete = vm::deletePlan,
                                             onRun = vm::runPlans, onOpen = { detail = it })
                                         DepotSection.Rebalance -> com.terminalwidget.app.ui.RebalanceView(state, onTarget = vm::setRebalanceTarget)
                                         DepotSection.Dividends -> {
-                                            val dv by vm.dividends.collectAsState()
-                                            LaunchedEffect(state.activeDepot, state.positions.size) { vm.loadDividends() }
-                                            Refreshable(dv.loading, { vm.loadDividends(true) }) {
+                                            val dv by vm.research.dividends.collectAsState()
+                                            LaunchedEffect(state.activeDepot, state.positions.size) { vm.research.loadDividends() }
+                                            Refreshable(dv.loading, { vm.research.loadDividends(true) }) {
                                                 com.terminalwidget.app.ui.DividendsView(state, dv, onOpen = { detail = it })
                                             }
                                         }
@@ -517,13 +517,13 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
                                                 when (anPage) {
                                                     0 -> {
-                                                        val an by vm.analysis.collectAsState()
-                                                        AnalysisView(state, an, onLoad = { b, f -> vm.loadAnalysis(b, f) })
+                                                        val an by vm.research.analysis.collectAsState()
+                                                        AnalysisView(state, an, onLoad = { b, f -> vm.research.loadAnalysis(b, f) })
                                                     }
                                                     else -> {
-                                                        val rk by vm.risk.collectAsState()
-                                                        if (anPage == 1) com.terminalwidget.app.ui.RiskView(state, rk, onLoad = { y, b, f -> vm.loadRisk(y, b, f) })
-                                                        else com.terminalwidget.app.ui.HistoryView(state, rk, onLoad = { y, b, f -> vm.loadRisk(y, b, f) })
+                                                        val rk by vm.research.risk.collectAsState()
+                                                        if (anPage == 1) com.terminalwidget.app.ui.RiskView(state, rk, onLoad = { y, b, f -> vm.research.loadRisk(y, b, f) })
+                                                        else com.terminalwidget.app.ui.HistoryView(state, rk, onLoad = { y, b, f -> vm.research.loadRisk(y, b, f) })
                                                     }
                                                 }
                                             }
@@ -535,30 +535,30 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 onWidgetList = vm::setWidgetList,
                                 onExport = { saving = true },
                                 ibkr = {
-                                    val conn by vm.ibkrConn.collectAsState()
-                                    IbkrSection(ibkr, conn, onFetch = vm::ibkrFetch,
+                                    val conn by vm.broker.ibkrConn.collectAsState()
+                                    IbkrSection(ibkr, conn, onFetch = vm.broker::ibkrFetch,
                                         onFile = { importer.launch(arrayOf("text/xml", "application/xml", "*/*")) },
                                         depots = if (state.depots.isEmpty()) emptyList() else listOf(com.terminalwidget.app.data.Store.HOME to state.homeName) + state.depots.map { it.id to it.name },
-                                        onDepot = vm::setIbkrDepot, onAuto = vm::ibkrSetAuto, onDisconnect = vm::ibkrDisconnect, onPending = vm::ibkrOpenPending)
+                                        onDepot = vm::setIbkrDepot, onAuto = vm.broker::ibkrSetAuto, onDisconnect = vm.broker::ibkrDisconnect, onPending = vm.broker::ibkrOpenPending)
                                 },
                                 report = {
-                                    val r by vm.report.collectAsState()
-                                    com.terminalwidget.app.ui.QuietHoursGroup(vm.quiet.collectAsState().value, vm::setQuiet)
-                                    com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm::setReport, onTest = vm::testReport, exDays = vm.exDays.collectAsState().value, onExDays = vm::setExDays)
+                                    val r by vm.settings.report.collectAsState()
+                                    com.terminalwidget.app.ui.QuietHoursGroup(vm.settings.quiet.collectAsState().value, vm.settings::setQuiet)
+                                    com.terminalwidget.app.ui.ReportGroup(r.first, r.second, onChange = vm.settings::setReport, onTest = vm.settings::testReport, exDays = vm.settings.exDays.collectAsState().value, onExDays = vm.settings::setExDays)
                                 },
-                                appLock = vm.appLock.collectAsState().value,
-                                onAppLock = vm::setAppLock,
+                                appLock = vm.settings.appLock.collectAsState().value,
+                                onAppLock = vm.settings::setAppLock,
                                 backup = {
-                                    val b by vm.backupConn.collectAsState()
-                                    AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm::autoBackupNow, onOff = vm::autoBackupOff,
-                                        passSet = vm.backupPassSet.collectAsState().value, onPass = vm::setBackupPass)
+                                    val b by vm.settings.backupConn.collectAsState()
+                                    AutoBackupGroup(b, onPick = { backupDir.launch(null) }, onNow = vm.settings::autoBackupNow, onOff = vm.settings::autoBackupOff,
+                                        passSet = vm.settings.backupPassSet.collectAsState().value, onPass = vm.settings::setBackupPass)
                                 },
                                 sync = {
                                     com.terminalwidget.app.ui.CloudSettings(vm)
                                     com.terminalwidget.app.ui.DesktopOverview(state)
-                                    val sc by vm.syncConn.collectAsState()
-                                    com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.syncCheck(true) },
-                                        onOff = vm::syncOff, onAuto = vm::syncSetAuto, onExport = vm::syncExport)
+                                    val sc by vm.desktopSync.syncConn.collectAsState()
+                                    com.terminalwidget.app.ui.DesktopSyncGroup(sc, onPick = { syncDir.launch(null) }, onNow = { vm.desktopSync.syncCheck(true) },
+                                        onOff = vm.desktopSync::syncOff, onAuto = vm.desktopSync::syncSetAuto, onExport = vm.desktopSync::syncExport)
                                 })
                         }
                     }
@@ -569,10 +569,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
 
     if (saving) com.terminalwidget.app.ui.BackupSheet(onDismiss = { saving = false }) { form, pass ->
         saving = false
-        (if (form == BackupFile.Form.ZIP) exportZip else exportJson).launch(vm.planExport(form, pass))
+        (if (form == BackupFile.Form.ZIP) exportZip else exportJson).launch(vm.backups.planExport(form, pass))
     }
-    vm.lockedBackup.collectAsState().value?.let { l ->
-        com.terminalwidget.app.ui.UnlockBackupSheet(l.wrong, l.busy, onDismiss = { vm.unlockBackup(null) }, onOpen = vm::unlockBackup)
+    vm.imports.lockedBackup.collectAsState().value?.let { l ->
+        com.terminalwidget.app.ui.UnlockBackupSheet(l.wrong, l.busy, onDismiss = { vm.imports.unlockBackup(null) }, onOpen = vm.imports::unlockBackup)
     }
     if (adding) {
         AddSymbolDialog(vm, onDismiss = { adding = false }, onPick = { vm.addSymbol(it); adding = false })
@@ -582,18 +582,18 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             onSave = { tx, apply -> vm.saveTransaction(tx, apply); txEdit = null },
             onDelete = t.tx?.let { x -> { vm.deleteTransaction(x.id); txEdit = null } })
     }
-    csvReview?.let { r -> CsvReviewDialog(r, state.cash.enabled, onDismiss = vm::cancelCsv, onImport = { pos, cash -> vm.importCsv(r, pos, cash) }) }
-    IbkrDialog(ibkr, onToggle = vm::ibkrToggle, onSymbol = vm::ibkrSetSymbol, onImport = vm::ibkrImport, onClose = vm::ibkrClose,
-        onToggleCash = vm::ibkrToggleCash, onWithCash = vm::ibkrSetWithCash, cashOn = state.cash.enabled)
-    vm.syncReview.collectAsState().value?.let { r -> com.terminalwidget.app.ui.SyncReviewSheet(r, onToggle = vm::syncToggle, onApply = vm::syncApply) }
-    val pendingBackup by vm.pendingBackup.collectAsState()
+    csvReview?.let { r -> CsvReviewDialog(r, state.cash.enabled, onDismiss = vm.imports::cancelCsv, onImport = { pos, cash -> vm.imports.importCsv(r, pos, cash) }) }
+    IbkrDialog(ibkr, onToggle = vm.broker::ibkrToggle, onSymbol = vm.broker::ibkrSetSymbol, onImport = vm.broker::ibkrImport, onClose = vm.broker::ibkrClose,
+        onToggleCash = vm.broker::ibkrToggleCash, onWithCash = vm.broker::ibkrSetWithCash, cashOn = state.cash.enabled)
+    vm.desktopSync.syncReview.collectAsState().value?.let { r -> com.terminalwidget.app.ui.SyncReviewSheet(r, onToggle = vm.desktopSync::syncToggle, onApply = vm.desktopSync::syncApply) }
+    val pendingBackup by vm.backups.pendingBackup.collectAsState()
     if (pendingBackup != null) {
         TwSheet(
-            onDismissRequest = { vm.confirmBackup(false) },
+            onDismissRequest = { vm.backups.confirmBackup(false) },
             title = { Text(tr("Sicherung laden?")) },
             text = { Text((remember(pendingBackup) { com.terminalwidget.app.data.Backup.origin(pendingBackup.orEmpty()) }.takeIf { it.isNotEmpty() }?.let { "$it\n\n" } ?: "") + tr("Watchlist, Depots, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.")) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(true) }) { Text(tr("Ersetzen")) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(false) }) { Text(tr("Abbrechen")) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.backups.confirmBackup(true) }) { Text(tr("Ersetzen")) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.backups.confirmBackup(false) }) { Text(tr("Abbrechen")) } },
         )
     }
     metaEdit?.let { sym ->

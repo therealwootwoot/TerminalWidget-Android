@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.AnalysisFeature
 import com.terminalwidget.core.Analysis
 import com.terminalwidget.core.Fmt
 import kotlin.math.abs
@@ -52,7 +53,7 @@ private val BENCHMARKS = listOf("" to tr("Kein Vergleich"), "URTH" to "MSCI Worl
 
 /** Portfolio analysis (desktop: P): performance, return, drawdown, allocation, months, dividends. */
 @Composable
-fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun AnalysisView(state: AppState, data: AnalysisFeature.AnalysisData, onLoad: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
     var range by rememberSaveable { mutableStateOf(tr("1J")) }
     LaunchedEffect(state.transactions, state.positions, state.base) { onLoad(data.benchSymbol, false) }
     val base = state.base

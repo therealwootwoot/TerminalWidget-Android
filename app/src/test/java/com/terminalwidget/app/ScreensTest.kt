@@ -257,7 +257,7 @@ class ScreensTest {
             "SAP.DE" to h("EUR", d(7) to 2.35),
         )
         val c = com.terminalwidget.core.Dividends.build(store.positions, hist, store.quotes, store.fx, "EUR", store.transactions, t)
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.collectAsState().value, AppViewModel.DividendState(false, c, 1), {}) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.collectAsState().value, AnalysisFeature.DividendState(false, c, 1), {}) } }
         compose.onRoot().captureRoboImage("build/screens/19-dividenden.png")
     }
 
@@ -276,7 +276,7 @@ class ScreensTest {
         return com.terminalwidget.core.DailyHistory(d, c, "USD")
     }
 
-    private fun riskData() = AppViewModel.RiskData(false, 3, "URTH",
+    private fun riskData() = AnalysisFeature.RiskData(false, 3, "URTH",
         mapOf("NVDA" to dailyHist(1, 0.028), "MSFT" to dailyHist(2, 0.015), "SAP.DE" to dailyHist(3, 0.014), "AMD" to dailyHist(4, 0.03)),
         dailyHist(5, 0.009), 1, listOf("AMD", "MSFT", "NVDA", "SAP.DE"))
 
@@ -327,7 +327,7 @@ class ScreensTest {
             store.cash, emptyList(), null, mapOf("NVDA" to com.terminalwidget.core.OwnTarget(160.0, "USD")), null)
         val parts = com.terminalwidget.core.DesktopSync.parts(b, com.terminalwidget.core.DesktopSync.Current(store.watchlist, store.positions,
             store.transactions, store.alerts, store.cash, emptyList(), emptyMap(), emptyMap()))
-        val r = AppViewModel.SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
+        val r = DesktopSyncFeature.SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
         compose.setContent { TerminalTheme { com.terminalwidget.app.ui.SyncReviewSheet(r, {}, {}) } }
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/25-desktop-sync.png")

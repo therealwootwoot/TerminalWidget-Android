@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.AnalysisFeature
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Risk
 import kotlin.math.abs
@@ -41,7 +42,7 @@ private fun numOrDash(v: Double, d: Int = 2) = if (v.isNaN()) "–" else Fmt.num
 private fun deD(d: String) = com.terminalwidget.core.I18n.date(d)
 
 @Composable
-private fun RiskHeader(data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, bench: Boolean) {
+private fun RiskHeader(data: AnalysisFeature.RiskData, onLoad: (Int, String, Boolean) -> Unit, bench: Boolean) {
     Segmented(YEARS.map { tr("{0} J", it) }, YEARS.indexOf(data.years).coerceAtLeast(0), { onLoad(YEARS[it], data.benchSymbol, false) })
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (bench) RISK_BENCH.forEach { (sym, label) -> Chip(label, sym == data.benchSymbol, color = TwColors.Violet) { onLoad(data.years, sym, false) } }
@@ -53,7 +54,7 @@ private fun RiskHeader(data: AppViewModel.RiskData, onLoad: (Int, String, Boolea
 /** Today's depot weights on the price history (desktop Labor > Risiko). */
 private class RiskCalc(val matrix: Risk.Matrix, val stats: Risk.Stats, val values: List<Triple<String, Double, String>>)
 
-private fun calc(state: AppState, data: AppViewModel.RiskData): RiskCalc {
+private fun calc(state: AppState, data: AnalysisFeature.RiskData): RiskCalc {
     val values = state.summary.positions.mapNotNull { p ->
         val v = p.marketValue ?: return@mapNotNull null
         if (v <= 0) null else Triple(p.position.ticker, v, (p.quote?.currency ?: p.position.currency).uppercase())
@@ -65,7 +66,7 @@ private fun calc(state: AppState, data: AppViewModel.RiskData): RiskCalc {
 }
 
 @Composable
-fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun RiskView(state: AppState, data: AnalysisFeature.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(state.activeDepot, state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
     val base = state.base
     val c = remember(data, state.summary) { calc(state, data) }
@@ -198,7 +199,7 @@ private val MONTH_SHORT = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O
 
 /** Rückblick: month table, drawdown episodes, where the depot stands now (desktop 28.3). */
 @Composable
-fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun HistoryView(state: AppState, data: AnalysisFeature.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(state.activeDepot, state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
     val c = remember(data, state.summary) { calc(state, data) }
     val s = c.stats

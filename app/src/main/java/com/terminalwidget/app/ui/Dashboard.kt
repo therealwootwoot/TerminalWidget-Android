@@ -23,14 +23,14 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
     val style = Display.style
     var editing by rememberSaveable { mutableStateOf(false) }
     if (editing) DashboardEditor { editing = false }
-    val market by vm.market.collectAsStateWithLifecycle()
+    val market by vm.markets.market.collectAsStateWithLifecycle()
     val cloud by CloudManager.status.collectAsStateWithLifecycle()
     val showMarket = Module.MARKET in style.modules || Module.REGIME in style.modules
     val sectors = Module.REGIME in style.modules
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(state) { CloudManager.observe(app) }
-    LaunchedEffect(showMarket, sectors) { if (showMarket) vm.loadMarket(overview = true, sectors = sectors) }
-    Refreshable(state.refreshing, { vm.refresh(); if (showMarket) vm.loadMarket(true, overview = true, sectors = sectors) }) {
+    LaunchedEffect(showMarket, sectors) { if (showMarket) vm.markets.loadMarket(overview = true, sectors = sectors) }
+    Refreshable(state.refreshing, { vm.refresh(); if (showMarket) vm.markets.loadMarket(true, overview = true, sectors = sectors) }) {
         LazyVerticalGrid(GridCells.Adaptive(320.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(style.gap), verticalArrangement = Arrangement.spacedBy(style.gap)) {
             item(span = { GridItemSpan(maxLineSpan) }) {

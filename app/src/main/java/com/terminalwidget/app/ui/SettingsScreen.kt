@@ -141,7 +141,7 @@ internal fun Group(icon: ImageVector, title: String, hint: String? = null, tint:
 
 /** Daily backup into a folder of the user's choice (e.g. Google Drive), the newest 14 are kept. */
 @Composable
-fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit,
+fun AutoBackupGroup(conn: com.terminalwidget.app.SettingsFeature.BackupConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit,
                     passSet: Boolean = false, onPass: (String) -> Unit = {}) {
     val on = conn.folder.isNotEmpty()
     Group(TwIcons.Shield, tr("Automatische Sicherung"), tr("Legt täglich eine Sicherung in einem Ordner deiner Wahl ab, z. B. Google Drive oder Downloads. Die letzten {0} bleiben erhalten.", com.terminalwidget.app.data.AutoBackup.KEEP)) {
@@ -176,7 +176,7 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.AppViewModel.BackupConn, onPick
 
 /** Desktop -> phone: reads the desktop's daily copy (KOPIE) from a shared folder such as OneDrive. */
 @Composable
-fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit, onExport: () -> Unit = {}) {
+fun DesktopSyncGroup(conn: com.terminalwidget.app.DesktopSyncFeature.SyncConn, onPick: () -> Unit, onNow: () -> Unit, onOff: () -> Unit, onAuto: (Boolean) -> Unit, onExport: () -> Unit = {}) {
     val on = conn.folder.isNotEmpty()
     Group(TwIcons.Import, tr("Desktop-Sync"), tr("Übernimmt Depot, Buchungen, Alarme, Cash, Sparpläne, Watchlist, Zielkurse und Notizen vom PC. Am PC mit KOPIE eine Zweitkopie in einen Cloud-Ordner (z. B. OneDrive) einrichten und hier denselben Ordner wählen. Vor dem Übernehmen siehst du, was sich ändert.")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +207,7 @@ fun DesktopSyncGroup(conn: com.terminalwidget.app.AppViewModel.SyncConn, onPick:
 
 /** Review before the desktop data replaces parts of the phone's data. */
 @Composable
-fun SyncReviewSheet(r: com.terminalwidget.app.AppViewModel.SyncReview, onToggle: (String) -> Unit, onApply: (Boolean) -> Unit) {
+fun SyncReviewSheet(r: com.terminalwidget.app.DesktopSyncFeature.SyncReview, onToggle: (String) -> Unit, onApply: (Boolean) -> Unit) {
     TwSheet(
         onDismissRequest = { onApply(false) },
         title = { Text(tr("Stand vom Desktop übernehmen?")) },

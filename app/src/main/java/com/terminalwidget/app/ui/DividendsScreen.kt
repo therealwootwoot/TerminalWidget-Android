@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.AnalysisFeature
 import com.terminalwidget.core.Dividends
 import com.terminalwidget.core.Fmt
 import java.time.LocalDate
@@ -35,7 +36,7 @@ import java.util.Locale
 
 /** Dividend center: expected income of the next 12 months, ex-dates, yield per position. */
 @Composable
-fun DividendsView(state: AppState, data: AppViewModel.DividendState, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun DividendsView(state: AppState, data: AnalysisFeature.DividendState, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     if (state.positions.isEmpty()) {
         EmptyState(TwIcons.Wallet, tr("Noch keine Positionen"), tr("Sobald du Positionen im Depot hast, siehst du hier erwartete Dividenden, Ex-Tage und Renditen."), modifier.padding(top = 40.dp))
         return
