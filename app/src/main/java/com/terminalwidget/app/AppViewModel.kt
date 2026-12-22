@@ -153,6 +153,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
+    init {
+        store.database?.takeRecovery()?.let { at ->
+            val from = if (at > 0) "der Kopie ${com.terminalwidget.core.Diagnostics.age(System.currentTimeMillis() - at)}" else "dem Stand vor Version 1.7"
+            _state.update { it.copy(message = "Datenbank war beschädigt und wurde aus $from wiederhergestellt. Bitte letzte Buchungen prüfen.") }
+        }
+    }
+
     private val _chart = MutableStateFlow(ChartState(timeframe = store.timeframe, options = store.chartOptions, compareList = store.compare))
     val chart: StateFlow<ChartState> = _chart.asStateFlow()
 

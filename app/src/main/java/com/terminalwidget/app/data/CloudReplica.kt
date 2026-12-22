@@ -8,7 +8,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Financial data, queue acknowledgements and the common ancestor share one preference commit.
+ * Financial data, queue acknowledgements and the common ancestor share one database transaction.
  * [depot] "" is the main ledger with everything that exists once per account; another depot has its own
  * checkpoint and only holds [DEPOT_DATASETS].
  */

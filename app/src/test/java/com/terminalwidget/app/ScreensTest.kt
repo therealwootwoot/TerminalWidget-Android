@@ -156,7 +156,7 @@ class ScreensTest {
     @Test fun watchlistList() = shell("01b-watchlist-liste", "Listen", "<scroll>")
 
     @Test fun onboarding() {
-        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("terminalwidget", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        com.terminalwidget.app.data.Store(ApplicationProvider.getApplicationContext()).prefs.edit().clear().commit()
         shell("00-erster-start")
     }
 

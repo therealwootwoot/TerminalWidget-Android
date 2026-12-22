@@ -4,6 +4,14 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 1.7.0
+
+- **Echte Datenbank** statt einer einzigen Einstellungsdatei: Eine Änderung schreibt nur noch die betroffenen Einträge, ganz oder gar nicht.
+- Die Daten aus 1.6 werden beim ersten Start übernommen und danach verglichen. Klappt das nicht, läuft die bisherige Speicherung weiter.
+- Etwa einmal täglich entsteht eine interne Sicherheitskopie, aus der sich die App nach einem Schaden selbst wiederherstellt. **Einstellungen → Diagnose** zeigt den Zustand.
+
+[Aufbau der Datenbank](docs/database.md) · [Versionshinweise](release-notes/1.7.0.md)
+
 ## Neu in 1.6.0
 
 - **Depot** verwaltet mehrere Depots. Mit verbundener Cloud kommen die Depots vom PC dazu und sind am Handy bearbeitbar, neue Depots vom Handy werden am PC angelegt.

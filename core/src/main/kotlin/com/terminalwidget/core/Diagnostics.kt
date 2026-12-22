@@ -5,6 +5,9 @@ import java.time.Duration
 enum class Health(val label: String) { OK("In Ordnung"), INFO("Hinweis"), PROBLEM("Prüfen") }
 data class HealthRow(val area: String, val health: Health, val text: String)
 
+/** OLD = still in the preferences of 1.6, UNSAVED = the last write failed, RECOVERED = rebuilt within the last week. */
+enum class StorageHealth { OK, OLD, UNSAVED, RECOVERED }
+
 /** Everything the diagnosis looks at. Ages in ms, null = never. It carries no symbols, amounts, names or raw errors. */
 data class HealthInput(
     val quoteAge: Long?, val quotesMissing: Int, val quotesTotal: Int, val online: Boolean,
@@ -14,6 +17,7 @@ data class HealthInput(
     val cloudPending: Int, val cloudRetries: Int,
     val backupOn: Boolean, val backupAge: Long?, val backupFailed: Boolean, val backupEncrypted: Boolean, val backupKeyReadable: Boolean,
     val keystore: Boolean, val plansWaiting: Int, val ibkrAuto: Boolean, val ibkrFailed: Boolean,
+    val storage: StorageHealth = StorageHealth.OK, val copyAge: Long? = null,
 )
 
 object Diagnostics {
@@ -57,6 +61,12 @@ object Diagnostics {
         }
         row("Schlüsselspeicher", if (i.keystore) Health.OK else Health.PROBLEM,
             if (i.keystore) "Android Keystore arbeitet" else "Android Keystore nicht verfügbar. Anmeldung und Passwörter lassen sich nicht sichern.")
+        when (i.storage) {
+            StorageHealth.OK -> row("Datenbank", Health.OK, "In Ordnung · Sicherheitskopie ${age(i.copyAge)}")
+            StorageHealth.OLD -> row("Datenbank", Health.PROBLEM, "Umstellung noch nicht möglich, vermutlich ist der Speicher voll. Die bisherige Speicherung läuft weiter, der nächste App-Start versucht es erneut.")
+            StorageHealth.UNSAVED -> row("Datenbank", Health.PROBLEM, "Letzte Änderungen sind noch nicht gespeichert. Speicherplatz freigeben und die App geöffnet lassen.")
+            StorageHealth.RECOVERED -> row("Datenbank", Health.INFO, "Nach einem Schaden aus der Sicherheitskopie wiederhergestellt. Letzte Buchungen prüfen.")
+        }
         if (i.plansWaiting > 0) row("Sparpläne", Health.INFO, "${i.plansWaiting} warten auf eine Buchung")
         if (i.ibkrAuto) row("IBKR", if (i.ibkrFailed) Health.PROBLEM else Health.OK, if (i.ibkrFailed) "Letzter Abruf fehlgeschlagen" else "Letzter Abruf in Ordnung")
     }

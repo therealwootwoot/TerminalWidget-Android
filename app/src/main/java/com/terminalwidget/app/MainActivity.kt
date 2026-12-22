@@ -211,6 +211,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onStop() {
         backgroundAt = System.currentTimeMillis()
         vm.stopAutoRefresh()
+        com.terminalwidget.app.data.Store(this).database?.flush()
         super.onStop()
     }
 }

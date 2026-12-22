@@ -42,6 +42,11 @@ Agreed with the project owner on 2026-12-22: quick access through app shortcuts 
 notification buttons, and editing several depots on the phone including cloud sync. Not part
 of 1.6: an English version and a database instead of preferences.
 
+## 1.7 scope
+
+A database instead of preferences, with a verified move of the existing data. See
+docs/database.md. Not part of 1.7: an English version.
+
 ## RC22 development status
 
 The development branch `development/rc22-stabilization` incorporates PR #2 and the

@@ -71,6 +71,8 @@ class EcosystemTest {
         assertEquals(listOf("Sicherung"), problems(healthy.copy(backupKeyReadable = false)))
         assertEquals(listOf("Cloud-Sync"), problems(healthy.copy(cloudReview = true)))
         assertEquals(listOf("Kurse"), problems(healthy.copy(quoteAge = null)))
+        assertEquals(listOf("Datenbank"), problems(healthy.copy(storage = StorageHealth.UNSAVED)))
+        assertEquals(listOf("Datenbank"), problems(healthy.copy(storage = StorageHealth.OLD)))
         assertEquals(emptyList(), problems(healthy.copy(online = false, quoteAge = 90_000_000)))
         assertTrue(Diagnostics.report("1.5.0", 35, Diagnostics.check(healthy)).startsWith("TerminalWidget 1.5.0 · Android API 35\n[In Ordnung] Verbindung"))
     }

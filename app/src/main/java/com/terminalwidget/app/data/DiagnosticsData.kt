@@ -10,6 +10,7 @@ import com.terminalwidget.core.AlertStatus
 import com.terminalwidget.core.Alerts
 import com.terminalwidget.core.Dataset
 import com.terminalwidget.core.HealthInput
+import com.terminalwidget.core.StorageHealth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -36,6 +37,7 @@ internal object DiagnosticsData {
             backupEncrypted = store.backupEncrypted, backupKeyReadable = store.backupPass.isNotEmpty(),
             keystore = Secret.unprotect(Secret.protect("probe")) == "probe",
             plansWaiting = store.everyDepot().sumOf { it.plansWaiting.size }, ibkrAuto = store.ibkrAuto, ibkrFailed = store.ibkrLastError.isNotEmpty(),
+            storage = store.database?.health() ?: StorageHealth.OLD, copyAge = age(store.database?.copyTime ?: 0),
         )
     }
 
