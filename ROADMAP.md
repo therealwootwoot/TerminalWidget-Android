@@ -65,17 +65,17 @@ number and duration of background jobs, because Android does not tell an app its
 
 ## 2.0 to 3.0 plan
 
-Direction by the project owner on 2026-12-22: keep the app light and fun. Earlier drafts with
-larger features were rejected. The contents below are proposed, and each version needs explicit
-approval before it is built. The owner's phone test of 1.9 comes first.
+Direction by the project owner on 2026-12-22: keep the app light and fun. All existing functions
+stay. The contents below are proposed, and each version needs explicit approval before it is
+built. The owner's phone test of 1.9 comes first.
 
 | Version | Proposed scope |
 | --- | --- |
-| 2.0 Light | Three depot sections and "Mehr", a calm chart with one button for its options, one short settings page, last known figures at once on start |
-| 2.5 Fun | Milestones, depot weather, a picture to share without amounts, colour worlds, haptics and smooth transitions that can be switched off |
-| 3.0 Ten seconds | A start page of at most three cards: how the depot stands, what moved, what is coming up. A short weekly review on Sundays |
+| 2.0 Fast and beautiful | Last known figures at once on start, animations, more colour designs to choose from, haptics that can be switched off |
+| 2.5 Character | One control for how playful the app is, funny texts, a mascot that can be switched off, a chosen tone for bad days |
+| 3.0 One glance | A start page with depot and watchlist together and one line on what matters today, an optional daily quiz. The present overview stays available |
 
-Which specialist features move behind "Mehr" or are removed is for the owner to decide.
+Notifications stay limited to important things. A weekly story is undecided and not planned.
 
 ## RC22 development status
 
