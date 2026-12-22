@@ -305,13 +305,14 @@ internal class Database private constructor(private val context: Context) : Shar
 
         fun copy(context: Context) = AtomicFile(File(context.noBackupFilesDir, "datenbank-kopie.json"))
 
-        private var current: Pair<String, SharedPreferences>? = null
+        /** By file: two instances of one file would not see each other's changes. The app has one file, tests have many. */
+        private val open = HashMap<String, SharedPreferences>()
 
         /** The one instance of the process: the database, or the preferences of 1.6 while the move does not work. */
         @Synchronized
         fun of(context: Context): SharedPreferences {
             val path = context.getDatabasePath(NAME).path
-            current?.let { if (it.first == path) return it.second }
+            open[path]?.let { return it }
             val old = context.getSharedPreferences(OLD, Context.MODE_PRIVATE)
             val db = Database(context)
             val prefs = try {
@@ -325,15 +326,14 @@ internal class Database private constructor(private val context: Context) : Shar
                 context.deleteDatabase(NAME)
                 old
             }
-            current = path to prefs
+            open[path] = prefs
             return prefs
         }
 
         /** Tests only: the next access opens the files again, like a new process. */
         @Synchronized
-        fun reopen() {
-            (current?.second as? Database)?.run { flush(); stop() }
-            current = null
+        fun reopen(context: Context) {
+            (open.remove(context.getDatabasePath(NAME).path) as? Database)?.run { flush(); stop() }
         }
     }
 

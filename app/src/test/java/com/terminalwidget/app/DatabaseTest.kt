@@ -24,8 +24,8 @@ class DatabaseTest {
     private val positions = listOf(Position("SAP.DE", 4.0, 150.0, "EUR"))
     private val trades = List(3) { Transaction("t$it", "2026-01-0${it + 1}", "SAP.DE", "Kauf", 1.0, 100.0 + it) }
 
-    @Before fun fresh() = Database.reopen()
-    @After fun close() = Database.reopen()
+    @Before fun fresh() = Database.reopen(context)
+    @After fun close() = Database.reopen(context)
 
     /** What 1.6 leaves behind on the phone. */
     private fun seed16() = assertTrue(old.edit()
@@ -61,7 +61,7 @@ class DatabaseTest {
         assertEquals(before, old.all.filterKeys { !it.startsWith("db.") })
         store.transactions = trades.drop(1)
         old.edit().putString("positions", "{}").commit()
-        Database.reopen()
+        Database.reopen(context)
         assertEquals(positions, Store(context).positions)
         assertEquals(trades.drop(1), Store(context).transactions)
     }
@@ -97,7 +97,7 @@ class DatabaseTest {
         store.transactions = many
         store.alerts = emptyList()
         store.prefs.edit().putString("large", text).putString("empty", "").putFloat("f", 0.1f).commit()
-        Database.reopen()
+        Database.reopen(context)
         val again = Store(context)
         assertEquals(many, again.transactions)
         assertEquals(text, again.prefs.getString("large", null))
@@ -109,7 +109,7 @@ class DatabaseTest {
     @Test fun aDamagedFileComesBackFromTheCopy() {
         seed16()
         Store(context)
-        Database.reopen() // the copy is written by now
+        Database.reopen(context) // the copy is written by now
         file.writeText("kaputt".repeat(5000))
         val vm = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
         assertEquals(positions, vm.state.value.positions)
@@ -125,7 +125,7 @@ class DatabaseTest {
     @Test fun aLostRowCountsAsDamage() {
         seed16()
         Store(context)
-        Database.reopen()
+        Database.reopen(context)
         sql { it.execSQL("DELETE FROM part WHERE key = 'transactions' AND pos = 1") }
         assertEquals(trades, Store(context).transactions)
         assertNotNull(Store(context).database!!.takeRecovery())
@@ -138,7 +138,7 @@ class DatabaseTest {
         assertNull(store.database)
         assertEquals(trades, store.transactions)
         store.transactions = trades.take(2)
-        Database.reopen()
+        Database.reopen(context)
         block.delete(); file.delete()
         assertNotNull(Store(context).database)
         assertEquals(trades.take(2), Store(context).transactions)
@@ -156,7 +156,7 @@ class DatabaseTest {
         sql { it.execSQL("ALTER TABLE gone RENAME TO part") }
         assertTrue(store.database!!.flush())
         assertEquals(StorageHealth.OK, store.database!!.health())
-        Database.reopen()
+        Database.reopen(context)
         assertEquals(trades, Store(context).transactions)
     }
 }
