@@ -1,8 +1,8 @@
 package com.terminalwidget.app.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -19,7 +19,6 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -65,33 +64,46 @@ internal fun WeekCard(state: AppState, modifier: Modifier = Modifier) {
 internal fun WeekPages(week: WeekStory, onClose: () -> Unit, onRead: () -> Unit) {
     val style = Display.style
     val pages = remember(week, style.play, style.badDays) { week.pages(style.play, style.badDays) }
-    val pager = rememberPagerState { pages.size }
-    val scope = rememberCoroutineScope()
-    val last = pager.settledPage == pages.lastIndex
-    LaunchedEffect(last) { if (last) onRead() }
+    // Buttons and swipes share a single page index, also when the sheet is still opening.
+    var index by rememberSaveable(week.sunday.toString()) { mutableIntStateOf(0) }
+    val last = index == pages.lastIndex
+    var read by rememberSaveable(week.sunday.toString()) { mutableStateOf(false) }
+    LaunchedEffect(last) {
+        if (last && !read) {
+            read = true
+            onRead()
+        }
+    }
     TwSheet(
         onDismissRequest = onClose,
-        title = { Text(tr("Wochenstory") + "  ·  ${pager.currentPage + 1} / ${pages.size}", color = TwColors.Text) },
+        title = { Text(tr("Wochenstory") + "  ·  ${index + 1} / ${pages.size}", color = TwColors.Text) },
         text = {
-            Column {
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
-                    val page = pages[index]
-                    Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
-                        Text(page.title, style = TwType.BodyStrong, color = TwColors.Text)
-                        Text(page.text, Modifier.padding(top = 8.dp), style = TwType.Body, color = TwColors.Text)
-                    }
-                }
+            Column(Modifier.fillMaxWidth().pointerInput(pages.size) {
+                val threshold = 44.dp.toPx()
+                var distance = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { distance = 0f },
+                    onHorizontalDrag = { change, dx -> change.consume(); distance += dx },
+                    onDragEnd = {
+                        if (distance <= -threshold && index < pages.lastIndex) index++
+                        if (distance >= threshold && index > 0) index--
+                    },
+                )
+            }) {
+                val page = pages[index]
+                Text(page.title, style = TwType.BodyStrong, color = TwColors.Text)
+                Text(page.text, Modifier.padding(top = 8.dp), style = TwType.Body, color = TwColors.Text)
                 Text(tr("Vom ersten bis zum letzten erfassten Kurs der Woche. Aktuelle Zusammensetzung, ohne Gewichtung."),
                     Modifier.padding(top = 16.dp), style = TwType.Caption, color = TwColors.Muted)
                 if (week.partial) Text(tr("Für einzelne Werte oder Tage fehlen Kurse."), style = TwType.Caption, color = TwColors.Muted)
             }
         },
         dismissButton = {
-            if (pager.currentPage > 0) TextButton(onClick = { scope.launch { pager.scrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }) { Text(tr("Zurück")) }
+            if (index > 0) TextButton(onClick = { index-- }) { Text(tr("Zurück")) }
             else TextButton(onClick = onClose) { Text(tr("Später")) }
         },
         confirmButton = {
-            TextButton(onClick = { if (last) onClose() else scope.launch { pager.scrollToPage((pager.currentPage + 1).coerceAtMost(pages.lastIndex)) } }) {
+            TextButton(onClick = { if (last) onClose() else index++ }) {
                 Text(if (last) tr("Fertig") else tr("Weiter"))
             }
         },

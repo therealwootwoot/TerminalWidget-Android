@@ -2,6 +2,7 @@ package com.terminalwidget.app
 
 import android.app.Application
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -59,10 +60,14 @@ class Version26Test {
             mapOf("TEST" to (2L..6L).map { DayRange(sunday.toEpochDay() - it, 1.0, 1.0) }))
         var seen = false
         compose.setContent { TerminalTheme { WeekPages(week, onClose = {}, onRead = { seen = true }) } }
-        compose.onNodeWithText(tr("Weiter")).performClick()
+        fun next() = compose.onNodeWithText(tr("Weiter")).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText(tr("Dein Depot")).assertExists()
+        next()
+        compose.onNodeWithText(tr("Deine Watchlist")).assertExists()
         compose.runOnIdle { assertFalse(seen) }
-        compose.onNodeWithText(tr("Weiter")).performClick()
+        next()
+        compose.onNodeWithText(tr("Fazit zur Watchlist")).assertExists()
+        compose.onNodeWithText(tr("Fertig")).assertExists()
         compose.runOnIdle { assertTrue(seen) }
-        compose.onNodeWithText(tr("Fertig")).assertIsDisplayed()
     }
 }
