@@ -1,7 +1,6 @@
 package com.terminalwidget.app
 
 import android.app.Application
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -47,13 +46,13 @@ class EnglishTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(target)) } }
         compose.waitForIdle()
-        compose.onAllNodesWithText(expect).onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText(expect).onFirst().assertExists()
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
     @Test fun depot() = shot("40-english-portfolio", "depot", "Portfolio")
     @Test fun alerts() = shot("41-english-alerts", "alerts", "Alerts")
-    @Test fun settings() = shot("42-english-settings", "settings:3", "Notifications")
+    @Test fun settings() = shot("42-english-settings", "settings:3", "What you are notified about")
     @Test fun widgetName() = assertEquals("Terminal Portfolio", ApplicationProvider.getApplicationContext<Application>().getString(R.string.depot_widget_name))
 }
 

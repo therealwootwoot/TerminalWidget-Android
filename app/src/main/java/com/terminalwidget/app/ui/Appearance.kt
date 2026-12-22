@@ -83,7 +83,7 @@ internal fun AppearanceSettings() {
 internal fun LanguageChoice() {
     val context = LocalContext.current
     val keys = listOf("de", "en", "system")
-    Text(tr("Sprache"), style = TwType.Label)
+    Text(tr("Sprache"), style = TwType.Label, color = TwColors.Text)
     Segmented(listOf("Deutsch", "English", tr("Wie Android")), keys.indexOf(com.terminalwidget.app.TwApp.setting(context)).coerceAtLeast(0), {
         com.terminalwidget.app.TwApp.switchLanguage(context, keys[it])
     })

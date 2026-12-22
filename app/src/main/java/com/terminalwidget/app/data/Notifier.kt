@@ -69,6 +69,7 @@ object Notifier {
      * Sends one notification of [kind] and logs whether Android shows it. [title] is what the log names it by,
      * so it must not carry amounts. [test] ignores the switch in the app.
      */
+    @android.annotation.SuppressLint("MissingPermission") // blocked() has checked it, and a late refusal is caught
     fun post(context: Context, kind: NoteKind, id: Int, title: String, test: Boolean = false, build: NotificationCompat.Builder.() -> Unit) {
         val app = context.applicationContext
         if (!test && kind in Store(app).notesOff) return log(app, kind, title, NoteResult.OFF)

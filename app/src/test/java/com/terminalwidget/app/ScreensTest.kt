@@ -219,7 +219,9 @@ class ScreensTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         val chart = ChartState("NVDA", Timeframe.M1, series(), options = options)
         compose.setContent {
-            TerminalTheme { ChartScreen(chart, vm.state.collectAsState().value, {}, {}, {}, {}, {}) }
+            TerminalTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.terminalwidget.app.ui.TwColors.Bg)) {
+                ChartScreen(chart, vm.state.collectAsState().value, {}, {}, {}, {}, {})
+            } }
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
@@ -426,6 +428,11 @@ class ScreensTest {
     @Test fun lightDashboard() { look(3); shell("32-hell-uebersicht") }
     @Test fun lightDepot() { look(3); shell("33-hell-depot", "Depot") }
     @Test fun lightChart() { look(3); chart("34-hell-chart", ChartOptions(type = ChartType.CANDLE, showBollinger = true)) }
+    @Test fun lightTiles() {
+        look(3)
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
+        shell("34b-hell-heatmap", "Listen", "<scroll>")
+    }
     @Test fun lightSettings() { look(3); shell("35-hell-einstellungen", "Einstellungen") }
 
     @Test @Config(qualifiers = "w411dp-h891dp-notnight-xhdpi")
