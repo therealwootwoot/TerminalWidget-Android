@@ -52,9 +52,9 @@ private fun RiskHeader(data: AnalysisFeature.RiskData, onLoad: (Int, String, Boo
 }
 
 /** Today's depot weights on the price history (desktop Labor > Risiko). */
-private class RiskCalc(val matrix: Risk.Matrix, val stats: Risk.Stats, val values: List<Triple<String, Double, String>>)
+internal class RiskCalc(val matrix: Risk.Matrix, val stats: Risk.Stats, val values: List<Triple<String, Double, String>>)
 
-private fun calc(state: AppState, data: AnalysisFeature.RiskData): RiskCalc {
+internal fun calc(state: AppState, data: AnalysisFeature.RiskData): RiskCalc {
     val values = state.summary.positions.mapNotNull { p ->
         val v = p.marketValue ?: return@mapNotNull null
         if (v <= 0) null else Triple(p.position.ticker, v, (p.quote?.currency ?: p.position.currency).uppercase())

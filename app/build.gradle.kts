@@ -45,7 +45,8 @@ android {
         }
     }
 
-    if (providers.gradleProperty("rc22Upgrade").isPresent) testBuildType = "release"
+    // the upgrade test in CI runs against the signed APK that is delivered
+    if (providers.gradleProperty("upgradeTest").isPresent) testBuildType = "release"
 
     buildTypes {
         release {

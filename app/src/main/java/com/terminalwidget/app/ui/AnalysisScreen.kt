@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -240,12 +242,13 @@ private fun MonthGrid(months: List<com.terminalwidget.core.MonthReturn>) {
     }
 }
 
-/** Simple multi-line chart with a value axis and start/end dates. */
+/** Simple multi-line chart with a value axis and start/end dates. [mark] draws a line at that date, [description] is spoken. */
 @Composable
-private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>>, money: Boolean = false) {
+internal fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>>, money: Boolean = false, mark: Int? = null, description: String = "") {
     val tm = rememberTextMeasurer()
     val axis = androidx.compose.ui.text.TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
-    Canvas(Modifier.fillMaxWidth().height(200.dp).background(TwColors.Card, RoundedCornerShape(16.dp)).padding(top = 6.dp, bottom = 4.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(200.dp).background(TwColors.Card, RoundedCornerShape(16.dp)).padding(top = 6.dp, bottom = 4.dp)
+        .then(if (description.isEmpty()) Modifier else Modifier.semantics { contentDescription = description })) {
         val vals = series.flatMap { s -> s.first.filter { !it.isNaN() } }
         if (vals.isEmpty() || dates.size < 2) return@Canvas
         val lo = vals.min()
@@ -272,6 +275,10 @@ private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>
                 if (!open) { p.moveTo(x(i), y(v)); open = true } else p.lineTo(x(i), y(v))
             }
             drawPath(p, col, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+        mark?.takeIf { it in dates.indices }?.let { i ->
+            drawLine(TwColors.Text, Offset(x(i), padT), Offset(x(i), padT + h), 1.dp.toPx())
+            series.last().first.getOrNull(i)?.takeIf { !it.isNaN() }?.let { drawCircle(series.last().second, 4.dp.toPx(), Offset(x(i), y(it))) }
         }
         val d0 = tm.measure(com.terminalwidget.core.I18n.date(dates.first(), short = true), axis)
         val d1 = tm.measure(com.terminalwidget.core.I18n.date(dates.last(), short = true), axis)

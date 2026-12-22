@@ -4,7 +4,6 @@ import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -25,8 +24,8 @@ import java.util.concurrent.TimeUnit
  * Depot report as a notification, Monday to Friday: in the morning before the European open
  * and in the evening after the US close. On Fridays the evening report adds the week.
  */
-class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+class ReportWorker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+    override suspend fun work(): Result {
         val evening = inputData.getBoolean(KEY_EVENING, false)
         val store = Store(applicationContext)
         if (if (evening) !store.reportEvening else !store.reportMorning) return Result.success()

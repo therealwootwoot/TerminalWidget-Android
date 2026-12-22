@@ -100,7 +100,7 @@ fun IbkrSection(
                 Text(tr("Meldet neue Trades und Cash-Buchungen. Übernommen wird erst nach deiner Prüfung."), style = TwType.Caption, color = TwColors.Muted)
             }
             Spacer(Modifier.width(8.dp))
-            androidx.compose.material3.Switch(conn.auto, onAuto)
+            androidx.compose.material3.Switch(conn.auto, onAuto, Modifier.named(tr("Täglich automatisch abrufen")))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { setup = true }) { Text(tr("Zugang ändern"), color = TwColors.Accent) }
@@ -211,7 +211,7 @@ fun IbkrDialog(
                                     .padding(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(i in ui.use && enabled, { if (enabled) onToggle(i) }, enabled = enabled)
+                                Checkbox(i in ui.use && enabled, { if (enabled) onToggle(i) }, Modifier.named(shortDate(t.date) + " " + tr(t.type) + " " + row.symbol.ifEmpty { t.ident }), enabled = enabled)
                                 Column(Modifier.weight(1f)) {
                                     Text("${shortDate(t.date)}  ${tr(t.type)}  ${row.symbol.ifEmpty { t.ident + " ?" }}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                     Text(
@@ -227,7 +227,7 @@ fun IbkrDialog(
                         if (ui.cashPlan.isNotEmpty()) {
                             item {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                                    Checkbox(ui.withCash, { onWithCash(it) })
+                                    Checkbox(ui.withCash, { onWithCash(it) }, Modifier.named(tr("Cash-Bewegungen ins Cash-Konto")))
                                     Text(tr("Cash-Bewegungen ins Cash-Konto") + if (!cashOn) tr(" (schaltet es ein)") else "", fontSize = 13.sp)
                                 }
                             }
@@ -238,7 +238,7 @@ fun IbkrDialog(
                                     Modifier.fillMaxWidth().background(TwColors.Card).clickable(enabled = enabled) { onToggleCash(i) }.padding(4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Checkbox(i in ui.cashUse && enabled, { if (enabled) onToggleCash(i) }, enabled = enabled)
+                                    Checkbox(i in ui.cashUse && enabled, { if (enabled) onToggleCash(i) }, Modifier.named(shortDate(c.date) + " " + tr(c.kind)), enabled = enabled)
                                     Column(Modifier.weight(1f)) {
                                         Text("${shortDate(c.date)}  ${tr(c.kind)}  ${pSignedMoney(c.amount, c.currency)}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                         Text((c.text.ifBlank { "" } + "  · " + row.state.label).trim(' ', '·'), color = if (row.state == CashPlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp, maxLines = 2)
@@ -249,7 +249,7 @@ fun IbkrDialog(
                         }
                     }
                     if (r.hasPositions) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(applyPos, { applyPos = it }); Text(tr("Stückzahl und Einstand wie bei IBKR setzen"), fontSize = 13.sp)
+                        Checkbox(applyPos, { applyPos = it }, Modifier.named(tr("Stückzahl und Einstand wie bei IBKR setzen"))); Text(tr("Stückzahl und Einstand wie bei IBKR setzen"), fontSize = 13.sp)
                     }
                 } else if (checks != null && checks.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth()) {

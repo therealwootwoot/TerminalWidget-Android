@@ -94,7 +94,7 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
             }
         }
         if (series.size > 1) {
-            HeroChart(series, color, Modifier.fillMaxWidth().height(96.dp).padding(top = 12.dp), onScrub = { scrub = it })
+            HeroChart(series, color, Modifier.fillMaxWidth().height(96.dp).padding(top = 12.dp).named(tr("Verlauf des Depotwerts")), onScrub = { scrub = it })
         } else Spacer(Modifier.height(18.dp))
     }
 }

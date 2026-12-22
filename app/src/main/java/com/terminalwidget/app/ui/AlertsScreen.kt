@@ -208,7 +208,7 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
                     ChipRow(listOf("EUR", "USD", "CHF", "GBP"), cur) { cur = it }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(two, { two = it }); Text(tr("Zweite Bedingung (UND)"))
+                    Checkbox(two, { two = it }, Modifier.named(tr("Zweite Bedingung (UND)"))); Text(tr("Zweite Bedingung (UND)"))
                 }
                 if (two) {
                     ChipRow(Alerts.CONDITIONS, cond2) {

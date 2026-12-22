@@ -153,7 +153,7 @@ private fun PlanSheet(initial: SavingsPlan?, state: AppState, onDismiss: () -> U
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Aktiv"), style = TwType.Body, color = TwColors.Text, modifier = Modifier.weight(1f))
-                    Switch(active, { active = it })
+                    Switch(active, { active = it }, Modifier.named(tr("Aktiv")))
                 }
                 if (initial != null && onDelete != null) TextButton(onClick = onDelete) { Text(tr("Sparplan löschen"), color = TwColors.Down) }
             }

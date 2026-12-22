@@ -261,7 +261,7 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
                 }
                 OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Notiz")) })
                 if (!div && initial == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(apply, { apply = it }); Text(tr("Position im Depot anpassen"), fontSize = 13.sp)
+                    Checkbox(apply, { apply = it }, Modifier.named(tr("Position im Depot anpassen"))); Text(tr("Position im Depot anpassen"), fontSize = 13.sp)
                 }
             }
         },
@@ -316,10 +316,10 @@ fun CsvReviewDialog(review: ImportFeature.CsvReview, cashOn: Boolean, onDismiss:
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(updatePos, { updatePos = it }); Text(tr("Positionen aus den Buchungen neu berechnen"), fontSize = 13.sp)
+                    Checkbox(updatePos, { updatePos = it }, Modifier.named(tr("Positionen aus den Buchungen neu berechnen"))); Text(tr("Positionen aus den Buchungen neu berechnen"), fontSize = 13.sp)
                 }
                 if (hasCash) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(withCash, { withCash = it })
+                    Checkbox(withCash, { withCash = it }, Modifier.named(tr("Ein-/Auszahlungen und Zinsen ins Cash-Konto")))
                     Text(tr("Ein-/Auszahlungen und Zinsen ins Cash-Konto") + if (!cashOn) tr(" (schaltet es ein)") else "", fontSize = 13.sp)
                 }
             }

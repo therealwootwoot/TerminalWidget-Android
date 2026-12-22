@@ -4,7 +4,6 @@ import com.terminalwidget.core.tr
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -77,8 +76,8 @@ object AutoBackup {
     fun folderLabel(uri: String): String =
         runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifEmpty { tr("Hauptordner") } }.getOrDefault(tr("gewählter Ordner"))
 
-    class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
+    class Worker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+        override suspend fun work(): Result {
             val store = Store(applicationContext)
             if (store.autoBackupDir.isEmpty()) return Result.success()
             if (run(applicationContext)) return Result.success()

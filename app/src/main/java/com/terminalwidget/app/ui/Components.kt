@@ -83,6 +83,9 @@ fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, e
     )
 }
 
+/** Name of a switch or checkbox for the screen reader, whose label is a text of its own beside it. */
+fun Modifier.named(label: String): Modifier = semantics { contentDescription = label }
+
 /** Surface card: rounded, a hairline border, optional tap. */
 @Composable
 fun TwCard(
@@ -288,7 +291,7 @@ fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             .background(if (enabled) Brush.verticalGradient(listOf(TwColors.Accent, TwColors.AccentDeep)) else Brush.verticalGradient(listOf(TwColors.Elevated, TwColors.Elevated)))
             .pressable(onClick, enabled = enabled).padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = TwType.BodyStrong, color = if (enabled) TwColors.Header else TwColors.Faint, maxLines = 1) }
+    ) { Text(label, style = TwType.BodyStrong, color = if (enabled) TwColors.Header else TwColors.Faint, maxLines = 2, textAlign = TextAlign.Center) }
 }
 
 @Composable
@@ -299,7 +302,7 @@ fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(label, style = TwType.BodyStrong, color = color, maxLines = 1)
+        Text(label, style = TwType.BodyStrong, color = color, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 

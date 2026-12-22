@@ -62,7 +62,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                                     Row(Modifier.fillMaxWidth().pressable({ open(symbol) }).heightIn(min = 48.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text(Markets.names[symbol] ?: symbol, Modifier.weight(1f), style = TwType.BodyStrong,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         if (q != null) {
                                             if (!style.compact) {
                                                 Sparkline(q.spark, TwColors.forChange(q.changePct), Modifier.width(48.dp).height(22.dp))

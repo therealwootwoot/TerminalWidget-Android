@@ -140,6 +140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val charts = ChartFeature(this)
     val imports = ImportFeature(this)
     val research = AnalysisFeature(this)
+    val lab = LabFeature(this)
     val backups = BackupFeature(this)
     val markets = MarketFeature(this)
     val settings = SettingsFeature(this)

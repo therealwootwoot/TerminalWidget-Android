@@ -4,7 +4,6 @@ import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
@@ -54,8 +53,8 @@ object IbkrSync {
         }
     }
 
-    class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
+    class Worker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+        override suspend fun work(): Result {
             val store = Store(applicationContext).let { it.of(it.ibkrDepot) }
             val token = store.ibkrToken
             val query = store.ibkrQuery

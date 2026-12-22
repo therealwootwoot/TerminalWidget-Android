@@ -103,6 +103,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var backgroundAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.terminalwidget.app.data.Measure.created()
         installSplashScreen().setOnExitAnimationListener { sp ->
             val v = sp.iconView
             v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(260).start()
@@ -126,6 +127,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         locked.value = vm.settings.appLock.value && !vm.settings.unlocked
         setContent {
             LaunchedEffect(Display.shade) { systemBars() }
+            LaunchedEffect(Unit) {
+                repeat(2) { androidx.compose.runtime.withFrameNanos { } } // the second frame begins once the first one is drawn
+                com.terminalwidget.app.data.Measure.firstFrame(applicationContext)
+                reportFullyDrawn()
+            }
             TerminalTheme {
                 val isLocked by locked.collectAsState()
                 val target by requested.collectAsState()
@@ -175,7 +181,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         /**
          * Where to go: watchlist, market, events, alerts, depot, booking (new booking), backup, ibkr, or with a value
          * "chart:SYMBOL", "depot:ID" and "bookings:ID" (an empty ID is the main depot). Used by widgets, notifications
-         * and res/xml/shortcuts.xml. The search also uses home, economy, "section:NAME" (part of the depot tab),
+         * and res/xml/shortcuts.xml. The search also uses home, economy, "section:NAME" (part of the depot tab), "lab:NAME",
          * "settings:PAGE", "list:ID", "alert:ID" and "booking:ID"; sync and notes are pages of the settings.
          */
         const val EXTRA_TAB = "tab"
@@ -236,7 +242,7 @@ private val NavItems = listOf(
 internal enum class Tab(val title: String) { Dashboard(tr("Übersicht")), Watchlist("Watchlist"), Depot(tr("Depot")), Market(tr("Märkte")), Alerts(tr("Alarme")), Settings(tr("Einstellungen")) }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions(tr("Positionen")), Analysis(tr("Analyse")), Dividends(tr("Dividenden")), Bookings(tr("Buchungen")), Plans(tr("Sparpläne")), Rebalance("Rebalancing"), Cash("Cash"), Years(tr("Jahre & Steuer")) }
+private enum class DepotSection(val title: String) { Positions(tr("Positionen")), Analysis(tr("Analyse")), Lab(tr("Labor")), Dividends(tr("Dividenden")), Bookings(tr("Buchungen")), Plans(tr("Sparpläne")), Rebalance("Rebalancing"), Cash("Cash"), Years(tr("Jahre & Steuer")) }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -269,6 +275,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     var editing by remember { mutableStateOf<EditTarget?>(null) }
     var alertEdit by remember { mutableStateOf<AlertTarget?>(null) }
     var depotSection by rememberSaveable { mutableStateOf(DepotSection.Positions) }
+    var labPage by rememberSaveable { mutableStateOf(com.terminalwidget.app.ui.LabPage.Check) }
     var txEdit by remember { mutableStateOf<TxTarget?>(null) }
     var metaEdit by remember { mutableStateOf<String?>(null) }
     val csvReview by vm.imports.csv.collectAsState()
@@ -296,6 +303,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         requestedTab?.takeIf { ':' in it }?.let { target ->
             val id = target.substringAfter(':')
             when (target.substringBefore(':')) {
+                "lab" -> com.terminalwidget.app.ui.LabPage.entries.firstOrNull { it.name == id }?.let { tab = Tab.Depot; depotSection = DepotSection.Lab; labPage = it; detail = null }
                 "section" -> DepotSection.entries.firstOrNull { it.name == id }?.let { tab = Tab.Depot; depotSection = it; detail = null }
                 "list" -> { vm.switchList(id); tab = Tab.Watchlist; detail = null }
                 "alert" -> { tab = Tab.Alerts; detail = null; state.alerts.firstOrNull { it.id == id }?.let { alertEdit = AlertTarget(it, null) } }
@@ -510,6 +518,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                             state, onSwitch = vm::cashSwitch, onCurrency = vm::cashSetCurrency, onFromTrades = vm::cashSetFromTrades,
                                             onAdd = vm::cashAdd, onSetBalance = vm::cashSetBalance, onDelete = vm::cashDelete,
                                         )
+                                        DepotSection.Lab -> com.terminalwidget.app.ui.LabView(state, vm, labPage) { labPage = it }
                                         DepotSection.Analysis -> {
                                             var anPage by rememberSaveable { mutableStateOf(0) }
                                             Column {

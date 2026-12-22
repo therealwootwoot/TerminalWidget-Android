@@ -13,7 +13,7 @@ rc22-evidence artifact. Discard results from other commits when qualifying an AP
 | IBKR | IbkrTest | Verify repeated reports, stale selections and distinct fills with synthetic Flex data |
 | Desktop synchronization | DesktopSyncTest | Check selective application, failed safety copies, stale reviews and half-synced OneDrive ZIPs |
 | Navigation | ScreensTest | Confirm selected tabs, accessibility, large fonts and approved screenshot comparisons |
-| APK upgrade | ci/rc22-upgrade.sh, UpgradeTest | Inspect both API 26 and 35 results, version ordering, launch and signer equality |
+| APK upgrade | ci/upgrade.sh, UpgradeTest | Inspect both API 26 and 35 results, version ordering, launch and signer equality |
 | Workers | UpgradeTest, DailyReportTest, EventsFetchTest | Check unique refresh, disabled backup and IBKR jobs, permission denial and notification delivery. Enabled schedules and retry paths also need review |
 | Release isolation | Android workflow, signing report | Confirm RC22 has no shared publication, inspect runtime dependencies and match the exact tested APK digest |
 

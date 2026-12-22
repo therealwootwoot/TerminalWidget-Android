@@ -60,6 +60,9 @@ Agreed with the project owner on 2026-12-22: feature-specific view models, measu
 and battery use, an accessibility check, upgrade test and screenshot comparison in CI, historical
 replay, financial planning, crisis test, portfolio check and savings-plan time travel.
 
+The replay shows the own depot on past days and trades nothing. Battery use is measured as the
+number and duration of background jobs, because Android does not tell an app its own share.
+
 ## RC22 development status
 
 The development branch `development/rc22-stabilization` incorporates PR #2 and the

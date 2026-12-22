@@ -80,7 +80,7 @@ fun CashView(
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(tr("Cash-Konto führen"), style = TwType.BodyStrong, modifier = Modifier.weight(1f))
-                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
+                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) }, Modifier.named(tr("Cash-Konto führen")))
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(tr("Führt den Kontostand aus Ein- und Auszahlungen, Zinsen, Gebühren und auf Wunsch aus deinen Käufen und Verkäufen mit."),
@@ -93,7 +93,7 @@ fun CashView(
                             Text(pMoney(info.balance, info.currency), style = TwType.Hero.copy(fontSize = 30.sp),
                                 color = if (info.balance < 0) TwColors.Down else TwColors.Text)
                         }
-                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
+                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) }, Modifier.named(tr("Cash-Konto führen")))
                     }
                     if (info.missing.isNotEmpty()) Text(tr("Ohne {0} (kein Wechselkurs)", info.missing.joinToString(", ")), style = TwType.Caption, color = TwColors.Warn)
                     Spacer(Modifier.height(14.dp))
@@ -107,7 +107,7 @@ fun CashView(
                             Text(tr("Neue Käufe, Verkäufe und Dividenden verändern den Kontostand"), style = TwType.Caption, color = TwColors.Muted)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(cash.fromTrades, onFromTrades)
+                        Switch(cash.fromTrades, onFromTrades, Modifier.named(tr("Käufe und Verkäufe abbuchen")))
                     }
                 }
             }

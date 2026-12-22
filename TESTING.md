@@ -25,3 +25,9 @@ Existing core and Compose tests are useful but recording screenshots is not visu
 
 ## Notification
 Notify owner only when T0–T4 are verified and a downloadable personal test APK is available; include commit, test evidence, known limitations and T5 checklist. No notification on failures or pending results. No merge or RC23 without owner approval.
+
+## Automatic checks since 1.9.0
+
+- `upgrade` (pull requests): the latest release is filled with data and updated to the new APK on API 26 and 35 (`ci/upgrade.sh`). Data must be complete. Cold start and memory are measured for both versions; a clear step backwards fails.
+- `screens` (pull requests): every screen of `ScreensTest` is rendered for the target branch and the change (`ci/compare_screens.py`). Differences are reported with pictures and have to be looked at by a person; a missing or empty screen fails.
+- `AccessTest`: names for the screen reader, touch targets of 48 dp, labels at font scale 1.3 and a contrast of 4.5:1 in every colour scheme.

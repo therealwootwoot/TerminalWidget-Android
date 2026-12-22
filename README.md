@@ -4,6 +4,15 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 1.9.0
+
+- **Depot → Labor** mit Depot-Check, Krisentest, Finanzplanung, Zeitreise für Sparpläne und Rückspielung des eigenen Depots.
+- **Barrierefreiheit**: Namen für die Sprachausgabe, lesbare Knöpfe bei großer Schrift, geprüfte Kontraste in allen Farbschemas.
+- **Diagnose** zeigt Startzeit, Speicher und Arbeit im Hintergrund.
+- Jeder Bau prüft das Update von der letzten Veröffentlichung im Emulator und vergleicht die Bilder aller Seiten.
+
+[Versionshinweise](release-notes/1.9.0.md)
+
 ## Neu in 1.8.0
 
 - **Deutsch und Englisch** in App, Widgets, Benachrichtigungen und Fehlermeldungen, umschaltbar unter **Einstellungen → Anzeige**.

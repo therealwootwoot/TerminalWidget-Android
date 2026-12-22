@@ -5,19 +5,19 @@ import androidx.work.Constraints
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingWorkPolicy
 import androidx.work.BackoffPolicy
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.terminalwidget.app.data.Repository
+import com.terminalwidget.app.data.MeasuredWorker
 import com.terminalwidget.app.data.Store
 import java.util.concurrent.TimeUnit
 
 /** Refreshes quotes in the background (Android allows at most every 15 minutes) and redraws the widget. */
-class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+class RefreshWorker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+    override suspend fun work(): Result {
         // A foreground cycle may just have completed. Explicit widget requests still run immediately.
         if (tags.contains(PERIODIC) && System.currentTimeMillis() - Store(applicationContext).lastUpdate in 0L..45_000L) {
             TickerWidget.updateAll(applicationContext)

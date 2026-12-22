@@ -46,6 +46,17 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk TerminalWidget.apk
           bash ci/verify-apk.sh TerminalWidget.apk "$version" "$code"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build the upgrade test
+        if: github.event_name != 'push'
+        run: |
+          ./gradlew :app:assembleReleaseAndroidTest -PupgradeTest -PtwVersionCode="$((100 + GITHUB_RUN_NUMBER))"
+          cp app/build/outputs/apk/androidTest/release/*.apk UpgradeTest.apk
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
+        with:
+          name: UpgradeTest-apk
+          path: UpgradeTest.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: TerminalWidget-apk
@@ -60,6 +71,99 @@ jobs:
             app/build/reports/lint-results-debug.*
             app/build/test-results/testDebugUnitTest/*.xml
             core/build/test-results/test/*.xml
+
+  # The last released version, filled with data, is updated to this build. A push already has this run in its pull request.
+  upgrade:
+    needs: build
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 35]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-apk'
+          merge-multiple: true
+      - name: Fetch the released version and prepare the emulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern TerminalWidget.apk --output released.apk
+          {
+            echo "OLD_VERSION=${tag#v}"
+            echo "OLD_APK=released.apk"
+            echo "NEW_APK=TerminalWidget.apk"
+            echo "TEST_APK=UpgradeTest.apk"
+          } >> "$GITHUB_ENV"
+          # API 26 insists on 7.2 GiB of free space
+          sudo rm -rf "$ANDROID_HOME/ndk" /usr/share/dotnet /opt/ghc
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Update and measure
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disk-size: 2048M
+          emulator-boot-timeout: 360
+          disable-animations: true
+          script: bash ci/upgrade.sh
+
+  # Renders every screen of the target branch and of this change, both without network, and shows what looks different.
+  screens:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: before
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ hashFiles('ci/robolectric.sh') }}
+      - name: Render both versions
+        run: |
+          set -euo pipefail
+          bash ci/robolectric.sh
+          for dir in before .; do
+            (
+              cd "$dir"
+              ./gradlew :app:compileDebugUnitTestKotlin
+              # fetch what only the test run needs, then render with a proxy that does not exist
+              ./gradlew :app:testDebugUnitTest --tests '*ScreensTest.lockScreen'
+              rm -rf app/build/screens
+              JAVA_TOOL_OPTIONS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=9 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=9' \
+                ./gradlew --offline --no-daemon :app:testDebugUnitTest --tests '*ScreensTest*'
+            )
+          done
+      - name: Compare
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow==11.0.0
+          "$RUNNER_TEMP/venv/bin/python" ci/compare_screens.py before/app/build/screens app/build/screens changed-screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: changed-screens
+          path: changed-screens/
 
   release:
     needs: build

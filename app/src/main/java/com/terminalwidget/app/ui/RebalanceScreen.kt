@@ -75,7 +75,7 @@ fun RebalanceView(state: AppState, onTarget: (String, Double) -> Unit, modifier:
                 label = { Text(tr("Neues Geld in {0} (optional)", sum.base)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Checkbox(buyOnly, { buyOnly = it })
+                androidx.compose.material3.Checkbox(buyOnly, { buyOnly = it }, Modifier.named(tr("Nur kaufen, nichts verkaufen")))
                 Text(tr("Nur kaufen, nichts verkaufen"))
             }
         }

@@ -97,7 +97,7 @@ fun DepotScreen(
             }
             if (series.size > 1) {
                 val up = series.last() >= series.first()
-                HeroChart(series, if (up) TwColors.Up else TwColors.Down, Modifier.fillMaxWidth().height(150.dp).padding(top = 14.dp), onScrub = { scrub = it })
+                HeroChart(series, if (up) TwColors.Up else TwColors.Down, Modifier.fillMaxWidth().height(150.dp).padding(top = 14.dp).named(tr("Verlauf des Depotwerts")), onScrub = { scrub = it })
                 Text(tr("5 Tage · zum Ansehen über den Verlauf fahren"), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
             }
         }

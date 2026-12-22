@@ -87,7 +87,7 @@ fun SettingsScreen(
                     Group(TwIcons.Shield, tr("App-Sperre"), tr("Beim Öffnen und nach 30 Sekunden im Hintergrund mit Fingerabdruck, Gesicht oder Displaysperre entsperren. Das Widget bleibt sichtbar.")) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (appLock) tr("An") else tr("Aus"), style = TwType.Label, color = if (appLock) TwColors.Text else TwColors.Muted, modifier = Modifier.weight(1f))
-                            androidx.compose.material3.Switch(appLock, onAppLock)
+                            androidx.compose.material3.Switch(appLock, onAppLock, Modifier.named(tr("App-Sperre")))
                         }
                     }
                 }
@@ -154,7 +154,7 @@ fun AutoBackupGroup(conn: com.terminalwidget.app.SettingsFeature.BackupConn, onP
                         color = if (conn.error.isNotEmpty()) TwColors.Down else TwColors.Muted, maxLines = 2)
                 } else Text(tr("Aus"), style = TwType.Label, color = TwColors.Muted)
             }
-            androidx.compose.material3.Switch(on, { if (it) onPick() else onOff() })
+            androidx.compose.material3.Switch(on, { if (it) onPick() else onOff() }, Modifier.named(tr("Automatische Sicherung")))
         }
         if (on) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,12 +188,12 @@ fun DesktopSyncGroup(conn: com.terminalwidget.app.DesktopSyncFeature.SyncConn, o
                         color = if (conn.error.isNotEmpty()) TwColors.Down else TwColors.Muted, maxLines = 2)
                 } else Text(tr("Aus"), style = TwType.Label, color = TwColors.Muted)
             }
-            androidx.compose.material3.Switch(on, { if (it) onPick() else onOff() })
+            androidx.compose.material3.Switch(on, { if (it) onPick() else onOff() }, Modifier.named(tr("Desktop-Sync")))
         }
         if (on) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Beim Öffnen der App prüfen"), style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(conn.auto, onAuto)
+                androidx.compose.material3.Switch(conn.auto, onAuto, Modifier.named(tr("Beim Öffnen der App prüfen")))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(tr("Jetzt prüfen"), onNow, Modifier.weight(1f))
@@ -220,7 +220,7 @@ fun SyncReviewSheet(r: com.terminalwidget.app.DesktopSyncFeature.SyncReview, onT
                 Spacer(Modifier.height(6.dp))
                 r.parts.forEach { p ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(p.key in r.use, { onToggle(p.key) })
+                        androidx.compose.material3.Checkbox(p.key in r.use, { onToggle(p.key) }, Modifier.named(p.label))
                         Column(Modifier.weight(1f)) {
                             Text(p.label, style = TwType.Label, color = TwColors.Text)
                             Text(p.detail + if (p.changed) "" else tr(" · gleich wie hier"), style = TwType.Caption, color = if (p.changed) TwColors.Muted else TwColors.Faint)
@@ -243,15 +243,15 @@ fun ReportGroup(morning: Boolean, evening: Boolean, onChange: (Boolean, Boolean)
     Group(TwIcons.Bell, tr("Tagesbericht"), tr("Montag bis Freitag als Benachrichtigung: Depot-Ergebnis, größte Bewegungen im Depot und in der Watchlist. Freitagabend mit Wochenergebnis.")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Morgens"), style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(morning, { onChange(it, evening) })
+            androidx.compose.material3.Switch(morning, { onChange(it, evening) }, Modifier.named(tr("Morgens")))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Abends"), style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(evening, { onChange(morning, it) })
+            androidx.compose.material3.Switch(evening, { onChange(morning, it) }, Modifier.named(tr("Abends")))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Ex-Tage der nächsten 3 Tage im Morgenbericht"), style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(exDays, onExDays)
+            androidx.compose.material3.Switch(exDays, onExDays, Modifier.named(tr("Ex-Tage der nächsten 3 Tage im Morgenbericht")))
         }
         ReportTimes(morning, evening)
         SecondaryButton(tr("Jetzt Probe senden"), onTest)

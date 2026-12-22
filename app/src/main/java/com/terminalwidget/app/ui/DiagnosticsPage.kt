@@ -21,7 +21,7 @@ internal fun DiagnosticsPage() {
     val context = LocalContext.current
     var run by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf<List<HealthRow>?>(null) }
-    LaunchedEffect(run) { rows = Diagnostics.check(DiagnosticsData.collect(context)) }
+    LaunchedEffect(run) { rows = Diagnostics.check(DiagnosticsData.collect(context)) + com.terminalwidget.app.data.Measure.rows(context) }
     DiagnosticsList(rows ?: return, onCheck = { run++ }, onCopy = {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
             ClipData.newPlainText(tr("Diagnose"), Diagnostics.report(BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, rows.orEmpty())))

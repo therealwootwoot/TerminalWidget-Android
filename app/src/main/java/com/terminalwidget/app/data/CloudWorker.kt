@@ -252,8 +252,8 @@ object CloudManager {
         }
 }
 
-class CloudWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+class CloudWorker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+    override suspend fun work(): Result {
         val retry = CloudManager.sync(applicationContext, background = true)
         return if (retry && runAttemptCount < 5) Result.retry() else Result.success()
     }
