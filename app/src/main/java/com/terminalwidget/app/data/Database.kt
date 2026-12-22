@@ -57,7 +57,7 @@ internal class Database private constructor(private val context: Context) : Shar
         if (IMPORTED !in memory) {
             memory.clear()
             val saved = if (moved) readCopy() else null
-            memory.putAll(saved ?: old.all.filterKeys { it != MOVED }.mapNotNull { (k, v) -> v?.let { k to it } })
+            memory.putAll(saved ?: old.all.filterKeys { it != MOVED }.mapNotNull { (k, v) -> v?.let { k to it } }.toMap())
             memory[IMPORTED] = true
             // 0 = there was no copy, only the state from the update to 1.7
             if (moved) memory[RECOVERED] = if (saved == null) 0L else copyAt
