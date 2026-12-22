@@ -65,21 +65,23 @@ number and duration of background jobs, because Android does not tell an app its
 
 ## 2.0 to 3.0 plan
 
-On 2026-12-22 the project owner chose the start page "Heute" as the goal of 3.0. The versions
-before it are the proposed way there. Each version still needs explicit approval before it is
-built. 2.1 to 2.4 do not depend on each other and can be swapped or dropped.
+On 2026-12-22 the project owner chose the start page "Heute" as the goal of 3.0 and asked for
+bigger, bolder features in the versions. The contents below are proposed. Each version still
+needs explicit approval before it is built. 2.1 to 2.4 can be swapped or dropped. Before 2.0,
+1.5 to 1.9 are released after the owner's phone test and a cloud sync test with sample data.
 
-| Version | Scope |
-| --- | --- |
-| 2.0 | Release of 1.5 to 1.9 after the owner's phone test and a cloud sync test with sample data. Fixes only, no new features |
-| 2.1 | Goal plan with a date, check of a new holding, holding period, optimizer feeding the rebalancing |
-| 2.2 | Trade journal of the PC (read-only), trade review, behaviour check, position size from risk and stop |
-| 2.3 | Price archive on the phone, backtest, signal watch, larger screener, ideas with reasons |
-| 2.4 | Bots of the PC, read-only: events with reasons, comparison with the S&P 500, notifications after a sync |
-| 3.0 | "Heute": one prioritised list of what the depot needs and why, done and snooze, weekly review, widget. The previous start page stays available |
+| Version | Headline feature | Also |
+| --- | --- | --- |
+| 2.0 | Live depot: opt-in display on the lock screen during trading hours | Follow an alert, full-screen trading day page, quick settings tile |
+| 2.1 | Depot simulator: try trades on a copy and see risk, goal, tax and crisis effects | Shadow depot on real prices, goal plan, check of a new holding, holding period, optimizer |
+| 2.2 | Trade film and chart training on anonymous past charts | Trade journal of the PC (read-only), trade review, behaviour check, position size |
+| 2.3 | Rule workshop: build a rule from blocks, see and test it on past prices | Rule watch, price archive, larger screener, ideas with reasons |
+| 2.4 | The duel: own depot against the bots, the S&P 500 and a plain savings plan | Bot events with reasons, read-only, notifications after a sync |
+| 3.0 | "Heute": prioritised list with reasons, effects shown in advance and a record of how good past hints were | Next savings instalment, spoken briefing, weekly review, widget. The previous start page stays available |
 
-Not part of this plan: orders on the phone, controlling bots or their emergency stop from the
-phone, an AI assistant, news, the Play Store and a tablet layout.
+Not planned without a new decision by the owner: orders to a paper account from the phone,
+headlines that explain price moves, an AI assistant. Not part of this plan: real-money orders,
+controlling bots or their emergency stop from the phone, the Play Store and a tablet layout.
 
 ## RC22 development status
 
