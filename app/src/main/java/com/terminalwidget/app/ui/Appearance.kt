@@ -54,6 +54,7 @@ internal data class Appearance(
     val badDays: BadDayTone = BadDayTone.CHEER,
     val chartPuls: Boolean = true,
     val watchPuls: Boolean = true,
+    val weekStory: Boolean = true,
 ) {
     val gap get() = if (compact) 8.dp else 14.dp
     val inset get() = if (compact) 10.dp else 16.dp
@@ -108,7 +109,8 @@ internal object Display {
             p.getBoolean("glance", true), Playfulness.entries.find { it.name == p.getString("play", null) } ?: Playfulness.CLEAR,
             BadDayTone.entries.find { it.name == p.getString("bad_days", null) } ?: BadDayTone.CHEER,
             chartPuls = p.getBoolean("chart_puls", true),
-            watchPuls = p.getBoolean("watch_puls", true))
+            watchPuls = p.getBoolean("watch_puls", true),
+            weekStory = p.getBoolean("week_story", true))
     }
     fun save(context: Context, next: Appearance) {
         style = next
@@ -117,6 +119,7 @@ internal object Display {
             .putBoolean("haptic", next.haptic).putBoolean("puls", next.puls)
             .putBoolean("chart_puls", next.chartPuls)
             .putBoolean("watch_puls", next.watchPuls)
+            .putBoolean("week_story", next.weekStory)
             .putString("puls_figure", next.figure.name).putBoolean("glance", next.glance)
             .putString("play", next.play.name).putString("bad_days", next.badDays.name)
             .putString("modules", next.modules.joinToString(",") { it.name }).apply()
@@ -156,6 +159,7 @@ internal fun AppearanceSettings() {
                 for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 84.dp)
             }
         }
+        SwitchRow(tr("Wochenstory am Sonntag (Test)"), s.weekStory, tr("Drei Seiten zu Depot und Watchlist. Die Kurstage bleiben auf diesem Gerät.")) { Display.save(context, s.copy(weekStory = it)) }
         SwitchRow(tr("Feine Vibration"), s.haptic, tr("Beim Tippen und beim Ziehen über Kurven.")) { Display.save(context, s.copy(haptic = it)) }
     }
 }

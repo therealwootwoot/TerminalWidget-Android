@@ -43,7 +43,11 @@ object Repository {
         val failed = ArrayList<String>()
 
         // Preserve full OHLCV for watchlists, positions and alert checks. Widget-only rows use spark batches.
-        val fresh = MarketGateway.load(context, requested, full, force = true)
+        val stories = context.getSharedPreferences("tw_ui", 0).getBoolean("week_story", true)
+        val ranges = java.util.concurrent.ConcurrentHashMap<String, List<com.terminalwidget.core.DayRange>>()
+        val fresh = MarketGateway.load(context, requested, full, force = true) { series ->
+            if (stories) runCatching { ranges[series.symbol] = com.terminalwidget.core.storyRanges(series) }
+        }
         val quotes = HashMap(old)
         for (symbol in requested) {
             val q = fresh[symbol]
@@ -103,6 +107,10 @@ object Repository {
             alertContext(a, quotes, live, fx, current, summary, cross, targets, others)
         }
         hits.forEach { Notifier.alert(context, it) }
+        if (stories && ranges.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // An optional cache failure must never affect refresh, alerts or sync.
+            runCatching { WeekPrices.update(context, symbols.toSet(), ranges) }
+        }
         Result(fresh.size, failed, hits)
     }
 
