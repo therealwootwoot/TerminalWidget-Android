@@ -1,5 +1,8 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.BadDayTone
+import com.terminalwidget.core.DayWords
+import com.terminalwidget.core.Playfulness
 import com.terminalwidget.core.PulsMood
 import com.terminalwidget.core.tr
 import androidx.compose.foundation.Canvas
@@ -42,6 +45,12 @@ internal data class Appearance(
     val haptic: Boolean = true,
     /** the mascot */
     val puls: Boolean = true,
+    val figure: PulsFigure = PulsFigure.COMET,
+    /** the start page is the short one with depot and watchlist, otherwise the overview with its tiles */
+    val glance: Boolean = true,
+    /** texts, animations and mascot together */
+    val play: Playfulness = Playfulness.CLEAR,
+    val badDays: BadDayTone = BadDayTone.CHEER,
 ) {
     val gap get() = if (compact) 8.dp else 14.dp
     val inset get() = if (compact) 10.dp else 16.dp
@@ -91,13 +100,18 @@ internal object Display {
         }?.distinct().orEmpty()
         style = Appearance(p.getInt("theme", 0).coerceIn(schemes.indices), p.getInt("accent", 0).coerceIn(0, OWN),
             p.getBoolean("compact", false), p.getBoolean("theme_auto", false), order.ifEmpty { Module.entries },
-            p.getBoolean("haptic", true), p.getBoolean("puls", true))
+            p.getBoolean("haptic", true), p.getBoolean("puls", true),
+            PulsFigure.entries.find { it.name == p.getString("puls_figure", null) } ?: PulsFigure.COMET,
+            p.getBoolean("glance", true), Playfulness.entries.find { it.name == p.getString("play", null) } ?: Playfulness.CLEAR,
+            BadDayTone.entries.find { it.name == p.getString("bad_days", null) } ?: BadDayTone.CHEER)
     }
     fun save(context: Context, next: Appearance) {
         style = next
         context.getSharedPreferences("tw_ui", 0).edit().putInt("theme", next.theme)
             .putInt("accent", next.accent).putBoolean("compact", next.compact).putBoolean("theme_auto", next.auto)
             .putBoolean("haptic", next.haptic).putBoolean("puls", next.puls)
+            .putString("puls_figure", next.figure.name).putBoolean("glance", next.glance)
+            .putString("play", next.play.name).putString("bad_days", next.badDays.name)
             .putString("modules", next.modules.joinToString(",") { it.name }).apply()
     }
 }
@@ -115,9 +129,23 @@ internal fun AppearanceSettings() {
         Segmented(listOf(tr("Blau"), tr("Mint"), tr("Flieder"), "Gold", "Design"), s.accent, { Display.save(context, s.copy(accent = it)) })
         Text(tr("Informationsdichte"), style = TwType.Label)
         Segmented(listOf(tr("Komfort"), tr("Kompakt")), if (s.compact) 1 else 0, { Display.save(context, s.copy(compact = it == 1)) })
-        SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Die Linie aus dem App-Symbol. Sie tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
-        if (s.puls) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 76.dp)
+        Text(tr("Startseite"), style = TwType.Label)
+        Segmented(listOf(tr("Ein Blick"), tr("Übersicht")), if (s.glance) 0 else 1, { Display.save(context, s.copy(glance = it == 0)) })
+        Text(tr("Depot und Watchlist auf einer Seite. „Übersicht“ zeigt die Kacheln wie bisher."), style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("Wie verspielt?"), style = TwType.Label)
+        Segmented(Playfulness.entries.map { it.label }, s.play.ordinal, { Display.save(context, s.copy(play = Playfulness.entries[it])) })
+        Text(tr("Gilt für Sprüche, Animationen und Puls. Benachrichtigungen bleiben sachlich."), style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("An schlechten Tagen"), style = TwType.Label)
+        Segmented(BadDayTone.entries.map { it.label }, s.badDays.ordinal, { Display.save(context, s.copy(badDays = BadDayTone.entries[it])) })
+        // a weekday, so the sample is about a bad day and not about the weekend
+        val sample = DayWords.of(-2.0, s.play, s.badDays, java.time.LocalDate.of(2026, 1, 5))
+        Text(if (sample == null) tr("An schlechten Tagen gibt es keinen Spruch.") else tr("So klingt das: {0}", sample), style = TwType.Caption, color = TwColors.Muted)
+        SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
+        if (s.puls) {
+            FigurePicker(s.figure) { Display.save(context, s.copy(figure = it)) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 84.dp)
+            }
         }
         SwitchRow(tr("Feine Vibration"), s.haptic, tr("Beim Tippen und beim Ziehen über Kurven.")) { Display.save(context, s.copy(haptic = it)) }
     }
@@ -151,6 +179,23 @@ private fun SchemePicker(selected: Int, onSelect: (Int) -> Unit) {
                             color = if (on) TwColors.Text else TwColors.Muted)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FigurePicker(selected: PulsFigure, onSelect: (PulsFigure) -> Unit) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (figure in PulsFigure.entries) {
+            val on = figure == selected
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                .border(if (on) 2.dp else 1.dp, if (on) TwColors.Accent else TwColors.Stroke, RoundedCornerShape(12.dp))
+                .semantics { this.selected = on; role = Role.RadioButton }.pressable({ onSelect(figure) }),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(top = 8.dp).height(46.dp), contentAlignment = Alignment.Center) { PulsStill(figure, 56.dp) }
+                Text(figure.label, Modifier.padding(vertical = 6.dp), style = TwType.Caption, maxLines = 1,
+                    color = if (on) TwColors.Text else TwColors.Muted)
             }
         }
     }

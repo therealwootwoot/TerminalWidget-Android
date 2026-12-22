@@ -49,7 +49,7 @@ class AccessTest {
         store.alerts = listOf(Alert("a1", "NVDA", "<=", 125.0, "USD"))
     }
 
-    private val pages = listOf("home", "watchlist", "market", "events", "economy", "alerts", "chart:NVDA") +
+    private val pages = listOf("overview", "home", "watchlist", "market", "events", "economy", "alerts", "chart:NVDA") +
             listOf("Positions", "Analysis", "Dividends", "Bookings", "Plans", "Rebalance", "Cash", "Years").map { "section:$it" } +
             listOf("Check", "Crisis", "Future", "Travel", "Replay").map { "lab:$it" } + (0..5).map { "settings:$it" }
 
@@ -62,7 +62,8 @@ class AccessTest {
         compose.setContent { TerminalTheme { App(vm, open) } }
         val problems = LinkedHashSet<String>()
         for (page in pages) {
-            open.value = page
+            Display.save(app, Display.style.copy(glance = page != "overview"))
+            open.value = if (page == "overview") "home" else page
             compose.waitForIdle()
             val tap = SemanticsMatcher("can be tapped") { it.config.contains(SemanticsActions.OnClick) || it.config.contains(SemanticsActions.SetText) }
             for (n in compose.onAllNodes(tap).fetchSemanticsNodes()) {
@@ -84,7 +85,8 @@ class AccessTest {
         compose.setContent { TerminalTheme { App(vm, open) } }
         val problems = LinkedHashSet<String>()
         for (page in pages) {
-            open.value = page
+            Display.save(app, Display.style.copy(glance = page != "overview"))
+            open.value = if (page == "overview") "home" else page
             compose.waitForIdle()
             val label = SemanticsMatcher("is a label") { it.config.contains(SemanticsProperties.Text) && generateSequence(it) { n -> n.parent }.any { n -> n.config.contains(SemanticsActions.OnClick) } }
             for (n in compose.onAllNodes(label, useUnmergedTree = true).fetchSemanticsNodes()) {

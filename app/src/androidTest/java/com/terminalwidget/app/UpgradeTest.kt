@@ -2,7 +2,6 @@ package com.terminalwidget.app
 
 import android.Manifest
 import android.app.NotificationManager
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,14 +34,14 @@ class UpgradeTest {
     @Test fun seed() {
         check(Build.FINGERPRINT.contains("generic") || Build.HARDWARE.startsWith("ranchu"))
         assertEquals(InstrumentationRegistry.getArguments().getString("version"), context.packageManager.getPackageInfo(context.packageName, 0).versionName)
-        // runs against the classes of the old version, where the store has another constructor
-        val store = Store::class.java.getConstructor(Context::class.java).newInstance(context)
+        val store = Store(context)
         check(store.positions.isEmpty() && store.transactions.isEmpty())
         store.positions = positions
         store.transactions = trades
         store.watchlist = listOf("SAP.DE", "NVDA")
         store.alerts = alerts
-        assertTrue(context.getSharedPreferences("terminalwidget", 0).edit().commit())
+        // the database writes in the background and the process ends right after this test
+        assertTrue(checkNotNull(store.database).flush())
     }
 
     @Test fun verifyUpgrade() {

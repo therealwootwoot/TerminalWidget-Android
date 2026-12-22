@@ -71,7 +71,8 @@ built. The owner's phone test of 1.9 comes first.
 
 2.0 was requested on 2026-12-22 together with the findings of that test: deletions named in the
 sync preview, previews that survive unrelated uploads, a free view on the positions, cash in the
-depot currency and plainer alert texts. 2.5 and 3.0 are not approved.
+depot currency and plainer alert texts. 2.5 was approved on 2026-12-22, together with three new
+figures for Puls (comet, robot, rocket). 3.0 is not approved.
 
 | Version | Proposed scope |
 | --- | --- |

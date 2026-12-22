@@ -411,7 +411,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         }) else null,
                         onSearch = { searching = true },
                         refreshing = state.refreshing || (d != null && chart.loading),
-                        onRefresh = { vm.refresh(); detail?.let { vm.charts.openChart(it) }; if (tab == Tab.Market) vm.markets.loadMarket(true); if (tab == Tab.Dashboard && Display.style.modules.any { it == Module.MARKET || it == Module.REGIME }) vm.markets.loadMarket(true, overview = true, sectors = Module.REGIME in Display.style.modules) },
+                        onRefresh = { vm.refresh(); detail?.let { vm.charts.openChart(it) }; if (tab == Tab.Market) vm.markets.loadMarket(true); if (tab == Tab.Dashboard && !Display.style.glance && Display.style.modules.any { it == Module.MARKET || it == Module.REGIME }) vm.markets.loadMarket(true, overview = true, sectors = Module.REGIME in Display.style.modules) },
                     )
                     AnimatedVisibility(state.offline, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
                         com.terminalwidget.app.ui.OfflineBanner(updated) { vm.refresh() }

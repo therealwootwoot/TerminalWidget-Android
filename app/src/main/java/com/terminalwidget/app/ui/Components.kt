@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.core.Fmt
+import com.terminalwidget.core.Playfulness
 import kotlin.math.abs
 
 val CardShape = RoundedCornerShape(14.dp)
@@ -155,27 +156,34 @@ fun LiveText(text: String, value: Double?, style: TextStyle, modifier: Modifier 
         transitionSpec = { roll(up) }, contentAlignment = Alignment.CenterEnd, label = "live") { t -> Text(t, style = style, color = color, maxLines = 1) }
 }
 
-/** A new figure pushes the old one out, upwards when it rose. */
+/** A new figure pushes the old one out, upwards when it rose. Subtle: it only fades; crazy: it bounces. */
 private fun roll(up: Boolean): androidx.compose.animation.ContentTransform {
+    val fade = androidx.compose.animation.fadeIn(tween(260)) togetherWith androidx.compose.animation.fadeOut(tween(200))
+    if (Display.style.play == Playfulness.SUBTLE) return fade
     val dir = if (up) 1 else -1
-    return (androidx.compose.animation.slideInVertically(tween(260)) { it * dir } + androidx.compose.animation.fadeIn(tween(260))) togetherWith
-        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + androidx.compose.animation.fadeOut(tween(200)))
+    val move: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
+        if (Display.style.play == Playfulness.CRAZY) spring(dampingRatio = 0.4f, stiffness = 350f) else tween(260)
+    return (androidx.compose.animation.slideInVertically(move) { it * dir } + fade.targetContentEnter) togetherWith
+        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + fade.initialContentExit)
 }
 
 /** Pages and tabs slide in from the side they lie on. */
 internal fun glide(forward: Boolean): androidx.compose.animation.ContentTransform {
+    val fade = androidx.compose.animation.fadeIn(tween(240)) togetherWith androidx.compose.animation.fadeOut(tween(140))
+    if (Display.style.play == Playfulness.SUBTLE) return fade
     val dir = if (forward) 1 else -1
-    return (androidx.compose.animation.slideInHorizontally(tween(280)) { it / 5 * dir } + androidx.compose.animation.fadeIn(tween(240))) togetherWith
-        (androidx.compose.animation.slideOutHorizontally(tween(240)) { -it / 5 * dir } + androidx.compose.animation.fadeOut(tween(140)))
+    val part = if (Display.style.play == Playfulness.CRAZY) 2 else 5
+    return (androidx.compose.animation.slideInHorizontally(tween(280)) { it / part * dir } + fade.targetContentEnter) togetherWith
+        (androidx.compose.animation.slideOutHorizontally(tween(240)) { -it / part * dir } + fade.initialContentExit)
 }
 
-/** Draws a chart from left to right the first time it is shown for this [key]. */
+/** Draws a chart from left to right the first time it is shown for this [key], at once when the fun is set to subtle. */
 @Composable
 internal fun Modifier.drawIn(key: Any?, millis: Int = 700): Modifier {
     // saveable: a row that scrolls out and back in does not start again
     var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val id = key.toString()
-    val progress = remember(id) { androidx.compose.animation.core.Animatable(if (done == id) 1f else 0f) }
+    val progress = remember(id) { androidx.compose.animation.core.Animatable(if (done == id || Display.style.play == Playfulness.SUBTLE) 1f else 0f) }
     LaunchedEffect(id) { if (done != id) { progress.animateTo(1f, tween(millis)); done = id } }
     return drawWithContent {
         if (progress.value >= 1f) drawContent()
