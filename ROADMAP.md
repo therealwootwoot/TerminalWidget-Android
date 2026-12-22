@@ -63,6 +63,24 @@ replay, financial planning, crisis test, portfolio check and savings-plan time t
 The replay shows the own depot on past days and trades nothing. Battery use is measured as the
 number and duration of background jobs, because Android does not tell an app its own share.
 
+## 2.0 to 3.0 plan
+
+On 2026-12-22 the project owner chose the start page "Heute" as the goal of 3.0. The versions
+before it are the proposed way there. Each version still needs explicit approval before it is
+built. 2.1 to 2.4 do not depend on each other and can be swapped or dropped.
+
+| Version | Scope |
+| --- | --- |
+| 2.0 | Release of 1.5 to 1.9 after the owner's phone test and a cloud sync test with sample data. Fixes only, no new features |
+| 2.1 | Goal plan with a date, check of a new holding, holding period, optimizer feeding the rebalancing |
+| 2.2 | Trade journal of the PC (read-only), trade review, behaviour check, position size from risk and stop |
+| 2.3 | Price archive on the phone, backtest, signal watch, larger screener, ideas with reasons |
+| 2.4 | Bots of the PC, read-only: events with reasons, comparison with the S&P 500, notifications after a sync |
+| 3.0 | "Heute": one prioritised list of what the depot needs and why, done and snooze, weekly review, widget. The previous start page stays available |
+
+Not part of this plan: orders on the phone, controlling bots or their emergency stop from the
+phone, an AI assistant, news, the Play Store and a tablet layout.
+
 ## RC22 development status
 
 The development branch `development/rc22-stabilization` incorporates PR #2 and the
