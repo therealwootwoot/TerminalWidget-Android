@@ -47,16 +47,16 @@ internal fun PulsOf(state: AppState, modifier: Modifier = Modifier, width: Dp = 
     if (Display.style.puls) Puls(remember(state.summary, state.watchlist, state.quotes) { state.pulsMood() }, modifier, width)
 }
 
-private const val MOVE = 9f
+internal const val PULS_MOVE = 9f
 private const val REST = 14_000L
 
 /**
- * "Puls": the line of the app icon with a face. The two spikes carry the eyes, the dip between them is the mouth.
+ * "Puls", drawn as the [figure] chosen in the settings.
  * It moves for a few seconds, then rests, so an open page does not draw all the time. Nothing moves when
  * animations are switched off in Android.
  */
 @Composable
-internal fun Puls(mood: PulsMood, modifier: Modifier = Modifier, width: Dp = 84.dp) {
+internal fun Puls(mood: PulsMood, modifier: Modifier = Modifier, width: Dp = 84.dp, figure: PulsFigure = Display.style.figure) {
     var time by remember { mutableFloatStateOf(0f) }
     var taps by remember { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
@@ -65,27 +65,38 @@ internal fun Puls(mood: PulsMood, modifier: Modifier = Modifier, width: Dp = 84.
         if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
         while (true) {
             val start = withInfiniteAnimationFrameNanos { it }
-            do { time = (withInfiniteAnimationFrameNanos { it } - start) / 1e9f } while (time < MOVE)
+            do { time = (withInfiniteAnimationFrameNanos { it } - start) / 1e9f } while (time < PULS_MOVE)
             time = 0f
             delay(REST)
         }
     }
     Canvas(
-        modifier.width(width).height(width * 0.64f).named(mood.label).pointerInput(Unit) {
+        modifier.width(width).height(width * figure.ratio).named(mood.label).pointerInput(Unit) {
             detectTapGestures { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); taps++ }
         },
-    ) { puls(mood, time, hop = taps > 0) }
+    ) { puls(figure, mood, PulsMotion(time, hop = taps > 0)) }
 }
+
+/** The figure at rest, without a name of its own, for the choice in the settings. */
+@Composable
+internal fun PulsStill(figure: PulsFigure, width: Dp) =
+    Canvas(Modifier.width(width).height(width * figure.ratio)) { puls(figure, PulsMood.DANCE, PulsMotion(0f, false)) }
+
+private fun DrawScope.puls(figure: PulsFigure, mood: PulsMood, motion: PulsMotion) =
+    if (figure == PulsFigure.LINE) pulsLine(mood, motion) else pulsFigure(figure, mood, motion)
 
 private val Gold = listOf(Color(0xFFD97706), Color(0xFFFBBF24), Color(0xFFFDE68A))
 private val GoldOnLight = listOf(Color(0xFFB45309), Color(0xFFD97706), Color(0xFFF59E0B))
 
-/** Drawn on a field of 100 x 64. [t]: seconds since it began to move, 0 at rest. */
-private fun DrawScope.puls(mood: PulsMood, t: Float, hop: Boolean) {
-    // fades in and out, so it never jumps into or out of its resting pose
-    val live = if (t <= 0f) 0f else minOf(1f, t / 0.4f, (MOVE - t).coerceAtLeast(0f) / 0.6f)
-    fun wave(hz: Float, shift: Float = 0f) = live * sin((t * hz + shift) * 2 * PI.toFloat())
-    val jump = if (hop && t < 0.6f) abs(sin(t / 0.6f * PI.toFloat())) * 9f else 0f
+/**
+ * The line of the app icon with a face, on a field of 100 x 64. The two spikes carry the eyes, the dip between
+ * them is the mouth.
+ */
+private fun DrawScope.pulsLine(mood: PulsMood, m: PulsMotion) {
+    val t = m.t
+    val live = m.live
+    val jump = m.jump
+    fun wave(hz: Float, shift: Float = 0f) = m.wave(hz, shift)
     var dx = 0f
     var dy = -jump
     var tilt = 0f

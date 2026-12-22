@@ -4,6 +4,12 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 2.5.0
+
+- **Puls** gibt es jetzt als Komet, Roboter oder Rakete, dazu weiter die Linie aus 2.0.
+
+[Versionshinweise](release-notes/2.5.0.md)
+
 ## Neu in 2.0.0
 
 - **Puls**, das Maskottchen aus dem App-Symbol, tanzt, döst oder zittert mit dem Depot. Abschaltbar.

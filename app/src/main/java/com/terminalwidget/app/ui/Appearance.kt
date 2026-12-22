@@ -42,6 +42,7 @@ internal data class Appearance(
     val haptic: Boolean = true,
     /** the mascot */
     val puls: Boolean = true,
+    val figure: PulsFigure = PulsFigure.COMET,
 ) {
     val gap get() = if (compact) 8.dp else 14.dp
     val inset get() = if (compact) 10.dp else 16.dp
@@ -91,13 +92,15 @@ internal object Display {
         }?.distinct().orEmpty()
         style = Appearance(p.getInt("theme", 0).coerceIn(schemes.indices), p.getInt("accent", 0).coerceIn(0, OWN),
             p.getBoolean("compact", false), p.getBoolean("theme_auto", false), order.ifEmpty { Module.entries },
-            p.getBoolean("haptic", true), p.getBoolean("puls", true))
+            p.getBoolean("haptic", true), p.getBoolean("puls", true),
+            PulsFigure.entries.find { it.name == p.getString("puls_figure", null) } ?: PulsFigure.COMET)
     }
     fun save(context: Context, next: Appearance) {
         style = next
         context.getSharedPreferences("tw_ui", 0).edit().putInt("theme", next.theme)
             .putInt("accent", next.accent).putBoolean("compact", next.compact).putBoolean("theme_auto", next.auto)
             .putBoolean("haptic", next.haptic).putBoolean("puls", next.puls)
+            .putString("puls_figure", next.figure.name)
             .putString("modules", next.modules.joinToString(",") { it.name }).apply()
     }
 }
@@ -115,9 +118,12 @@ internal fun AppearanceSettings() {
         Segmented(listOf(tr("Blau"), tr("Mint"), tr("Flieder"), "Gold", "Design"), s.accent, { Display.save(context, s.copy(accent = it)) })
         Text(tr("Informationsdichte"), style = TwType.Label)
         Segmented(listOf(tr("Komfort"), tr("Kompakt")), if (s.compact) 1 else 0, { Display.save(context, s.copy(compact = it == 1)) })
-        SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Die Linie aus dem App-Symbol. Sie tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
-        if (s.puls) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 76.dp)
+        SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
+        if (s.puls) {
+            FigurePicker(s.figure) { Display.save(context, s.copy(figure = it)) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 84.dp)
+            }
         }
         SwitchRow(tr("Feine Vibration"), s.haptic, tr("Beim Tippen und beim Ziehen über Kurven.")) { Display.save(context, s.copy(haptic = it)) }
     }
@@ -151,6 +157,23 @@ private fun SchemePicker(selected: Int, onSelect: (Int) -> Unit) {
                             color = if (on) TwColors.Text else TwColors.Muted)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FigurePicker(selected: PulsFigure, onSelect: (PulsFigure) -> Unit) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (figure in PulsFigure.entries) {
+            val on = figure == selected
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                .border(if (on) 2.dp else 1.dp, if (on) TwColors.Accent else TwColors.Stroke, RoundedCornerShape(12.dp))
+                .semantics { this.selected = on; role = Role.RadioButton }.pressable({ onSelect(figure) }),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(top = 8.dp).height(46.dp), contentAlignment = Alignment.Center) { PulsStill(figure, 56.dp) }
+                Text(figure.label, Modifier.padding(vertical = 6.dp), style = TwType.Caption, maxLines = 1,
+                    color = if (on) TwColors.Text else TwColors.Muted)
             }
         }
     }
