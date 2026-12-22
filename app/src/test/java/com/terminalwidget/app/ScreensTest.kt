@@ -114,25 +114,26 @@ class ScreensTest {
         store.lastUpdate = System.currentTimeMillis()
     }
 
+    private val TOOLS = "Filter, Sortieren, Hinzufügen"
+
     private fun shell(name: String, vararg clicks: String) {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
         clicks.forEach {
             if (it == "<scroll>") compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.2f) }
-            else if (it == "Einstellungen") compose.onAllNodesWithContentDescription(it).onFirst().performClick()
+            else if (it in listOf("Einstellungen", TOOLS)) compose.onAllNodesWithContentDescription(it).onFirst().performClick()
+            else if (it.startsWith("<tab>")) compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(it.drop(5))).performScrollTo().performClick()
             else {
-                if (it == "Bearbeiten") compose.onNodeWithTag("watchlist").performScrollToNode(hasText(it))
                 val node = if (it in listOf("Depot", "Alarme", "Listen")) {
                     compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(it))
                 } else compose.onAllNodesWithText(it).onFirst()
-                if (it in listOf("Cash", "Jahre & Steuer", "Sparpläne")) node.performScrollTo()
                 node.assertIsDisplayed().performClick()
             }
             compose.waitForIdle()
         }
         when (clicks.lastOrNull()) {
-            "Cash" -> compose.onAllNodesWithText("KONTOSTAND").onFirst().assertIsDisplayed()
-            "Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertExists()
+            "<tab>Cash" -> compose.onAllNodesWithText("KONTOSTAND").onFirst().assertIsDisplayed()
+            "<tab>Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertExists()
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
@@ -153,7 +154,7 @@ class ScreensTest {
     @Test fun dashboard() = shell("23-uebersicht")
     @Test @Config(qualifiers = "w960dp-h600dp-land-xhdpi")
     fun dashboardWide() = shell("24-uebersicht-breit")
-    @Test fun cloudSetup() = shell("25-cloud", "Einstellungen", "Sync")
+    @Test fun cloudSetup() = shell("25-cloud", "Einstellungen", "PC und Cloud")
     @Test fun watchlist() = shell("01-watchlist", "Listen")
     @Test fun watchlistList() = shell("01b-watchlist-liste", "Listen", "<scroll>")
 
@@ -172,15 +173,17 @@ class ScreensTest {
     @Test fun addSheet() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow("watchlist")) } }
-        compose.onAllNodesWithContentDescription("Hinzufügen", useUnmergedTree = true).onFirst().performClick()
+        compose.onAllNodesWithContentDescription(TOOLS).onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Wert hinzufügen").onFirst().performClick()
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/11-hinzufuegen.png")
     }
     @Test fun heatmap() {
         ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
-        shell("16-heatmap", "Listen", "<scroll>")
+        shell("16-heatmap", "Listen")
     }
-    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "Listen", "Bearbeiten")
+    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "Listen", TOOLS, "Bearbeiten")
 
     @Test fun lockScreen() {
         compose.setContent { TerminalTheme { com.terminalwidget.app.ui.LockScreen(onUnlock = {}) } }
@@ -199,11 +202,11 @@ class ScreensTest {
 
     @Test fun depot() = shell("02-depot", "Depot")
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
-    @Test fun cash() = shell("05-cash", "Depot", "Cash")
+    @Test fun cash() = shell("05-cash", "Depot", "Buchungen", "<tab>Cash")
     @Test fun alerts() = shell("06-alarme", "Alarme")
     @Test fun settings() = shell("07-einstellungen", "Einstellungen")
-    @Test fun analysis() = shell("08-analyse", "Depot", "Analyse")
-    @Test fun years() = shell("09-jahre", "Depot", "Jahre & Steuer")
+    @Test fun analysis() = shell("08-analyse", "Depot", "Auswertung")
+    @Test fun years() = shell("09-jahre", "Depot", "Auswertung", "<tab>Jahre & Steuer")
 
     private fun series(): ChartSeries {
         val closes = walk(11, 160, 150.0, 0.018)
@@ -296,7 +299,7 @@ class ScreensTest {
         Store(ApplicationProvider.getApplicationContext<Application>()).savingsPlans = listOf(
             com.terminalwidget.core.SavingsPlan("p1", "SAP.DE", 150.0, "EUR", 1.5, 15, "2025-01-15", "", true),
             com.terminalwidget.core.SavingsPlan("p2", "MSFT", 100.0, "EUR", 0.0, 1, "2026-03-01", "", true))
-        shell("22-sparplaene", "Depot", "Sparpläne")
+        shell("22-sparplaene", "Depot", "Planung")
     }
 
     @Test fun calendar() {
@@ -431,7 +434,7 @@ class ScreensTest {
     @Test fun lightTiles() {
         look(3)
         ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
-        shell("34b-hell-heatmap", "Listen", "<scroll>")
+        shell("34b-hell-heatmap", "Listen")
     }
     @Test fun lightSettings() { look(3); shell("35-hell-einstellungen", "Einstellungen") }
 

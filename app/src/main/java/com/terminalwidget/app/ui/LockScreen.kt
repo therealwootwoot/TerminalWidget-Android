@@ -28,7 +28,7 @@ import com.terminalwidget.app.R
 @Composable
 fun LockScreen(onUnlock: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(TwColors.Bg)
+        Modifier.fillMaxSize().backdrop()
             // swallow touches so nothing underneath reacts
             .clickable(remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,

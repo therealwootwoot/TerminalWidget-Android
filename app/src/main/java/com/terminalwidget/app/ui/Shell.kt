@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,7 +60,7 @@ import androidx.compose.ui.unit.dp
 /** App bar: large title with a quiet subtitle, back arrow on detail screens, spinning refresh while loading. */
 @Composable
 fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)?, refreshing: Boolean, onRefresh: () -> Unit, onSettings: (() -> Unit)? = null, onSearch: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(TwColors.Glow, TwColors.Bg))).statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().then(if (hasBackdrop) Modifier else Modifier.background(Brush.verticalGradient(listOf(TwColors.Glow, TwColors.Bg)))).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack != null) 4.dp else 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconCircle(Icons.AutoMirrored.Filled.ArrowBack, tr("Zurück"), onBack)
             Column(Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp)) {
@@ -121,16 +119,6 @@ fun BottomBar(selected: Int, items: List<Pair<String, ImageVector>>, onSelect: (
             }
         }
     }
-}
-
-/** Round accent button with a soft glow. */
-@Composable
-fun Fab(onClick: () -> Unit) {
-    Box(
-        Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = TwColors.Accent, spotColor = TwColors.Accent)
-            .clip(CircleShape).background(Brush.linearGradient(listOf(TwColors.Accent, TwColors.AccentDeep))).pressable(onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.Add, tr("Hinzufügen"), tint = TwColors.Header, modifier = Modifier.size(26.dp)) }
 }
 
 /** Pull down to refresh, with the accent spinner. */

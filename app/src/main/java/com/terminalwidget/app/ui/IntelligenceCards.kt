@@ -4,6 +4,7 @@ import com.terminalwidget.core.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.terminalwidget.app.AppState
@@ -65,17 +66,26 @@ internal fun TechnicalCard(model: ChartModel, comparisons: List<String>) {
     val reading = remember(model) { TrendStudy.evaluate(model.bars, Instant.now().epochSecond) }
     var expanded by remember { mutableStateOf(false) }
     TwCard(Modifier.padding(top = 12.dp), onClick = { expanded = !expanded }) {
-        Text(tr("Technik · ") + if (expanded) tr("Weniger anzeigen") else tr("Berechnung anzeigen"), style = TwType.Label, color = TwColors.Accent)
         if (reading == null) {
+            Text(tr("Trend"), style = TwType.Label, color = TwColors.Muted)
             Text(tr("Mindestens 22 gültige Kursbalken erforderlich."), style = TwType.Caption, color = TwColors.Muted)
         } else {
             val score = reading.score
             val anomaly = reading.zScore?.let { abs(it) >= 3 } == true
-            Text(tr("Trendwert {0} / ±{1}", signedNum(score.toDouble(), 0), reading.evidence.size) +
-                if (anomaly) tr(" · Auffällige Bewegung") else "", style = TwType.Headline,
-                color = if (anomaly) TwColors.Warn else TwColors.forChange(score.toDouble()))
-            Text(tr("Stand {0} · Modellwert, keine Prognose", marketStamp(reading.time)), style = TwType.Caption, color = TwColors.Muted)
+            val at = TrendWords.position(reading).toFloat()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Trend"), style = TwType.Label, color = TwColors.Muted)
+                    Text(TrendWords.headline(reading), style = TwType.Headline, color = TwColors.forChange(at.toDouble()).let { if (it == TwColors.Muted) TwColors.Text else it })
+                }
+                TrendGauge(at, Modifier.padding(start = 12.dp))
+            }
+            Text(TrendWords.reason(reading, model.bars.last().close), Modifier.padding(top = 6.dp), style = TwType.Body, color = TwColors.Text)
+            if (anomaly) Text(tr("Die letzte Bewegung war ungewöhnlich groß."), Modifier.padding(top = 4.dp), style = TwType.Label, color = TwColors.Warn)
+            Text(tr("Blick zurück bis {0}, keine Prognose", marketStamp(reading.time)), Modifier.padding(top = 6.dp), style = TwType.Caption, color = TwColors.Muted)
+            Text(if (expanded) tr("Weniger anzeigen") else tr("Berechnung anzeigen"), Modifier.padding(top = 4.dp), style = TwType.Label, color = TwColors.Accent)
             if (expanded) {
+                Text(tr("Trendwert {0} / ±{1}", signedNum(score.toDouble(), 0), reading.evidence.size), Modifier.padding(top = 8.dp), style = TwType.BodyStrong, color = TwColors.Text)
                 Text(reading.evidence.entries.joinToString("  ·  ") { (key, value) -> "$key ${signedNum(value.toDouble(), 0)}" },
                     style = TwType.Label)
                 Text(tr("Je ±1 für Kurs über/unter EMA, positives/negatives Momentum und RSI über 55/unter 45. Sonst 0."),
@@ -100,5 +110,25 @@ internal fun TechnicalCard(model: ChartModel, comparisons: List<String>) {
             } else "–"
             Stat(tr("Renditedifferenz zu {0} · gemeinsamer Zeitraum", symbol), out)
         }
+    }
+}
+
+/** Half circle from down to up; the needle shows how clearly the signs agree. */
+@Composable
+private fun TrendGauge(at: Float, modifier: Modifier = Modifier) {
+    val needle by androidx.compose.animation.core.animateFloatAsState(at, androidx.compose.animation.core.tween(600), label = "needle")
+    androidx.compose.foundation.Canvas(modifier.size(76.dp, 44.dp)) {
+        val r = size.width / 2 - 5.dp.toPx()
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height - 5.dp.toPx())
+        val box = androidx.compose.ui.geometry.Size(r * 2, r * 2)
+        val cap = androidx.compose.ui.graphics.StrokeCap.Butt
+        listOf(TwColors.Down, TwColors.mix(TwColors.Down, TwColors.Faint, 0.45f), TwColors.Faint, TwColors.mix(TwColors.Up, TwColors.Faint, 0.45f), TwColors.Up).forEachIndexed { i, color ->
+            drawArc(color, 180f + i * 36f + 1.5f, 33f, false, androidx.compose.ui.geometry.Offset(c.x - r, c.y - r), box,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx(), cap = cap))
+        }
+        val angle = Math.PI * (1 - (needle * 0.8 + 1) / 2)
+        val tip = androidx.compose.ui.geometry.Offset(c.x + (r * 0.74f * kotlin.math.cos(angle)).toFloat(), c.y - (r * 0.74f * kotlin.math.sin(angle)).toFloat())
+        drawLine(TwColors.Text, c, tip, 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(TwColors.Text, 3.6.dp.toPx(), c)
     }
 }

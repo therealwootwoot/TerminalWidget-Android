@@ -32,7 +32,6 @@ internal fun marketStamp(seconds: Long): String =
 internal fun SourceSettings() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences(MarketGateway.PREFS, 0) }
-    Spacer(Modifier.height(12.dp))
     Group(TwIcons.Globe, tr("Marktdaten"), tr("Yahoo Finance liefert die Primärdaten. Weitere Dienste erhalten nur die jeweils fehlenden Symbole. Referenzkurse lösen keine Alarme aus.")) {
         for ((key, label) in listOf(
             MarketGateway.MIRROR to tr("Yahoo · zweiter Server"),
@@ -71,7 +70,7 @@ internal fun QuoteStamp(q: Quote?, modifier: Modifier = Modifier) {
 @Composable
 internal fun ResearchChips(symbol: String, price: Double?) {
     var section by rememberSaveable(symbol) { mutableStateOf<Section?>(null) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         listOf(Section.PROFILE, Section.NEWS, Section.RISK, Section.OPTIONS).forEach { kind ->
             Chip(kind.label, false) { section = kind }
         }

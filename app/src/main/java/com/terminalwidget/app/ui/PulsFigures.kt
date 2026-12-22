@@ -122,31 +122,53 @@ internal fun DrawScope.pulsFigure(figure: PulsFigure, mood: PulsMood, m: PulsMot
                 placed(m.wave(4f), 0f) { line("M12 56v17m0 9v1M24 50v20m0 10v1", Color(0xFFE23B55), 5f) }
             }
         }
-        when (figure) {
-            PulsFigure.ROBOT -> robot(mood, m)
-            PulsFigure.ROCKET -> rocket(mood, m)
-            PulsFigure.COMET -> comet(mood, m)
-        }
+        figureAt(figure, mood, m)
     }
 }
 
+internal fun DrawScope.figureAt(figure: PulsFigure, mood: PulsMood, m: PulsMotion) = when (figure) {
+    PulsFigure.ROBOT -> robot(mood, m)
+    PulsFigure.ROCKET -> rocket(mood, m)
+    PulsFigure.COMET -> comet(mood, m)
+}
+
+internal fun DrawScope.robotIn(mood: PulsMood, left: Float, right: Float, step: Float, back: Boolean, lamp: Float) = robot(mood, PulsMotion(0f, false), Act(left, right, step, back, lamp))
+
+/** Where the rocket hovers on such a day: x, y and its angle. */
+internal fun rocketRest(mood: PulsMood) = when (mood) {
+    DANCE -> Triple(82f, 38f, 45f); HAPPY -> Triple(80f, 48f, 62f); DOZE -> Triple(60f, 53f, -8f); NERVOUS -> Triple(80f, 54f, 110f); SHIVER -> Triple(83f, 58f, 135f)
+}
+
+internal fun DrawScope.rocketAt(x: Float, y: Float, angle: Float, mood: PulsMood, flame: Float, scale: Float) = ship(x, y, angle, mood, 0f, flame, PulsMotion(0f, false), scale)
+
+internal fun DrawScope.twinkle(x: Float, y: Float, r: Float) = star(x, y, r)
+
+/** The curve the comet rides on, as x, y, x, y, …; the head sits at its end. */
+internal fun cometCurve(mood: PulsMood) = when (mood) {
+    DANCE -> floatArrayOf(8f, 82f, 26f, 70f, 38f, 76f, 56f, 48f, 66f, 56f, 86f, 28f)
+    HAPPY -> floatArrayOf(8f, 76f, 26f, 66f, 38f, 71f, 54f, 55f, 64f, 60f, 86f, 44f)
+    DOZE -> floatArrayOf(8f, 72f, 34f, 72f, 40f, 64f, 47f, 78f, 52f, 72f, 86f, 68f)
+    NERVOUS -> floatArrayOf(8f, 36f, 24f, 47f, 34f, 41f, 50f, 58f, 60f, 52f, 86f, 66f)
+    SHIVER -> floatArrayOf(8f, 24f, 22f, 40f, 30f, 30f, 42f, 56f, 52f, 44f, 64f, 72f, 72f, 60f, 86f, 72f)
+}
+
+internal fun DrawScope.cometTrail(curve: FloatArray, alpha: Float) = trail(curve, trailUp.map { it.copy(alpha = it.alpha * alpha) }, 6f) { 0f }
+
+internal fun DrawScope.cometHead(x: Float, y: Float, mood: PulsMood, m: PulsMotion) {
+    drawCircle(Color(0xFFFBBF24), 24f + m.wave(0.6f), Offset(x, y), alpha = 0.16f)
+    ball(x, y, 18.5f)
+    placed(x, y - 2.5f, if (mood == DANCE) m.wave(0.55f) * 8f else 0f, 0.82f) { face(mood, 8.5f, Ink, Color.White, m) }
+}
+
 private fun DrawScope.comet(mood: PulsMood, m: PulsMotion) {
-    val curve = when (mood) {
-        DANCE -> floatArrayOf(8f, 82f, 26f, 70f, 38f, 76f, 56f, 48f, 66f, 56f, 86f, 28f)
-        HAPPY -> floatArrayOf(8f, 76f, 26f, 66f, 38f, 71f, 54f, 55f, 64f, 60f, 86f, 44f)
-        DOZE -> floatArrayOf(8f, 72f, 34f, 72f, 40f, 64f, 47f, 78f, 52f, 72f, 86f, 68f)
-        NERVOUS -> floatArrayOf(8f, 36f, 24f, 47f, 34f, 41f, 50f, 58f, 60f, 52f, 86f, 66f)
-        SHIVER -> floatArrayOf(8f, 24f, 22f, 40f, 30f, 30f, 42f, 56f, 52f, 44f, 64f, 72f, 72f, 60f, 86f, 72f)
-    }
+    val curve = cometCurve(mood)
     val x = curve[curve.size - 2]
     val y = curve.last()
     val dx = when (mood) { SHIVER -> m.wave(9f) * 1.2f; NERVOUS -> m.wave(2.2f) * 0.7f; else -> 0f }
     val dy = -m.jump + when (mood) { DANCE -> -abs(m.wave(1.1f)) * 5f; HAPPY -> m.wave(0.5f) * 1.8f; DOZE -> m.wave(0.28f); else -> 0f }
     placed(dx, dy) {
         trail(curve, trailUp, 6f) { i -> if (mood == DOZE) 0f else m.wave(if (mood == SHIVER) 4f else 1.1f, i * 0.22f) * 2.2f }
-        drawCircle(Color(0xFFFBBF24), 24f + m.wave(0.6f), Offset(x, y), alpha = 0.16f)
-        ball(x, y, 18.5f)
-        placed(x, y - 2.5f, if (mood == DANCE) m.wave(0.55f) * 8f else 0f, 0.82f) { face(mood, 8.5f, Ink, Color.White, m) }
+        cometHead(x, y, mood, m)
         if (mood == DANCE) { star(106f, 12f, 4f, m.wave(0.9f)); star(58f, 21f, 3f, m.wave(0.9f, 0.5f)) }
         if (mood == DOZE) zeds(98f, 42f, m)
         if (mood == SHIVER) drop(108f, 44f, m)
@@ -157,7 +179,10 @@ private fun DrawScope.ball(x: Float, y: Float, r: Float) = drawCircle(
     Brush.radialGradient(0f to Color(0xFFFEF3C7), 0.35f to Color(0xFFFCD34D), 1f to Color(0xFFD97706),
         center = Offset(x - 0.24f * r, y - 0.4f * r), radius = 1.6f * r), r, Offset(x, y))
 
-private fun DrawScope.robot(mood: PulsMood, m: PulsMotion) {
+/** Pose of the robot in its dance: angles of both arms, which foot is up (-1 to 1), and whether its back is turned. */
+private class Act(val left: Float, val right: Float, val step: Float, val back: Boolean, val lamp: Float)
+
+private fun DrawScope.robot(mood: PulsMood, m: PulsMotion, act: Act? = null) {
     val glow = when (mood) {
         DANCE, HAPPY -> Color(0xFF5EEAD4)
         DOZE -> Color(0xFF7C93AE)
@@ -169,7 +194,7 @@ private fun DrawScope.robot(mood: PulsMood, m: PulsMotion) {
     val limbs = if (Display.light) Color(0xFF8495AD) else Color(0xFF9FB1C7)
     val dx = when (mood) { SHIVER -> m.wave(9f) * 1.3f; NERVOUS -> m.wave(2.2f) * 0.7f; else -> 0f }
     val dy = -m.jump - if (mood == DANCE) abs(m.wave(1.1f)) * 4f else 0f
-    val tilt = when (mood) { DANCE -> 5f + m.wave(0.55f) * 7f; HAPPY -> m.wave(0.4f) * 2f; else -> 0f }
+    val tilt = if (act != null) 0f else when (mood) { DANCE -> 5f + m.wave(0.55f) * 7f; HAPPY -> m.wave(0.4f) * 2f; else -> 0f }
     withTransform({ translate(dx, dy); rotate(tilt, Offset(60f, 80f)) }) {
         // the arms hang at the shoulders (34, 72) and (86, 72), the right one mirrors the left one
         val arm = when (mood) {
@@ -180,15 +205,24 @@ private fun DrawScope.robot(mood: PulsMood, m: PulsMotion) {
             SHIVER -> "M0 0L-10 2L-6 -10"
         }
         val swing = when (mood) { DANCE -> m.wave(1.1f) * 18f; HAPPY -> m.wave(0.5f) * 8f; SHIVER -> m.wave(8f) * 4f; else -> 0f }
-        placed(34f, 72f, swing) { line(arm, limbs, 5f) }
+        if (act != null) {
+            placed(34f, 72f, act.left) { line("M0 0L-19 0", limbs, 5f) }
+            placed(86f, 72f, act.right) { line("M0 0L19 0", limbs, 5f) }
+        } else placed(34f, 72f, swing) { line(arm, limbs, 5f) }
         // a happy robot waves with one hand
-        if (mood == HAPPY) placed(86f, 72f, m.wave(1.2f) * 14f) { line("M0 0L14 -14", limbs, 5f) }
+        if (act != null) Unit
+        else if (mood == HAPPY) placed(86f, 72f, m.wave(1.2f) * 14f) { line("M0 0L14 -14", limbs, 5f) }
         else withTransform({ translate(86f, 72f); scale(-1f, 1f, Offset.Zero); rotate(if (mood == DANCE) -swing else swing, Offset.Zero) }) { line(arm, limbs, 5f) }
-        line("M50 84v7M70 84v7", limbs, 6f)
+        if (act == null) line("M50 84v7M70 84v7", limbs, 6f)
+        else {
+            drawLine(limbs, Offset(50f, 84f), Offset(50f, 91f - act.step.coerceAtLeast(0f) * 5f), 6f, StrokeCap.Round)
+            drawLine(limbs, Offset(70f, 84f), Offset(70f, 91f + act.step.coerceAtMost(0f) * 5f), 6f, StrokeCap.Round)
+        }
         drawRoundRect(limbs, Offset(42f, 66f), Size(36f, 20f), CornerRadius(7f))
         line(if (mood == DOZE) "M60 22Q62 14 70 15" else "M60 22V11", limbs, 3.2f)
-        drawCircle(lamp, 4.4f + m.wave(1f) * 0.5f, if (mood == DOZE) Offset(71f, 16f) else Offset(60f, 9f))
+        drawCircle(lamp, 4.4f + m.wave(1f) * 0.5f + (act?.lamp ?: 0f), if (mood == DOZE) Offset(71f, 16f) else Offset(60f, 9f))
         drawRoundRect(shell, Offset(28f, 20f), Size(64f, 48f), CornerRadius(14f))
+        if (act?.back == true) { line("M52 36h16M52 43h16M52 50h16", limbs, 2.6f); return@withTransform }
         drawRoundRect(Color(0xFF0B1626), Offset(34f, 26f), Size(52f, 36f), CornerRadius(9f))
         val blink = m.t > 0f && (m.t % 3.1f) in 1.4f..1.52f
         for (x in listOf(49f, 71f)) when {
@@ -207,6 +241,7 @@ private fun DrawScope.robot(mood: PulsMood, m: PulsMotion) {
         drawPath(Path().apply { for (i in beat.indices step 2) { val y = 56.5f + beat[i + 1] * pulse; if (i == 0) moveTo(beat[0], y) else lineTo(beat[i], y) } },
             glow, style = Stroke(2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
+    if (act != null) return
     if (mood == DOZE) zeds(94f, 28f, m)
     if (mood == SHIVER) line("M16 44l-4 4l4 4l-4 4M104 44l4 4l-4 4l4 4", glow, 2.2f, 0.7f)
 }

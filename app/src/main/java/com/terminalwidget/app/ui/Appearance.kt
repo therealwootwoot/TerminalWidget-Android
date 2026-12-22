@@ -7,6 +7,7 @@ import com.terminalwidget.core.PulsFigure
 import com.terminalwidget.core.PulsMood
 import com.terminalwidget.core.tr
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +39,7 @@ internal enum class Module(val label: String) {
 }
 
 internal data class Appearance(
-    val theme: Int = 0, val accent: Int = 0, val compact: Boolean = false,
+    val theme: Int = 0, val accent: Int = Display.OWN, val compact: Boolean = false,
     /** light while Android is in light mode, otherwise [theme] */
     val auto: Boolean = false,
     val modules: List<Module> = Module.entries,
@@ -55,6 +56,8 @@ internal data class Appearance(
     val chartPuls: Boolean = true,
     val watchPuls: Boolean = true,
     val weekStory: Boolean = true,
+    /** Puls comes in with its trick when the app opens */
+    val greet: Boolean = true,
 ) {
     val gap get() = if (compact) 8.dp else 14.dp
     val inset get() = if (compact) 10.dp else 16.dp
@@ -64,12 +67,13 @@ internal object Display {
     var style by mutableStateOf(Appearance())
         private set
     const val LIGHT = 3
-    /** Names of the colour schemes. The first four are the calm ones, the rest has a mood of its own. */
-    val schemes = listOf(tr("Nacht"), tr("Graphit"), "OLED", tr("Hell"), tr("Abendrot"), tr("Ozean"), tr("Wald"), tr("Pfirsich"))
-    const val CALM = 4
+    /** Names of the colour schemes. The number is stored: 0 to 3 took the places of Nacht, Graphit, OLED and Hell in 3.0. */
+    val schemes = listOf(tr("Nordlicht"), tr("Kristall"), tr("Schwarzgold"), tr("Klar"), tr("Abendrot"), tr("Ozean"), tr("Wald"), tr("Pfirsich"), tr("Zeitung"), "Terminal")
+    /** Order in the settings: the new ones first, then the four colourful ones. */
+    val order = listOf(0, 1, 2, 3, 8, 9, 4, 5, 6, 7)
     /** Accent that follows the scheme. */
     const val OWN = 4
-    fun isLight(shade: Int) = shade == LIGHT || shade == 7
+    fun isLight(shade: Int) = shade == LIGHT || shade == 7 || shade == 8
     /** whether Android itself is in dark mode */
     private var systemDark by mutableStateOf(true)
     /** the scheme on the screen right now */
@@ -80,21 +84,22 @@ internal object Display {
     }
     val light: Boolean get() = isLight(shade)
     private val darkAccents = listOf(Color(0xFF61CAFF), Color(0xFF52E2CB), Color(0xFFC7ABFF), Color(0xFFFFC56F))
-    private val lightAccents = listOf(Color(0xFF0B6BCB), Color(0xFF0F7F6E), Color(0xFF7443C7), Color(0xFF8F5A00))
+    private val lightAccents = listOf(Color(0xFF0B6BCB), Color(0xFF0E7A69), Color(0xFF7443C7), Color(0xFF8F5A00))
     fun own(shade: Int) = when (shade) {
+        0 -> Color(0xFF7CF0C8)
+        1 -> Color(0xFFD6C6FF)
+        2 -> Color(0xFFF2C75C)
+        3 -> Color(0xFF1D3BF0)
         4 -> Color(0xFFFF9E7A)
         5 -> Color(0xFF5EEAD4)
         6 -> Color(0xFFD3EE74)
         7 -> Color(0xFFB3401F)
-        else -> (if (isLight(shade)) lightAccents else darkAccents)[0]
+        8 -> Color(0xFF9C1C28)
+        else -> Color(0xFFFFB000)
     }
     val accents get() = (if (light) lightAccents else darkAccents) + own(shade)
-    /** [style] with another scheme: a colourful one comes with its own accent, a calm one goes back to blue. */
-    fun withScheme(shade: Int) = style.copy(theme = shade, accent = when {
-        shade >= CALM -> OWN
-        style.accent == OWN -> 0
-        else -> style.accent
-    })
+    /** [style] with another scheme, which brings its own accent. */
+    fun withScheme(shade: Int) = style.copy(theme = shade, accent = OWN)
     fun load(context: Context) {
         val p = context.getSharedPreferences("tw_ui", 0)
         val night = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
@@ -102,7 +107,9 @@ internal object Display {
         val order = p.getString("modules", null)?.split(',')?.mapNotNull { name ->
             Module.entries.find { it.name == name }
         }?.distinct().orEmpty()
-        style = Appearance(p.getInt("theme", 0).coerceIn(schemes.indices), p.getInt("accent", 0).coerceIn(0, OWN),
+        // before 3.0 blue was the accent nobody had chosen: such a phone gets the accent of the new design
+        if (!p.getBoolean("designs3", false)) p.edit().putBoolean("designs3", true).apply { if (p.getInt("accent", 0) == 0) putInt("accent", OWN) }.apply()
+        style = Appearance(p.getInt("theme", 0).coerceIn(schemes.indices), p.getInt("accent", OWN).coerceIn(0, OWN),
             p.getBoolean("compact", false), p.getBoolean("theme_auto", false), order.ifEmpty { Module.entries },
             p.getBoolean("haptic", true), p.getBoolean("puls", true),
             PulsFigure.restore(p.getString("puls_figure", null)),
@@ -110,7 +117,8 @@ internal object Display {
             BadDayTone.entries.find { it.name == p.getString("bad_days", null) } ?: BadDayTone.CHEER,
             chartPuls = p.getBoolean("chart_puls", true),
             watchPuls = p.getBoolean("watch_puls", true),
-            weekStory = p.getBoolean("week_story", true))
+            weekStory = p.getBoolean("week_story", true),
+            greet = p.getBoolean("greet", true))
     }
     fun save(context: Context, next: Appearance) {
         style = next
@@ -120,75 +128,121 @@ internal object Display {
             .putBoolean("chart_puls", next.chartPuls)
             .putBoolean("watch_puls", next.watchPuls)
             .putBoolean("week_story", next.weekStory)
+            .putBoolean("greet", next.greet)
             .putString("puls_figure", next.figure.name).putBoolean("glance", next.glance)
             .putString("play", next.play.name).putString("bad_days", next.badDays.name)
             .putString("modules", next.modules.joinToString(",") { it.name }).apply()
     }
 }
 
+/** A card with a small heading above it, the building block of the settings pages. */
 @Composable
-internal fun AppearanceSettings() {
+private fun Part(title: String, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    if (title.isNotEmpty()) Text(title, Modifier.semantics { heading() }.padding(start = 4.dp, top = if (first) 0.dp else 16.dp, bottom = 6.dp), style = TwType.Label, color = TwColors.Muted)
+    else Spacer(Modifier.height(16.dp))
+    TwCard { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+}
+
+@Composable
+internal fun DesignSettings() {
     val context = LocalContext.current
     val s = Display.style
-    Group(TwIcons.Widget, tr("Darstellung")) {
-        LanguageChoice()
-        Text(tr("Farbschema"), style = TwType.Label)
-        SchemePicker(s.theme) { Display.save(context, Display.withScheme(it)) }
+    SchemePicker(s.theme) { Display.save(context, Display.withScheme(it)) }
+    Part("") {
         SwitchRow(tr("Hell, wenn Android hell ist"), s.auto, tr("Tagsüber hell, abends dunkel, so wie es in Android eingestellt ist. Im Dunkeln gilt das Farbschema oben.")) { Display.save(context, s.copy(auto = it)) }
-        Text(tr("Akzent"), style = TwType.Label)
+    }
+    Part(tr("Akzent")) {
         Segmented(listOf(tr("Blau"), tr("Mint"), tr("Flieder"), "Gold", "Design"), s.accent, { Display.save(context, s.copy(accent = it)) })
-        Text(tr("Informationsdichte"), style = TwType.Label)
+    }
+    Part(tr("Informationsdichte")) {
         Segmented(listOf(tr("Komfort"), tr("Kompakt")), if (s.compact) 1 else 0, { Display.save(context, s.copy(compact = it == 1)) })
-        Text(tr("Startseite"), style = TwType.Label)
-        Segmented(listOf(tr("Ein Blick"), tr("Übersicht")), if (s.glance) 0 else 1, { Display.save(context, s.copy(glance = it == 0)) })
-        Text(tr("Depot und Watchlist auf einer Seite. „Übersicht“ zeigt die Kacheln wie bisher."), style = TwType.Caption, color = TwColors.Muted)
-        Text(tr("Wie verspielt?"), style = TwType.Label)
-        Segmented(Playfulness.entries.map { it.label }, s.play.ordinal, { Display.save(context, s.copy(play = Playfulness.entries[it])) })
-        Text(tr("Gilt für Sprüche, Animationen und Puls. Benachrichtigungen bleiben sachlich."), style = TwType.Caption, color = TwColors.Muted)
-        Text(tr("An schlechten Tagen"), style = TwType.Label)
-        Segmented(BadDayTone.entries.map { it.label }, s.badDays.ordinal, { Display.save(context, s.copy(badDays = BadDayTone.entries[it])) })
-        // a weekday, so the sample is about a bad day and not about the weekend
-        val sample = DayWords.of(-2.0, s.play, s.badDays, java.time.LocalDate.of(2026, 1, 5))
-        Text(if (sample == null) tr("An schlechten Tagen gibt es keinen Spruch.") else tr("So klingt das: {0}", sample), style = TwType.Caption, color = TwColors.Muted)
-        SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
-        if (s.puls) {
-            SwitchRow(tr("Puls im Chart"), s.chartPuls, tr("Für einen Spruch auf Puls tippen.")) { Display.save(context, s.copy(chartPuls = it)) }
-            SwitchRow(tr("Mini-Puls in der Watchlist"), s.watchPuls, tr("Zeigt die Tagesstimmung neben dem Namen, ganz ohne Bewegung.")) { Display.save(context, s.copy(watchPuls = it)) }
-            FigurePicker(s.figure) { Display.save(context, s.copy(figure = it)) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for (mood in listOf(PulsMood.DANCE, PulsMood.DOZE, PulsMood.SHIVER)) Puls(mood, width = 84.dp)
-            }
-        }
-        SwitchRow(tr("Wochenstory am Sonntag (Test)"), s.weekStory, tr("Drei Seiten zu Depot und Watchlist. Die Kurstage bleiben auf diesem Gerät.")) { Display.save(context, s.copy(weekStory = it)) }
+    }
+    Part("") {
         SwitchRow(tr("Feine Vibration"), s.haptic, tr("Beim Tippen und beim Ziehen über Kurven.")) { Display.save(context, s.copy(haptic = it)) }
     }
 }
 
-/** Two rows of small pages in the colours of each scheme. */
+@Composable
+internal fun StartSettings() {
+    val context = LocalContext.current
+    val s = Display.style
+    TwCard { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Segmented(listOf(tr("Ein Blick"), tr("Übersicht")), if (s.glance) 0 else 1, { Display.save(context, s.copy(glance = it == 0)) })
+        Text(tr("Depot und Watchlist auf einer Seite. „Übersicht“ zeigt die Kacheln wie bisher."), style = TwType.Caption, color = TwColors.Muted)
+    } }
+    Part("") {
+        SwitchRow(tr("Wochenstory am Sonntag (Test)"), s.weekStory, tr("Drei Seiten zu Depot und Watchlist. Die Kurstage bleiben auf diesem Gerät.")) { Display.save(context, s.copy(weekStory = it)) }
+    }
+}
+
+@Composable
+internal fun PulsSettings() {
+    val context = LocalContext.current
+    val s = Display.style
+    // a weekday, so the samples are about a good and a bad day and not about the weekend
+    val day = java.time.LocalDate.of(2026, 1, 5)
+    TwCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (s.puls) Puls(PulsMood.DANCE, Modifier.padding(end = 14.dp), 104.dp)
+            Column(Modifier.weight(1f)) {
+                Text(DayWords.of(2.0, s.play, s.badDays, day).orEmpty(), style = TwType.BodyStrong, color = TwColors.Text)
+                Text(tr("Vorschau, ändert sich sofort mit"), Modifier.padding(top = 4.dp), style = TwType.Caption, color = TwColors.Muted)
+            }
+        }
+    }
+    if (s.puls) {
+        Text(tr("Figur"), Modifier.semantics { heading() }.padding(start = 4.dp, top = 16.dp, bottom = 6.dp), style = TwType.Label, color = TwColors.Muted)
+        FigurePicker(s.figure) { Display.save(context, s.copy(figure = it)) }
+    }
+    Part(tr("Wie verspielt?")) {
+        Segmented(Playfulness.entries.map { it.label }, s.play.ordinal, { Display.save(context, s.copy(play = Playfulness.entries[it])) })
+        Text(tr("Gilt für Sprüche, Animationen und Puls. Benachrichtigungen bleiben sachlich."), style = TwType.Caption, color = TwColors.Muted)
+    }
+    Part(tr("An schlechten Tagen")) {
+        Segmented(BadDayTone.entries.map { it.label }, s.badDays.ordinal, { Display.save(context, s.copy(badDays = BadDayTone.entries[it])) })
+        val sample = DayWords.of(-2.0, s.play, s.badDays, day)
+        Text(if (sample == null) tr("An schlechten Tagen gibt es keinen Spruch.") else tr("So klingt das: {0}", sample), style = TwType.Caption, color = TwColors.Muted)
+    }
+    Part(tr("Wo Puls erscheint")) {
+        SwitchRow(tr("Maskottchen Puls"), s.puls, tr("Tanzt, döst oder zittert mit deinem Depot.")) { Display.save(context, s.copy(puls = it)) }
+        if (s.puls) {
+            SwitchRow(tr("Puls begrüßt dich"), s.greet, tr("Beim Öffnen der App kommt die Figur mit ihrem Kunststück herein.")) { Display.save(context, s.copy(greet = it)) }
+            SwitchRow(tr("Puls im Chart"), s.chartPuls, tr("Für einen Spruch auf Puls tippen.")) { Display.save(context, s.copy(chartPuls = it)) }
+            SwitchRow(tr("Mini-Puls in der Watchlist"), s.watchPuls, tr("Zeigt die Tagesstimmung neben dem Namen, ganz ohne Bewegung.")) { Display.save(context, s.copy(watchPuls = it)) }
+        }
+    }
+}
+
+/** Small pages in the colours, corners and type of each scheme, two in a row so that every name fits. */
 @Composable
 private fun SchemePicker(selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Display.schemes.indices.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Display.order.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (i in row) {
                     val on = i == selected
-                    val look = TwColors.look(i)
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .border(if (on) 2.dp else 1.dp, if (on) TwColors.Accent else TwColors.Stroke, RoundedCornerShape(12.dp))
+                    val look = remember(i) { TwColors.look(i) }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(TwColors.Card)
+                        .border(if (on) 2.dp else 1.dp, if (on) TwColors.Accent else TwColors.Stroke, RoundedCornerShape(16.dp))
                         .semantics { this.selected = on; role = Role.RadioButton }.pressable({ onSelect(i) }),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Canvas(Modifier.fillMaxWidth().height(44.dp).clipToBounds()) {
-                            drawRect(Brush.verticalGradient(listOf(look[0], look[1])))
-                            drawRoundRect(look[2], Offset(size.width * 0.12f, size.height * 0.3f), Size(size.width * 0.76f, size.height * 0.9f), CornerRadius(6.dp.toPx()))
+                        Canvas(Modifier.fillMaxWidth().height(76.dp).clipToBounds()) {
+                            drawRect(Brush.verticalGradient(listOf(look.glow, look.bg)))
+                            for (b in look.lights) drawRect(Brush.radialGradient(listOf(b.color, b.color.copy(alpha = 0f)), Offset(size.width * b.x, size.width * b.y), size.width * b.r))
+                            val corner = CornerRadius(look.corner.toPx() / 2)
+                            val at = Offset(size.width * 0.1f, size.height * 0.24f)
+                            val box = Size(size.width * 0.8f, size.height * 0.62f)
+                            drawRoundRect(look.card, at, box, corner)
+                            drawRoundRect(look.stroke, at, box, corner, style = Stroke(1.dp.toPx()))
                             val line = Path().apply {
-                                listOf(0.75f, 0.6f, 0.7f, 0.45f, 0.5f).forEachIndexed { n, y ->
-                                    val x = size.width * (0.22f + n * 0.14f)
+                                listOf(0.72f, 0.6f, 0.66f, 0.46f, 0.52f, 0.36f).forEachIndexed { n, y ->
+                                    val x = size.width * (0.18f + n * 0.128f)
                                     if (n == 0) moveTo(x, size.height * y) else lineTo(x, size.height * y)
                                 }
                             }
-                            drawPath(line, look[3], style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            drawPath(line, look.accent, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                         }
-                        Text(Display.schemes[i], Modifier.padding(vertical = 6.dp), style = TwType.Caption, maxLines = 1,
+                        Text(Display.schemes[i], Modifier.padding(vertical = 9.dp), style = TwType.Label.copy(fontFamily = look.font), maxLines = 1,
                             color = if (on) TwColors.Text else TwColors.Muted)
                     }
                 }

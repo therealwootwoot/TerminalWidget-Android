@@ -101,3 +101,40 @@ object Intelligence {
         }.maxByOrNull { abs(it.third) }
     }
 }
+
+/** The reading of the trend study in plain words. */
+object TrendWords {
+    /** -1 to 1 for a gauge: how many of the signs point the same way. */
+    fun position(r: TechnicalReading): Double = if (r.evidence.isEmpty()) 0.0 else r.score.toDouble() / r.evidence.size
+
+    fun headline(r: TechnicalReading): String = position(r).let {
+        when {
+            it >= 0.99 -> tr("Zuletzt klar aufwärts")
+            it > 0 -> tr("Zuletzt eher aufwärts")
+            it <= -0.99 -> tr("Zuletzt klar abwärts")
+            it < 0 -> tr("Zuletzt eher abwärts")
+            else -> tr("Zuletzt ohne klare Richtung")
+        }
+    }
+
+    /** One sentence with what the headline rests on. [price] is the last close. */
+    fun reason(r: TechnicalReading, price: Double): String {
+        val move = Fmt.number(kotlin.math.abs(r.momentum), 1)
+        val above = price >= r.ema
+        val rising = r.momentum >= 0
+        val first = when {
+            above && rising -> tr("Der Kurs liegt über seinem Durchschnitt und ist zuletzt um {0} % gestiegen.", move)
+            above -> tr("Der Kurs liegt über seinem Durchschnitt, ist zuletzt aber um {0} % gefallen.", move)
+            rising -> tr("Der Kurs liegt unter seinem Durchschnitt, ist zuletzt aber um {0} % gestiegen.", move)
+            else -> tr("Der Kurs liegt unter seinem Durchschnitt und ist zuletzt um {0} % gefallen.", move)
+        }
+        val rsi = r.rsi ?: return first
+        return first + " " + when {
+            rsi >= 70 -> tr("Er ist schnell gestiegen (RSI {0}).", Fmt.number(rsi, 0))
+            rsi <= 30 -> tr("Er ist schnell gefallen (RSI {0}).", Fmt.number(rsi, 0))
+            rsi > 55 -> tr("Die Käufer überwiegen (RSI {0}).", Fmt.number(rsi, 0))
+            rsi < 45 -> tr("Die Verkäufer überwiegen (RSI {0}).", Fmt.number(rsi, 0))
+            else -> tr("Käufer und Verkäufer halten sich die Waage (RSI {0}).", Fmt.number(rsi, 0))
+        }
+    }
+}

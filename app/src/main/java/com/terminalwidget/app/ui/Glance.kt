@@ -62,10 +62,17 @@ private fun DayHeader(state: AppState) {
     val words = remember(state.summary, state.watchlist, state.quotes, style.play, style.badDays, today) {
         DayWords.of(state.dayChange(), style.play, style.badDays, today, depot = state.positions.isNotEmpty())
     }
+    // once per opening the figure comes in with its trick and says hello before the words for the day
+    val hello = remember { Greeting.take() }
+    val stay = remember { androidx.compose.animation.core.Animatable(if (hello) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { stay.animateTo(1f, androidx.compose.animation.core.tween(3200, easing = androidx.compose.animation.core.LinearEasing)) }
+    val greeting = stay.value < 1f
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PulsOf(state, Modifier.padding(end = 14.dp), 104.dp)
+        PulsOf(state, Modifier.padding(end = 14.dp), 104.dp, enter = hello)
         Column(Modifier.weight(1f)) {
-            if (words != null) Text(words, style = TwType.BodyStrong, color = TwColors.Text)
+            androidx.compose.animation.Crossfade(if (greeting) tr("Schön, dass du da bist!") else words, label = "hello") { text ->
+                if (text != null) Text(text, style = TwType.BodyStrong, color = TwColors.Text)
+            }
             Text(todayLabel(), Modifier.padding(top = 2.dp), style = TwType.Label, color = TwColors.Muted)
         }
     }

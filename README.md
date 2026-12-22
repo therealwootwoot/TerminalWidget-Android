@@ -4,6 +4,15 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 3.0.0
+
+- **Sechs neue Designs**: Nordlicht, Kristall, Schwarzgold, Klar, Zeitung und Terminal. Die vier bunten bleiben.
+- **Aufgeräumt**: Einstellungen mit Suche, Watchlist mit zehn Werten auf einen Blick, Depot in vier Gruppen, ein Knopf „Werkzeuge“ im Chart.
+- **Einfacher**: Alarm als Linie im Chart ziehen, Buchen mit Kalender und eingesetztem Kurs, Trend als Satz, Heatmap nach Depotanteil.
+- **Puls** hat je Figur ein eigenes Kunststück und begrüßt dich beim Öffnen, abschaltbar.
+
+[Versionshinweise](release-notes/3.0.0.md)
+
 ## Neu in 2.6.0
 
 - **Puls im Chart** mit sieben Stimmungen und Sprüchen auf Tipp. Die Rakete übernimmt, wenn bisher die Linie gewählt war.

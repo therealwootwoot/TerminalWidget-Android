@@ -72,16 +72,18 @@ built. The owner's phone test of 1.9 comes first.
 2.0 was requested on 2026-12-22 together with the findings of that test: deletions named in the
 sync preview, previews that survive unrelated uploads, a free view on the positions, cash in the
 depot currency and plainer alert texts. 2.5 was approved on 2026-12-22, together with three new
-figures for Puls (comet, robot, rocket). 3.0 is not approved.
+figures for Puls (comet, robot, rocket). Building 3.0 was
+approved on 2026-12-22; its release still needs the owner's approval. The daily price guess, new
+big features and a calendar in the app were declined.
 
 | Version | Proposed scope |
 | --- | --- |
 | 2.0 Fast, beautiful, with Puls | Last known figures at once on start, animations, more colour designs to choose from, a mascot and haptics that can both be switched off |
 | 2.5 One glance | A start page with depot and watchlist together and one line on what matters today, funny texts, one control for how playful the app is, a chosen tone for bad days. The present overview stays available |
 | 2.6 Puls for each ticker | Seven ticker moods, tap-only chart sayings, a static mascot in watchlist rows and an optional three-page Sunday story about the portfolio and watchlist. The rocket replaces the line. |
-| 3.0 Play along | A daily guess whether a watchlist symbol rises or falls, with a hit rate |
+| 3.0 Tidy and lively | New designs, settings with search, a denser watchlist, the portfolio in four groups, chart tools behind one button, alerts drawn in the chart, easier booking, the trend as a sentence, a heatmap by share, one trick per figure for Puls, a greeting that can be switched off |
 
-Notifications stay limited to important things. The guess involves no money, orders or advice.
+Notifications stay limited to important things.
 
 ## RC22 development status
 

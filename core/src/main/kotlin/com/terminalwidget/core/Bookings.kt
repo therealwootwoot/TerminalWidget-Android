@@ -208,6 +208,12 @@ object Bookings {
         .map { DateTimeFormatter.ofPattern(it) }
 
     /** "24.11.2025", "24.11.25", "2025-11-24", ... -> "2025-11-24"; "" when invalid (ConvertTo-IsoDate). */
+    /** Last close on or before [day], at most a week old, so a weekend takes the Friday. */
+    fun closeOn(s: ChartSeries, day: LocalDate): Double? = s.bars.lastOrNull { b ->
+        val d = java.time.Instant.ofEpochSecond(b.time + s.gmtOffset).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        !d.isAfter(day) && b.close > 0
+    }?.takeIf { b -> !java.time.Instant.ofEpochSecond(b.time + s.gmtOffset).atZone(java.time.ZoneOffset.UTC).toLocalDate().isBefore(day.minusDays(7)) }?.close
+
     fun isoDate(text: String): String {
         val t = text.trim()
         if (t.isEmpty()) return ""

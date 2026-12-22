@@ -113,6 +113,9 @@ fun TerminalChart(
     trades: List<TradeMark> = emptyList(),
     /** long press on the chart: close price of the bar under the finger (null = gesture off) */
     onLongPress: ((price: Double) -> Unit)? = null,
+    /** target of a new alert: a line the finger drags over the chart (null = off) */
+    alarm: Double? = null,
+    onAlarm: (Double) -> Unit = {},
 ) {
     val bars = model.bars
     if (bars.size < 2) {
@@ -133,6 +136,12 @@ fun TerminalChart(
     val zone: ZoneId = remember(tp, gmtOffset) {
         tp?.tzName?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.ofTotalSeconds(gmtOffset)
     }
+
+    val scale = remember { PriceScale() }
+    // a new timeframe: the old line flows into the new one
+    val before = remember(tf) { scale.line }
+    val flow = remember(tf) { androidx.compose.animation.core.Animatable(if (before == null || Display.style.play == com.terminalwidget.core.Playfulness.SUBTLE) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(flow) { flow.animateTo(1f, androidx.compose.animation.core.tween(520)) }
 
     Box(modifier.fillMaxWidth().height(height).semantics {
         contentDescription = tr("Kurschart · {0} Intervalle · Anfang {1} · Ende {2}", shown.bars.size, Fmt.price(shown.bars.first().close), Fmt.price(shown.bars.last().close))
@@ -183,7 +192,25 @@ fun TerminalChart(
             }
         },
     ) {
-        drawTerminalChart(shown, options, tf, zone, measurer, touchX, levels, earnings, drawings, trades)
+        drawTerminalChart(shown, options, tf, zone, measurer, touchX, levels, earnings, drawings, trades, scale, before, flow.value, alarm)
+    }
+    if (alarm != null) {
+        val set by androidx.compose.runtime.rememberUpdatedState(onAlarm)
+        // takes every touch while the line is being placed, so neither the page nor the crosshair moves
+        Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                set(scale.price(down.position.y))
+                while (true) {
+                    val c = awaitPointerEvent().changes.firstOrNull() ?: break
+                    if (!c.pressed) break
+                    if (c.positionChange().y != 0f) set(scale.price(c.position.y))
+                    c.consume()
+                }
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            }
+        })
     }
     if (zoomed) {
         Text(tr("Zoom zurücksetzen"), style = TwType.Caption, color = TwColors.Accent,
@@ -195,12 +222,25 @@ fun TerminalChart(
 }
 
 private val axisStyle get() = TextStyle(color = TwColors.Muted, fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
-private val legendStyle = TextStyle(fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+private val legendStyle get() = TextStyle(fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+
+/** The price pane as it was drawn last: turns a finger position into a price and remembers the line for the next timeframe. */
+private class PriceScale {
+    var lo = 0.0; var hi = 1.0; var log = false; var top = 0f; var height = 1f
+    /** the line at [SAMPLES] even steps, 0 = bottom and 1 = top of the pane */
+    var line: FloatArray? = null
+    fun price(y: Float) = com.terminalwidget.core.Charts.fromFrac((1 - (y - top) / height).toDouble().coerceIn(0.0, 1.0), lo, hi, log)
+    companion object { const val SAMPLES = 80 }
+}
+
+/** Height of the title above an RSI or MACD curve, kept free so the curve never runs through it. */
+private val PANE_TITLE = 16.dp
 
 private fun DrawScope.drawTerminalChart(
     m: ChartModel, o: ChartOptions, tf: Timeframe, zone: ZoneId, tm: TextMeasurer, touchX: Float?,
     levels: List<Pair<Double, String>> = emptyList(), earnings: String? = null,
     drawings: List<com.terminalwidget.core.Drawing> = emptyList(), trades: List<TradeMark> = emptyList(),
+    scale: PriceScale, before: FloatArray?, flow: Float, alarm: Double?,
 ) {
     val bars = m.bars
     val n = bars.size
@@ -248,6 +288,8 @@ private fun DrawScope.drawTerminalChart(
         if (!m.bbUpper[i].isNaN()) hi = maxOf(hi, m.bbUpper[i])
         if (!m.bbLower[i].isNaN()) lo = minOf(lo, m.bbLower[i])
     }
+    // room above and below for a target the price has not seen yet
+    if (alarm != null) { val room = ((hi - lo).takeIf { it > 0 } ?: (hi * 0.05)) * 0.3; hi += room; lo = (lo - room).let { if (it > 0) it else lo * 0.5 } }
     // log scale: padding in log space; impossible with values <= 0 (then linear)
     val isLog = o.logScale && lo > 0 && hi > 0
     if (isLog) {
@@ -262,6 +304,11 @@ private fun DrawScope.drawTerminalChart(
     val span = (hi - lo).takeIf { it > 0 } ?: 1.0
     fun x(i: Int) = left + plotW * i / (n - 1).coerceAtLeast(1)
     fun y(v: Double) = (bottom - com.terminalwidget.core.Charts.frac(v, lo, lo + span, isLog) * priceH).toFloat()
+
+    scale.lo = lo; scale.hi = lo + span; scale.log = isLog; scale.top = top; scale.height = priceH
+    val moving = flow < 1f && before != null
+    if (!moving) scale.line = FloatArray(PriceScale.SAMPLES) { k -> (bottom - y(bars[(k.toLong() * (n - 1) / (PriceScale.SAMPLES - 1)).toInt()].close)) / priceH }
+    val ease = androidx.compose.animation.core.FastOutSlowInEasing.transform(flow.coerceIn(0f, 1f))
 
     // pre/post market shading
     if (o.showExtended) {
@@ -317,12 +364,25 @@ private fun DrawScope.drawTerminalChart(
     val lineColor = if (m.isPositive) TwColors.Up else TwColors.Down
 
     // Bollinger (dotted, accent)
-    if (o.showBollinger) {
+    if (o.showBollinger && !moving) {
         drawSeries(m.bbUpper, ::x, ::y, TwColors.Bollinger, 1f, PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f)))
         drawSeries(m.bbLower, ::x, ::y, TwColors.Bollinger, 1f, PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f)))
     }
 
-    if (isCandle) {
+    if (moving) {
+        val old = before!!
+        val path = Path()
+        for (i in 0 until n) {
+            val at = i.toFloat() / (n - 1) * (old.size - 1)
+            val k = at.toInt().coerceAtMost(old.size - 2)
+            val from = bottom - (old[k] + (old[k + 1] - old[k]) * (at - k)) * priceH
+            val yy = from + (y(bars[i].close) - from) * ease
+            if (i == 0) path.moveTo(x(0), yy) else path.lineTo(x(i), yy)
+        }
+        val fill = Path().apply { addPath(path); lineTo(x(n - 1), bottom); lineTo(x(0), bottom); close() }
+        if (!isCandle) drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 70 / 255f), lineColor.copy(alpha = 0f)), startY = top, endY = bottom))
+        drawPath(path, lineColor, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    } else if (isCandle) {
         val step = plotW / n
         val bodyW = (step * 0.68f).coerceIn(2f, 12.dp.toPx())
         for (i in 0 until n) {
@@ -351,7 +411,7 @@ private fun DrawScope.drawTerminalChart(
     val legend = ArrayList<Pair<String, Color>>()
     cmp.forEachIndexed { k, (sym, vals, pct) ->
         val col = COMPARE_COLORS[k % COMPARE_COLORS.size]
-        drawSeries(vals, ::x, ::y, col, 1.5f)
+        if (!moving) drawSeries(vals, ::x, ::y, col, 1.5f)
         val last = pct.lastOrNull { !it.isNaN() }
         legend += (sym + (last?.let { " " + Fmt.pct(it, 1) } ?: "")) to col
     }
@@ -367,7 +427,7 @@ private fun DrawScope.drawTerminalChart(
     }
 
     // drawings (desktop drawings.json and lines added on the phone), clipped to the price pane
-    if (o.showDrawings && drawings.isNotEmpty()) {
+    if (o.showDrawings && drawings.isNotEmpty() && !moving) {
         val times = bars.map { it.time }
         fun dx(tMs: Long) = (left + plotW * com.terminalwidget.core.Drawings.fracIndex(times, tMs / 1000) / (n - 1).coerceAtLeast(1)).toFloat()
         val col = DRAW_COLOR
@@ -416,7 +476,7 @@ private fun DrawScope.drawTerminalChart(
     }
 
     // own buys (green, below) and sells (red, above) on the first bar of their day
-    if (o.showTrades && trades.isNotEmpty()) {
+    if (o.showTrades && trades.isNotEmpty() && !moving) {
         val firstOfDay = HashMap<java.time.LocalDate, Int>()
         for (i in 0 until n) firstOfDay.putIfAbsent(Instant.ofEpochSecond(bars[i].time).atZone(zone).toLocalDate(), i)
         val r = 5.dp.toPx()
@@ -456,17 +516,17 @@ private fun DrawScope.drawTerminalChart(
 
     // SMA 20 / 50, VWAP (intraday only)
     if (o.showEma && m.ema20.size == n && m.ema20.any { it.isFinite() }) {
-        drawSeries(m.ema20, ::x, ::y, TwColors.Accent, 1.6f)
+        if (!moving) drawSeries(m.ema20, ::x, ::y, TwColors.Accent, 1.6f)
         legend += "EMA20" to TwColors.Accent
     }
     if (o.showSma) {
-        drawSeries(m.smaFast, ::x, ::y, TwColors.Sma20, 1.3f)
-        drawSeries(m.smaSlow, ::x, ::y, TwColors.Sma50, 1.3f)
+        if (!moving) drawSeries(m.smaFast, ::x, ::y, TwColors.Sma20, 1.3f)
+        if (!moving) drawSeries(m.smaSlow, ::x, ::y, TwColors.Sma50, 1.3f)
         legend += "SMA${o.smaFast}" to TwColors.Sma20
         legend += "SMA${o.smaSlow}" to TwColors.Sma50
     }
     if (o.showVwap && tf.intraday) {
-        drawSeries(m.vwap, ::x, ::y, TwColors.Vwap, 1.3f, PathEffect.dashPathEffect(floatArrayOf(8f, 3f, 2f, 3f)))
+        if (!moving) drawSeries(m.vwap, ::x, ::y, TwColors.Vwap, 1.3f, PathEffect.dashPathEffect(floatArrayOf(8f, 3f, 2f, 3f)))
         legend += "VWAP" to TwColors.Vwap
     }
     if (o.showBollinger) legend += "BB" to TwColors.Accent
@@ -486,6 +546,18 @@ private fun DrawScope.drawTerminalChart(
         drawText(t, topLeft = Offset(right + 6, yy - t.size.height / 2f))
     }
 
+    // target of a new alert
+    if (alarm != null) {
+        val yy = y(alarm).coerceIn(top, bottom)
+        drawLine(TwColors.Warn, Offset(left, yy), Offset(right, yy), 2.dp.toPx())
+        drawCircle(TwColors.Warn.copy(alpha = 0.25f), 16.dp.toPx(), Offset(left + plotW / 2, yy))
+        drawCircle(TwColors.Warn, 8.dp.toPx(), Offset(left + plotW / 2, yy))
+        val t = tm.measure(Fmt.price(alarm), axisStyle.copy(color = TwColors.OnFill))
+        val ty = yy.coerceIn(top + t.size.height / 2f, bottom - t.size.height / 2f)
+        drawRoundRect(TwColors.Warn, Offset(right + 2, ty - t.size.height / 2f - 2), Size(t.size.width + 8f, t.size.height + 4f), CornerRadius(3f))
+        drawText(t, topLeft = Offset(right + 6, ty - t.size.height / 2f))
+    }
+
     // RSI pane
     var rsiTop = 0f
     var rsiH = 0f
@@ -494,7 +566,8 @@ private fun DrawScope.drawTerminalChart(
         rsiH = paneH
         drawRect(TwColors.Panel, Offset(left, rsiTop), Size(plotW, rsiH))
         drawRect(TwColors.Frame, Offset(left, rsiTop), Size(plotW, rsiH), style = Stroke(1f))
-        fun ry(v: Double) = (rsiTop + rsiH * (1 - v / 100)).toFloat()
+        val head = PANE_TITLE.toPx()
+        fun ry(v: Double) = (rsiTop + head + (rsiH - head) * (1 - v / 100)).toFloat()
         val dot = PathEffect.dashPathEffect(floatArrayOf(1.5f, 3f))
         drawLine(TwColors.Overbought, Offset(left, ry(o.rsiOverbought)), Offset(right, ry(o.rsiOverbought)), 1f, pathEffect = dot)
         drawLine(TwColors.Oversold, Offset(left, ry(o.rsiOversold)), Offset(right, ry(o.rsiOversold)), 1f, pathEffect = dot)
@@ -519,7 +592,8 @@ private fun DrawScope.drawTerminalChart(
         for (i in 0 until n) for (v in doubleArrayOf(m.macd[i], m.macdSignal[i], m.macdHist[i])) if (!v.isNaN()) mx = maxOf(mx, kotlin.math.abs(v))
         if (mx > 0) {
             val pad = mx * 1.1
-            fun my(v: Double) = (mTop + mH / 2 - (v / pad) * (mH / 2)).toFloat()
+            val head = PANE_TITLE.toPx()
+            fun my(v: Double) = (mTop + head + (mH - head) / 2 - (v / pad) * ((mH - head) / 2)).toFloat()
             drawLine(TwColors.GridSoft, Offset(left, my(0.0)), Offset(right, my(0.0)), 1f)
             val bw = maxOf(1f, plotW / n * 0.6f)
             for (i in 0 until n) {
