@@ -71,11 +71,11 @@ built. The owner's phone test of 1.9 comes first.
 
 | Version | Proposed scope |
 | --- | --- |
-| 2.0 Fast and beautiful | Last known figures at once on start, animations, more colour designs to choose from, haptics that can be switched off |
-| 2.5 Character | One control for how playful the app is, funny texts, a mascot that can be switched off, a chosen tone for bad days |
-| 3.0 One glance | A start page with depot and watchlist together and one line on what matters today, an optional daily quiz. The present overview stays available |
+| 2.0 Fast, beautiful, with Puls | Last known figures at once on start, animations, more colour designs to choose from, a mascot and haptics that can both be switched off |
+| 2.5 One glance | A start page with depot and watchlist together and one line on what matters today, funny texts, one control for how playful the app is, a chosen tone for bad days. The present overview stays available |
+| 3.0 Play along | A daily guess whether a watchlist symbol rises or falls, with a hit rate, and a weekly review as a short story, as a trial that can be switched off |
 
-Notifications stay limited to important things. A weekly story is undecided and not planned.
+Notifications stay limited to important things. The guess involves no money, orders or advice.
 
 ## RC22 development status
 
