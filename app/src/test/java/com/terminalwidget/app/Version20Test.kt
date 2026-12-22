@@ -32,7 +32,7 @@ import com.terminalwidget.app.data.CloudStatus
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.app.ui.Display
 import com.terminalwidget.app.ui.Puls
-import com.terminalwidget.app.ui.PulsFigure
+import com.terminalwidget.core.PulsFigure
 import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TwColors
 import com.terminalwidget.app.ui.pressable
@@ -121,7 +121,7 @@ class Version20Test {
     }
 
     @Test fun mascotFaces() {
-        compose.setContent { TerminalTheme { Column(Modifier.background(TwColors.Card).padding(16.dp)) { PulsMood.entries.forEach { Puls(it, Modifier.padding(8.dp), 180.dp, PulsFigure.LINE); Text(it.label, color = TwColors.Muted) } } } }
+        compose.setContent { TerminalTheme { Column(Modifier.background(TwColors.Card).padding(16.dp)) { PulsMood.entries.forEach { Puls(it, Modifier.padding(8.dp), 180.dp, PulsFigure.ROCKET); Text(it.label, color = TwColors.Muted) } } } }
         compose.onRoot().captureRoboImage("build/screens/55-puls.png")
     }
 

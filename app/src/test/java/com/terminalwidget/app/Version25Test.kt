@@ -28,7 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.terminalwidget.app.data.Store
 import com.terminalwidget.app.ui.Display
 import com.terminalwidget.app.ui.Puls
-import com.terminalwidget.app.ui.PulsFigure
+import com.terminalwidget.core.PulsFigure
 import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TwColors
 import com.terminalwidget.core.*

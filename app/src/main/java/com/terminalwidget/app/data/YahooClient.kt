@@ -33,8 +33,11 @@ object YahooClient {
         }
     }
 
-    suspend fun quote(symbol: String): Quote? = withContext(Dispatchers.Default) {
-        Yahoo.parseQuote(get(Yahoo.quoteUrl(symbol)))
+    suspend fun quote(symbol: String, mirror: Boolean = false, onSeries: ((ChartSeries) -> Unit)? = null): Quote? = withContext(Dispatchers.Default) {
+        val url = Yahoo.quoteUrl(symbol)
+        val series = Yahoo.parseChart(get(if (mirror) url.replace("query1.", "query2.") else url)) ?: return@withContext null
+        if (series.symbol == symbol) onSeries?.invoke(series)
+        with(Yahoo) { series.toQuote() }
     }
 
     suspend fun chart(symbol: String, tf: Timeframe, extended: Boolean = true): ChartSeries? =

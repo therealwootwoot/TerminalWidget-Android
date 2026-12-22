@@ -69,12 +69,17 @@ fun ChartScreen(
     val quote = app.quotes[chart.symbol]
     val price = quote?.price ?: s?.price
     val cur = quote?.currency ?: s?.currency ?: ""
-    val dayPct = quote?.changePct
+    val dayPct = androidx.compose.runtime.remember(quote, s, chart.timeframe) {
+        com.terminalwidget.core.chartDayPct(quote, s, chart.timeframe)
+    }
     val o = chart.options
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         // hero price, as in the desktop header
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
-            TickerAvatar(chart.symbol, 44.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TickerAvatar(chart.symbol, 44.dp)
+                ChartPuls(chart.symbol, dayPct)
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {

@@ -29,6 +29,7 @@ internal fun Glance(state: AppState, vm: AppViewModel, open: (String) -> Unit, n
             horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             item(span = whole) { DayHeader(state) }
             item(span = whole) { WhatsUp(state, open) }
+            item(span = whole) { WeekCard(state, Modifier.padding(top = style.gap)) }
             item(span = whole) {
                 Box(Modifier.padding(top = style.gap)) {
                     if (state.positions.isEmpty()) Panel(tr("Depot"), TwIcons.Depot, { navigate(Tab.Depot, false) }) {

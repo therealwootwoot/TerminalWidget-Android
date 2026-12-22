@@ -35,7 +35,9 @@ private suspend fun <T> attempt(block: suspend () -> T): T? = try {
     throw cancelled
 } catch (_: Exception) { null }
 
-private class YahooFeed(val detail: Set<String>, val mirror: Boolean) : QuoteProvider {
+private class YahooFeed(
+    val detail: Set<String>, val mirror: Boolean, val onSeries: ((ChartSeries) -> Unit)?,
+) : QuoteProvider {
     override suspend fun fetch(symbols: List<String>): Map<String, Quote> = coroutineScope {
         val result = mutableMapOf<String, Quote>()
         for (batch in symbols.filterNot(detail::contains).chunked(15)) {
@@ -48,9 +50,9 @@ private class YahooFeed(val detail: Set<String>, val mirror: Boolean) : QuotePro
             if (RateLimits.blocked("query1.finance.yahoo.com")) break
             batch.map { symbol ->
                 async {
-                    val primary = attempt { YahooClient.quote(symbol) }
+                    val primary = attempt { YahooClient.quote(symbol, onSeries = onSeries) }
                     val quote = primary ?: if (mirror) attempt {
-                        Yahoo.parseQuote(YahooClient.get(Yahoo.quoteUrl(symbol).replace("query1.", "query2.")))
+                        YahooClient.quote(symbol, mirror = true, onSeries = onSeries)
                     } else null
                     quote?.takeIf { it.symbol == symbol }?.let { symbol to it }
                 }
@@ -94,7 +96,7 @@ internal object MarketGateway {
     private val cache = LinkedHashMap<String, Cached>(256, 0.75f, true)
 
     suspend fun load(context: Context, requested: Collection<String>, detail: Set<String> = emptySet(),
-                     force: Boolean = false): Map<String, Quote> = withContext(Dispatchers.IO) {
+                     force: Boolean = false, onSeries: ((ChartSeries) -> Unit)? = null): Map<String, Quote> = withContext(Dispatchers.IO) {
         mutex.withLock {
             val prefs = context.getSharedPreferences(PREFS, 0)
             val now = android.os.SystemClock.elapsedRealtime()
@@ -108,7 +110,7 @@ internal object MarketGateway {
                 } else true
             }
             val chain = QuoteChain(buildList {
-                add(YahooFeed(detail, prefs.getBoolean(MIRROR, true)))
+                add(YahooFeed(detail, prefs.getBoolean(MIRROR, true), onSeries))
                 if (prefs.getBoolean(FX, false)) add(FxFeed)
                 if (prefs.getBoolean(CRYPTO, false)) add(CryptoFeed)
             })

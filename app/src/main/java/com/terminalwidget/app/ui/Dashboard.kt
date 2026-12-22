@@ -47,6 +47,7 @@ private fun Overview(state: AppState, vm: AppViewModel, open: (String) -> Unit, 
                     TextButton(onClick = { editing = true }) { Text(tr("Anpassen")) }
                 }
             }
+            item(span = { GridItemSpan(maxLineSpan) }) { WeekCard(state) }
             items(style.modules, key = { it.name }) { tile ->
                 when (tile) {
                     Module.DEPOT -> if (state.positions.isEmpty()) {
