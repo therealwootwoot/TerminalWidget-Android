@@ -32,7 +32,6 @@ internal fun marketStamp(seconds: Long): String =
 internal fun SourceSettings() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences(MarketGateway.PREFS, 0) }
-    Spacer(Modifier.height(12.dp))
     Group(TwIcons.Globe, tr("Marktdaten"), tr("Yahoo Finance liefert die Primärdaten. Weitere Dienste erhalten nur die jeweils fehlenden Symbole. Referenzkurse lösen keine Alarme aus.")) {
         for ((key, label) in listOf(
             MarketGateway.MIRROR to tr("Yahoo · zweiter Server"),

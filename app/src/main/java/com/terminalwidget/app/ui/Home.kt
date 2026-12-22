@@ -85,7 +85,7 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
                     style = TwType.Caption, color = if (scrub == null && fiveDay != null) TwColors.forChange(fiveDay) else TwColors.Faint, maxLines = 1)
             }
             Spacer(Modifier.height(6.dp))
-            HeroAmount(pMoney(shown, sum.base), TwType.Hero)
+            LiveAmount(shown, "depot ${state.activeDepot}", TwType.Hero, still = scrub != null) { pMoney(it, sum.base) }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChangePill(sum.dayPct)

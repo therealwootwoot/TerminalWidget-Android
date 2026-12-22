@@ -36,13 +36,15 @@ import kotlinx.coroutines.withContext
 /** Everything the search can find. The targets are the ones of [com.terminalwidget.app.MainActivity.EXTRA_TAB]. */
 internal object SearchIndex {
     private fun page(title: String, where: String, target: String, words: String) = SearchItem(Group.PAGE, title, where, target, words)
-    private fun setting(title: String, where: String, page: Int, words: String) = SearchItem(Group.SETTING, title, where, "settings:$page", words)
+    private fun setting(title: String, page: SettingsPage, words: String) = SearchItem(Group.SETTING, title, page.title, "settings:${page.name}", words)
 
     val pages = listOf(
         page(tr("Übersicht"), tr("Start"), "home", "dashboard home overview"),
         page("Watchlist", tr("Listen"), "watchlist", "listen favoriten kurse quotes"),
         page(tr("Positionen"), tr("Depot"), "section:Positions", "portfolio aktien holdings"),
-        page(tr("Analyse"), tr("Depot"), "section:Analysis", "entwicklung rendite risiko performance analysis volatility"),
+        page(tr("Entwicklung"), tr("Depot"), "section:Analysis", "analyse rendite performance analysis"),
+        page(tr("Risiko"), tr("Depot"), "section:Risk", "analyse volatilität drawdown beta korrelation risk volatility"),
+        page(tr("Rückblick"), tr("Depot"), "section:History", "analyse vergangenheit history"),
         page(tr("Depot-Check"), tr("Labor"), "lab:Check", "note punkte bewertung gesundheit score health check"),
         page(tr("Krisentest"), tr("Labor"), "lab:Crisis", "crash corona finanzkrise dotcom stresstest crisis stress test"),
         page(tr("Finanzplanung"), tr("Labor"), "lab:Future", "zukunft ziel rente entnahme prognose monte carlo planning retirement goal"),
@@ -60,23 +62,31 @@ internal object SearchIndex {
         page(tr("Alarme"), tr("Alarme"), "alerts", "kursalarm benachrichtigung alerts"),
     )
     val settings = listOf(
-        setting(tr("Sprache"), tr("Anzeige"), 0, "language deutsch english englisch german"),
-        setting(tr("Farbschema"), tr("Anzeige"), 0, "hell dunkel light dark oled theme nacht graphit akzent farbe design"),
-        setting(tr("Informationsdichte"), tr("Anzeige"), 0, "kompakt komfort compact density"),
-        setting(tr("Depotwährung"), tr("Anzeige"), 0, "euro dollar franken currency base"),
-        setting(tr("Datenquellen"), tr("Anzeige"), 0, "yahoo quelle api key source"),
-        setting("Cloud-Sync · Supabase", "Sync", 1, "anmelden konto login synchronisierung pc"),
-        setting(tr("Gerät und Sync-Verlauf"), "Sync", 1, "gerätename protokoll history device name"),
-        setting(tr("Desktop-Sync"), "Sync", 1, "ordner onedrive kopie folder pc"),
-        setting(tr("Daten übernehmen"), tr("Daten"), 2, "import csv datei broker portfolio.json"),
-        setting(tr("Sicherung"), tr("Daten"), 2, "backup zip export wiederherstellen restore passwort verschlüsseln encrypt"),
-        setting("Interactive Brokers", tr("Daten"), 2, "ibkr flex token broker"),
-        setting(tr("Benachrichtigungen"), tr("Hinweise & Schutz"), 3, "notifications ton test zustellung sound"),
-        setting(tr("Tagesbericht"), tr("Hinweise & Schutz"), 3, "morgens abends report uhrzeit time"),
-        setting(tr("Ruhezeit für Alarme"), tr("Hinweise & Schutz"), 3, "nacht stumm quiet hours silent"),
-        setting(tr("App-Sperre"), tr("Hinweise & Schutz"), 3, "fingerabdruck gesicht pin lock fingerprint biometric"),
-        setting("Widgets", "Widgets", 4, "homescreen startbildschirm transparenz"),
-        setting(tr("Diagnose"), tr("Diagnose"), 5, "fehler problem diagnostics health"),
+        setting(tr("Farbschema"), SettingsPage.DESIGN, "hell dunkel light dark oled theme schwarz gold akzent farbe design schrift accent"),
+        setting(tr("Hell, wenn Android hell ist"), SettingsPage.DESIGN, "automatisch auto tag nacht light day"),
+        setting(tr("Informationsdichte"), SettingsPage.DESIGN, "kompakt komfort compact density"),
+        setting(tr("Feine Vibration"), SettingsPage.DESIGN, "haptik haptic vibrate"),
+        setting(tr("Startseite"), SettingsPage.START, "ein blick übersicht kacheln home tiles"),
+        setting(tr("Wochenstory am Sonntag (Test)"), SettingsPage.START, "woche story week"),
+        setting(tr("Maskottchen Puls"), SettingsPage.PULS, "komet roboter rakete figur mascot comet robot rocket"),
+        setting(tr("Puls begrüßt dich"), SettingsPage.PULS, "begrüßung greeting hallo"),
+        setting(tr("Wie verspielt?"), SettingsPage.PULS, "dezent deutlich verrückt animation spaß fun subtle crazy"),
+        setting(tr("An schlechten Tagen"), SettingsPage.PULS, "aufmuntern humor sprüche bad days"),
+        setting(tr("Sprache"), SettingsPage.LANGUAGE, "language deutsch english englisch german"),
+        setting(tr("Depotwährung"), SettingsPage.CURRENCY, "euro dollar franken currency base"),
+        setting(tr("Daten übernehmen"), SettingsPage.IMPORT, "import csv datei broker portfolio.json"),
+        setting(tr("Sicherung"), SettingsPage.IMPORT, "backup zip export wiederherstellen restore passwort verschlüsseln encrypt"),
+        setting("Cloud-Sync · Supabase", SettingsPage.SYNC, "anmelden konto login synchronisierung pc"),
+        setting(tr("Gerät und Sync-Verlauf"), SettingsPage.SYNC, "gerätename protokoll history device name"),
+        setting(tr("Desktop-Sync"), SettingsPage.SYNC, "ordner onedrive kopie folder pc"),
+        setting("Interactive Brokers", SettingsPage.IBKR, "ibkr flex token broker"),
+        setting(tr("Datenquellen"), SettingsPage.SOURCES, "yahoo quelle api key source kurse"),
+        setting(tr("Benachrichtigungen"), SettingsPage.NOTES, "notifications ton test zustellung sound"),
+        setting(tr("Tagesbericht"), SettingsPage.NOTES, "morgens abends report uhrzeit time"),
+        setting(tr("Ruhezeit für Alarme"), SettingsPage.NOTES, "nacht stumm quiet hours silent"),
+        setting(tr("App-Sperre"), SettingsPage.LOCK, "fingerabdruck gesicht pin lock fingerprint biometric"),
+        setting("Widgets", SettingsPage.WIDGETS, "homescreen startbildschirm transparenz"),
+        setting(tr("Diagnose"), SettingsPage.DIAGNOSTICS, "fehler problem diagnostics health"),
     )
 
     /** Names and notes only, no amounts: hidden amounts must not turn up here. */
@@ -112,7 +122,7 @@ internal fun SearchScreen(state: AppState, onClose: () -> Unit, onOpen: (String)
     val hits by produceState(emptyList<Pair<Group, List<SearchItem>>>(), query, state.lists, state.positions, state.transactions, state.alerts) {
         value = if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) { GlobalSearch.find(query, SearchIndex.items(state)) }
     }
-    Column(Modifier.fillMaxSize().background(TwColors.Bg).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().backdrop().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconCircle(Icons.AutoMirrored.Filled.ArrowBack, tr("Zurück"), onClose)
             OutlinedTextField(query, { query = it }, Modifier.weight(1f).focusRequester(focus).testTag("search"), singleLine = true,

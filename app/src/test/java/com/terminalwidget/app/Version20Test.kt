@@ -94,7 +94,7 @@ class Version20Test {
     @Test fun peach() = scheme(7, "53-pfirsich", "home")
 
     @Test fun choosesASchemeInTheSettings() {
-        show("settings:0")
+        show("settings:DESIGN")
         val option = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         compose.onNode(option and hasText("Ozean")).performScrollTo().performClick()
         compose.waitForIdle()
@@ -102,10 +102,10 @@ class Version20Test {
         assertEquals(5, Display.shade)
         assertEquals(Display.OWN, Display.style.accent)
         compose.onRoot().captureRoboImage("build/screens/54-darstellung.png")
-        // back to a calm one: its own accent does not follow
-        compose.onNode(option and hasText("Graphit")).performClick()
+        // every design brings its own accent
+        compose.onNode(option and hasText("Kristall")).performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(0, Display.style.accent)
+        assertEquals(Display.OWN, Display.style.accent)
         Display.load(app)
         assertEquals(1, Display.shade)
     }

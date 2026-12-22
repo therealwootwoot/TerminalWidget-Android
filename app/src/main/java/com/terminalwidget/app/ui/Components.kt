@@ -69,7 +69,7 @@ import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Playfulness
 import kotlin.math.abs
 
-val CardShape = RoundedCornerShape(14.dp)
+val CardShape: RoundedCornerShape get() = RoundedCornerShape(cardCorner)
 val PillShape = RoundedCornerShape(50)
 
 /** Click with a small press scale and a light haptic tick, the feel used on every tappable surface. */
@@ -199,15 +199,18 @@ private class DoubleHolder(var v: Double?)
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     BoxWithConstraints(modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(TwColors.Card).border(1.dp, TwColors.Stroke, RoundedCornerShape(12.dp)).padding(3.dp)) {
-        val w = maxWidth / options.size
-        val x by animateDpAsState(w * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "seg")
+        // long words get more room than short ones, so none is cut off with a large font
+        val parts = options.map { (it.length + 3).coerceAtLeast(6).toFloat() }
+        val unit = maxWidth / parts.sum()
+        val x by animateDpAsState(unit * parts.take(selected).sum(), spring(dampingRatio = 0.8f, stiffness = 500f), label = "seg")
+        val w by animateDpAsState(unit * (parts.getOrNull(selected) ?: 0f), spring(dampingRatio = 0.8f, stiffness = 500f), label = "segw")
         Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(TwColors.Elevated).border(1.dp, TwColors.Stroke, RoundedCornerShape(9.dp)))
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             options.forEachIndexed { i, label ->
                 val on = i == selected
                 val c by animateColorAsState(if (on) TwColors.Text else TwColors.Muted, label = "segc")
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp))
+                    Modifier.weight(parts[i]).fillMaxHeight().clip(RoundedCornerShape(9.dp))
                         .semantics { this.selected = on; role = Role.Tab }.combinedClickable(onClick = { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) } }),
                     contentAlignment = Alignment.Center,
                 ) { Text(label, style = TwType.Label, color = c, maxLines = 1) }
@@ -275,14 +278,46 @@ private fun Monogram(symbol: String, size: Dp) {
  * the way premium finance apps show their headline numbers. Digits roll when they change.
  */
 @Composable
-fun HeroAmount(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = TwColors.Text) {
+fun HeroAmount(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = TwColors.Text, roll: Boolean = true) {
     val comma = text.lastIndexOf(',')
     val head = if (comma > 0) text.substring(0, comma) else text
     val tail = if (comma > 0) text.substring(comma) else ""
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        RollingText(head, style, color)
-        if (tail.isNotEmpty()) RollingText(tail, style.copy(fontSize = style.fontSize * 0.6f), color.copy(alpha = 0.55f), Modifier.padding(bottom = (style.fontSize.value * 0.12f).dp))
+        val small = style.copy(fontSize = style.fontSize * 0.6f)
+        val low = Modifier.padding(bottom = (style.fontSize.value * 0.12f).dp)
+        if (roll) {
+            RollingText(head, style, color)
+            if (tail.isNotEmpty()) RollingText(tail, small, color.copy(alpha = 0.55f), low)
+        } else {
+            Text(head, style = style, color = color, maxLines = 1)
+            if (tail.isNotEmpty()) Text(tail, low, style = small, color = color.copy(alpha = 0.55f), maxLines = 1)
+        }
     }
+}
+
+/** The value each [LiveAmount] showed last, so a figure that has not moved stands still when its page comes back. */
+private val lastShown = HashMap<String, Double>()
+
+/**
+ * A headline number that runs from the value seen last to the new one; the very first time it climbs the last bit.
+ * [still] follows [value] at once, for a finger on the curve. Subtle fun leaves the running out.
+ */
+@Composable
+fun LiveAmount(value: Double?, key: String, style: TextStyle, modifier: Modifier = Modifier, still: Boolean = false, format: (Double) -> String) {
+    if (value == null || !value.isFinite()) { HeroAmount("–", style, modifier); return }
+    val run = remember(key) { androidx.compose.animation.core.Animatable(if (Display.style.play == Playfulness.SUBTLE) 1f else 0f) }
+    val from = remember(key, value) { lastShown[key] ?: (value * 0.96) }
+    val fresh = remember(key) { DoubleHolder(null) }
+    val moves = !still && Display.style.play != Playfulness.SUBTLE && from != value
+    LaunchedEffect(key, value, still) {
+        run.snapTo(if (moves) 0f else 1f)
+        fresh.v = value
+        if (moves) run.animateTo(1f, tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        if (!still) lastShown[key] = value
+    }
+    // the first frame of a new value still shows the old one
+    val at = if (still) 1f else if (moves && fresh.v != value) 0f else run.value
+    HeroAmount(format(from + (value - from) * at), style, modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(format(value)) }, roll = false)
 }
 
 /** Text whose characters slide up or down when they change, like a split-flap board. */

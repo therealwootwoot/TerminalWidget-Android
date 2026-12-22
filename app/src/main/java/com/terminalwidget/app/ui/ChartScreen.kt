@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
@@ -45,6 +47,7 @@ import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.MarketState
 import com.terminalwidget.core.Portfolio
 import com.terminalwidget.core.Timeframe
+import kotlinx.coroutines.launch
 
 @Composable
 fun ChartScreen(
@@ -60,7 +63,12 @@ fun ChartScreen(
     onMeta: (() -> Unit)? = null,
     onCompare: ((String) -> Unit)? = null,
     lines: ChartLineActions? = null,
+    /** saves a price alert: condition (">=" or "<="), price and currency */
+    onAlertAt: ((String, Double, String) -> Unit)? = null,
 ) {
+    var toolsSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // price of the alert line while it is being placed
+    var alarm by androidx.compose.runtime.saveable.rememberSaveable(chart.symbol) { androidx.compose.runtime.mutableStateOf<Double?>(null) }
     var compareSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var linesSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var holdLine by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -73,7 +81,10 @@ fun ChartScreen(
         com.terminalwidget.core.chartDayPct(quote, s, chart.timeframe)
     }
     val o = chart.options
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    val scroll = rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val toTop: () -> Unit = { scope.launch { scroll.animateScrollTo(0) } }
+    Column(modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)) {
         // hero price, as in the desktop header
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -83,7 +94,7 @@ fun ChartScreen(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    HeroAmount(price?.let { Fmt.price(it) } ?: "–", TwType.Hero)
+                    LiveAmount(price, "chart ${chart.symbol}", TwType.Hero) { Fmt.price(it) }
                     Text(" $cur", style = TwType.Label, color = TwColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
                 }
                 Spacer(Modifier.height(4.dp))
@@ -112,17 +123,25 @@ fun ChartScreen(
         Spacer(Modifier.height(16.dp))
 
         val model = chart.model
+        // the old chart stays until the new timeframe is there, then its line flows into the new one
+        val held = androidx.compose.runtime.remember(chart.symbol) { Held() }
+        if (model != null && s != null && model.bars.isNotEmpty()) held.chart = Triple(model, chart.timeframe, s)
+        val shown = held.chart
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().clip(CardShape).background(TwColors.Panel)) {
             val plotHeight = (maxWidth * 0.82f).coerceIn(240.dp, 440.dp)
-            if (model != null && s != null && model.bars.isNotEmpty()) {
+            if (shown != null && chart.error == null) {
+                val (m, tf, series) = shown
                 val panes = (if (o.showRsi) 1 else 0) + (if (o.showMacd) 1 else 0)
-                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, Modifier.drawIn("${chart.symbol} ${chart.timeframe}"), height = plotHeight + 80.dp * panes,
-                    levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() },
-                    drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency),
-                    onLongPress = if (lines != null && holdLine) { price ->
-                        lines.add(chart.symbol, price, s.currency, "")
-                        android.widget.Toast.makeText(ctx, tr("Linie bei {0} gesetzt", com.terminalwidget.core.Fmt.price(price)), android.widget.Toast.LENGTH_SHORT).show()
-                    } else null)
+                androidx.compose.runtime.key(chart.symbol) {
+                    TerminalChart(m, o, tf, series.tp, series.gmtOffset, Modifier.drawIn(chart.symbol), height = plotHeight + 88.dp * panes,
+                        levels = chartLevels(app, chart.symbol, series.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() },
+                        drawings = chartDrawings(app, chart.symbol, series.currency), trades = chartTrades(app, chart.symbol, series.currency),
+                        onLongPress = if (lines != null && holdLine) { price ->
+                            lines.add(chart.symbol, price, series.currency, "")
+                            android.widget.Toast.makeText(ctx, tr("Linie bei {0} gesetzt", com.terminalwidget.core.Fmt.price(price)), android.widget.Toast.LENGTH_SHORT).show()
+                        } else null,
+                        alarm = alarm, onAlarm = { alarm = it })
+                }
             } else if (chart.error != null) {
                 Box(Modifier.fillMaxWidth().height(plotHeight), contentAlignment = Alignment.Center) {
                     EmptyState(TwIcons.Chart, tr("Chart nicht verfügbar"), chart.error)
@@ -130,41 +149,27 @@ fun ChartScreen(
             } else {
                 Skeleton(Modifier.fillMaxWidth().height(plotHeight))
             }
-            androidx.compose.animation.AnimatedVisibility(chart.loading && model != null, Modifier.align(Alignment.TopCenter)) {
+            androidx.compose.animation.AnimatedVisibility(chart.loading && shown != null, Modifier.align(Alignment.TopCenter)) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = Color.Transparent)
             }
         }
         Spacer(Modifier.height(12.dp))
-        Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onFullscreen != null) Chip(tr("Vollbild"), false, color = TwColors.Accent) { onFullscreen() }
-            Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
-            Box(Modifier.width(1.dp).height(20.dp).background(TwColors.Stroke))
-            Chip("EMA 20", o.showEma) { onOptions(o.copy(showEma = !o.showEma)) }
-            Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
-            Chip("VWAP", o.showVwap, color = TwColors.Vwap) { onOptions(o.copy(showVwap = !o.showVwap)) }
-            Chip("Bollinger", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
-            Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
-            Chip("MACD", o.showMacd, color = TwColors.Accent) { onOptions(o.copy(showMacd = !o.showMacd)) }
-            Chip(tr("Volumen"), o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
-            Chip(tr("Käufe"), o.showTrades, color = TwColors.Up) { onOptions(o.copy(showTrades = !o.showTrades)) }
-            Chip(tr("Linien"), o.showDrawings, color = TwColors.Accent) { onOptions(o.copy(showDrawings = !o.showDrawings)) }
-            Chip(tr("Vor-/Nachbörse"), o.showExtended, color = TwColors.Warn) { onOptions(o.copy(showExtended = !o.showExtended)) }
-            Chip(tr("Vortag"), o.showPrevClose) { onOptions(o.copy(showPrevClose = !o.showPrevClose)) }
-            Chip("Log", o.logScale) { onOptions(o.copy(logScale = !o.logScale)) }
-            Chip(tr("Termine"), o.showEvents, color = TwColors.Warn) { onOptions(o.copy(showEvents = !o.showEvents)) }
+        val target = alarm
+        if (target != null && price != null) AlarmPanel(target, price, cur, onMove = { alarm = it }, onCancel = { alarm = null }, onMore = { alarm = null; onAlert() }) {
+            // rounded as it is shown, so the alert means exactly the price that was read
+            val exact = Fmt.input(Fmt.editable(target, Fmt.priceDecimals(target))) ?: target
+            onAlertAt?.invoke(if (exact >= price) ">=" else "<=", exact, cur)
+            alarm = null
         }
-        if (onCompare != null || lines != null) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (lines != null) Chip(tr("Halten = Linie"), holdLine, color = TwColors.Accent) { holdLine = !holdLine }
-                if (lines != null) {
-                    val count = app.drawings[chart.symbol].orEmpty().size
-                    Chip(if (count == 0) tr("Linie zeichnen …") else tr("Linien ({0})", count), false, color = TwColors.Accent) { linesSheet = true }
-                }
-                if (onCompare != null) Chip(if (chart.compareList.isEmpty()) tr("Vergleichen mit …") else tr("+ Vergleich"), false, color = TwColors.Accent) { compareSheet = true }
-                if (onCompare != null) chart.compareList.forEach { c -> Chip("$c  ✕", true, color = TwColors.Muted) { onCompare(c) } }
+        else {
+            Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton(tr("Werkzeuge"), { toolsSheet = true }, Modifier.weight(1f), icon = TwIcons.Tune)
+                if (onFullscreen != null) SecondaryButton(tr("Vollbild"), onFullscreen, Modifier.weight(1f), icon = TwIcons.Expand)
+            }
+            if (onCompare != null && chart.compareList.isNotEmpty()) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chart.compareList.forEach { c -> Chip("$c  ✕", true, color = TwColors.Muted) { onCompare(c) } }
             }
         }
 
@@ -177,7 +182,8 @@ fun ChartScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (chart.symbol !in app.watchlist) SecondaryButton("Watchlist", onAddToWatchlist, Modifier.weight(1f), icon = TwIcons.Watchlist)
             SecondaryButton("Position", onEditPosition, Modifier.weight(1f), icon = TwIcons.Depot)
-            SecondaryButton(tr("Alarm"), onAlert, Modifier.weight(1f), icon = TwIcons.Bell)
+            // with a chart on the screen the target is dragged there, without one the form opens
+            SecondaryButton(tr("Alarm"), { if (onAlertAt != null && shown != null && price != null) { alarm = price; toTop() } else onAlert() }, Modifier.weight(1f), icon = TwIcons.Bell)
         }
 
         if (model != null && s != null && model.bars.isNotEmpty()) {
@@ -274,8 +280,75 @@ fun ChartScreen(
         }
         Spacer(Modifier.height(32.dp))
     }
+    if (toolsSheet) ToolsSheet(o, onOptions, holdLine, if (lines != null) ({ holdLine = it }) else null, app.drawings[chart.symbol].orEmpty().size,
+        onLines = if (lines != null) ({ toolsSheet = false; linesSheet = true }) else null, onCompare = if (onCompare != null) ({ toolsSheet = false; compareSheet = true }) else null, onDismiss = { toolsSheet = false })
     if (compareSheet && onCompare != null) CompareSheet(chart.symbol, chart.compareList, app, onDismiss = { compareSheet = false }) { onCompare(it); compareSheet = false }
     if (linesSheet && lines != null) LinesSheet(chart.symbol, price, cur, app, lines, chart.model?.bars.orEmpty(), onDismiss = { linesSheet = false })
+}
+
+/** The chart on the screen while the next one loads. */
+private class Held { var chart: Triple<com.terminalwidget.core.ChartModel, Timeframe, com.terminalwidget.core.ChartSeries>? = null }
+
+/** Under the chart while the alert line is being placed. The two step buttons do the same without dragging. */
+@Composable
+private fun AlarmPanel(target: Double, price: Double, currency: String, onMove: (Double) -> Unit, onCancel: () -> Unit, onMore: () -> Unit, onSet: () -> Unit) {
+    val away = (target / price - 1) * 100
+    val text = Fmt.price(target) + " " + currency
+    TwCard {
+        Text(tr("Zieh die Linie im Chart zum Zielkurs"), style = TwType.Label, color = TwColors.Muted)
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f), style = TwType.Title, color = TwColors.Text, maxLines = 1)
+            ChangePill(away)
+        }
+        Text(if (target >= price) tr("Meldung, sobald der Kurs auf {0} steigt", text) else tr("Meldung, sobald der Kurs auf {0} fällt", text), Modifier.padding(top = 4.dp), style = TwType.Caption, color = TwColors.Muted)
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton("−1 %", { onMove(target - price * 0.01) }, Modifier.weight(1f).semantics { contentDescription = tr("Zielkurs ein Prozent tiefer") })
+            SecondaryButton("+1 %", { onMove(target + price * 0.01) }, Modifier.weight(1f).semantics { contentDescription = tr("Zielkurs ein Prozent höher") })
+            PrimaryButton(tr("Alarm setzen"), onSet, Modifier.weight(1.6f), enabled = target > 0 && target != price)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.material3.TextButton(onMore) { Text(tr("Andere Bedingung")) }
+            androidx.compose.material3.TextButton(onCancel) { Text(tr("Abbrechen"), color = TwColors.Muted) }
+        }
+    }
+}
+
+/** Everything that can be switched on in the chart, sorted by what it is for. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ToolsSheet(o: ChartOptions, onOptions: (ChartOptions) -> Unit, holdLine: Boolean, onHoldLine: ((Boolean) -> Unit)?, drawn: Int, onLines: (() -> Unit)?, onCompare: (() -> Unit)?, onDismiss: () -> Unit) {
+    @Composable fun chips(content: @Composable () -> Unit) =
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    TwSheet(onDismissRequest = onDismiss, title = { Text(tr("Werkzeuge")) }, text = {
+        Column {
+            Segmented(com.terminalwidget.core.ChartType.entries.map { it.label }, o.type.ordinal, { onOptions(o.copy(type = com.terminalwidget.core.ChartType.entries[it])) })
+            SectionHeader(tr("Indikatoren"))
+            chips {
+                Chip("EMA 20", o.showEma) { onOptions(o.copy(showEma = !o.showEma)) }
+                Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
+                Chip("VWAP", o.showVwap, color = TwColors.Vwap) { onOptions(o.copy(showVwap = !o.showVwap)) }
+                Chip("Bollinger", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
+                Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
+                Chip("MACD", o.showMacd) { onOptions(o.copy(showMacd = !o.showMacd)) }
+            }
+            SectionHeader(tr("Im Chart zeigen"))
+            chips {
+                Chip(tr("Volumen"), o.showVolume) { onOptions(o.copy(showVolume = !o.showVolume)) }
+                Chip(tr("Käufe"), o.showTrades, color = TwColors.Up) { onOptions(o.copy(showTrades = !o.showTrades)) }
+                Chip(tr("Linien"), o.showDrawings) { onOptions(o.copy(showDrawings = !o.showDrawings)) }
+                Chip(tr("Vor-/Nachbörse"), o.showExtended, color = TwColors.Warn) { onOptions(o.copy(showExtended = !o.showExtended)) }
+                Chip(tr("Vortag"), o.showPrevClose) { onOptions(o.copy(showPrevClose = !o.showPrevClose)) }
+                Chip(tr("Termine"), o.showEvents, color = TwColors.Warn) { onOptions(o.copy(showEvents = !o.showEvents)) }
+                Chip(tr("Logarithmisch"), o.logScale) { onOptions(o.copy(logScale = !o.logScale)) }
+            }
+            if (onLines != null || onCompare != null) SectionHeader(tr("Zeichnen und vergleichen"))
+            if (onHoldLine != null) SwitchRow(tr("Lange drücken setzt eine Linie"), holdLine, onChange = onHoldLine)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onLines != null) SecondaryButton(if (drawn == 0) tr("Linie zeichnen …") else tr("Linien ({0})", drawn), onLines, Modifier.weight(1f))
+                if (onCompare != null) SecondaryButton(tr("Vergleichen mit …"), onCompare, Modifier.weight(1f))
+            }
+        }
+    }, confirmButton = { androidx.compose.material3.TextButton(onDismiss) { Text(tr("Fertig")) } })
 }
 
 /** Add-on calculator (desktop Nachkauf-Simulation): new average cost for an amount, or the amount for a target cost. */
@@ -501,7 +574,7 @@ fun FullscreenChart(
     val price = quote?.price ?: s?.price
     val o = chart.options
     Column(
-        Modifier.fillMaxSize().background(TwColors.Bg)
+        Modifier.fillMaxSize().backdrop()
             // swallow touches so nothing underneath reacts
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.displayCutout)
@@ -525,10 +598,10 @@ fun FullscreenChart(
                 drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency))
             else Skeleton(Modifier.fillMaxSize())
         }
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) }, Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1.2f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
                 Chip("EMA 20", o.showEma) { onOptions(o.copy(showEma = !o.showEma)) }
             Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }

@@ -305,6 +305,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A short note at the bottom of the screen. */
+    fun say(text: String) = _state.update { it.copy(message = text) }
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     /** Loads the earnings and dividend dates again (pull to refresh in the calendar). */
@@ -450,6 +452,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _search.value = runCatching { YahooClient.search(query) }.getOrDefault(emptyList())
         }
     }
+
+    /** Price for a new booking: the quote for today, otherwise the last close up to [day] (daily bars of about two years). */
+    suspend fun priceOn(symbol: String, day: java.time.LocalDate): Pair<Double, String>? = runCatching {
+        if (day == java.time.LocalDate.now()) return@runCatching YahooClient.quote(symbol)?.let { it.price to it.currency }
+        val s = YahooClient.chart(symbol, com.terminalwidget.core.Timeframe.Y1, false) ?: return@runCatching null
+        com.terminalwidget.core.Bookings.closeOn(s, day)?.let { it to s.currency }
+    }.getOrNull()
 
     // ---- Savings plans (desktop Sparpläne) ----
     fun savePlan(p: com.terminalwidget.core.SavingsPlan) {

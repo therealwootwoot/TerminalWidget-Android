@@ -80,7 +80,7 @@ class Version25Test {
         assertEquals(PulsFigure.COMET, Display.style.figure)
         Store(app).positions = listOf(Position("NVDA", 40.0, 98.2, "USD"))
         val vm = AppViewModel(app)
-        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("settings:0")) } }
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("settings:PULS")) } }
         compose.waitForIdle()
         val option = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         compose.onNode(option and hasText("Rakete")).performScrollTo().performClick()
@@ -151,7 +151,7 @@ class Version25Test {
     @Test fun choosesTheFunInTheSettings() {
         Store(app).positions = listOf(Position("NVDA", 40.0, 98.2, "USD"))
         val vm = AppViewModel(app)
-        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("settings:0")) } }
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("settings:PULS")) } }
         compose.waitForIdle()
         for (choice in listOf("Verrückt", "Humor", "Nur Zahlen")) { compose.onNodeWithText(choice).performScrollTo().performClick(); compose.waitForIdle() }
         compose.onNodeWithText("An schlechten Tagen gibt es keinen Spruch.").assertExists()

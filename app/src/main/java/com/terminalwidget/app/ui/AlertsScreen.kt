@@ -70,7 +70,8 @@ fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, mod
         return
     }
     val active = state.alerts.count { Alerts.status(it, now) == AlertStatus.Active }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        if (onAdd != null) item { PrimaryButton(tr("Alarm anlegen"), onAdd, Modifier.fillMaxWidth().padding(top = 4.dp)) }
         if (state.alerts.isNotEmpty()) {
             item { SectionHeader(tr("Alarme · {0} aktiv", active), Modifier.padding(top = 0.dp)) }
             items(state.alerts, key = { "alarm:${it.id}" }, contentType = { "alarm" }) { a ->

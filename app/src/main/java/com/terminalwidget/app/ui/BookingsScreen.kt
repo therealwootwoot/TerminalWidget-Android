@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,10 +57,10 @@ private val MONTHS = listOf(tr("Januar"), tr("Februar"), tr("März"), "April", t
 
 /** All bookings, newest first and grouped by month; tap to edit. */
 @Composable
-fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier) {
+fun BookingsList(state: AppState, onAdd: () -> Unit, onEdit: (Transaction) -> Unit, onRebuild: () -> Unit, onImport: () -> Unit, modifier: Modifier = Modifier) {
     if (state.transactions.isEmpty()) {
-        Column(modifier.fillMaxSize().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            EmptyState(TwIcons.Receipt, tr("Noch keine Buchungen"), tr("Buche Käufe, Verkäufe und Dividenden mit + oder importiere eine Broker-CSV bzw. transactions.json vom Desktop."))
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            EmptyState(TwIcons.Receipt, tr("Noch keine Buchungen"), tr("Buche Käufe, Verkäufe und Dividenden oder importiere eine Broker-CSV bzw. transactions.json vom Desktop."), action = tr("Neue Buchung"), onAction = onAdd)
             SecondaryButton(tr("CSV / JSON importieren"), onImport, icon = TwIcons.Import)
         }
         return
@@ -73,9 +74,10 @@ fun BookingsList(state: AppState, onEdit: (Transaction) -> Unit, onRebuild: () -
                 (q.isEmpty() || t.ticker.uppercase() == q)
         }.groupBy { it.date.take(7) }.toList()
     }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        item { PrimaryButton(tr("Neue Buchung"), onAdd, Modifier.fillMaxWidth().padding(top = 4.dp)) }
         item {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(tr("Importieren"), onImport, Modifier.weight(1f), icon = TwIcons.Import)
                 if (state.transactions.any { it.isTrade }) SecondaryButton(tr("Neu berechnen"), onRebuild, Modifier.weight(1f), icon = TwIcons.Depot)
             }
@@ -194,7 +196,7 @@ fun YearsView(state: AppState, modifier: Modifier = Modifier, fxh: com.terminalw
         }
         Text(tr("Hilfsrechnung zu heutigen Wechselkursen. Maßgeblich sind die Abrechnungen von Bank oder Broker."), style = TwType.Caption, color = TwColors.Faint,
             modifier = Modifier.padding(vertical = 16.dp))
-        Spacer(Modifier.height(80.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -219,9 +221,18 @@ private fun DividendBars(months: DoubleArray) {
     }
 }
 
+/** Search and prices for the booking form. */
+class BookingLookup(
+    val hits: kotlinx.coroutines.flow.StateFlow<List<com.terminalwidget.core.SearchHit>>,
+    val search: (String) -> Unit,
+    /** Price and currency of a symbol on a day, null when it is not known. */
+    val price: suspend (String, LocalDate) -> Pair<Double, String>?,
+)
+
 /** Book a buy, sell or dividend. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppState, onDismiss: () -> Unit, onSave: (Transaction, Boolean) -> Unit, onDelete: (() -> Unit)?) {
+fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppState, onDismiss: () -> Unit, onSave: (Transaction, Boolean) -> Unit, onDelete: (() -> Unit)?, lookup: BookingLookup? = null) {
     val q = state.quotes[initial?.ticker ?: presetTicker]
     var type by remember { mutableStateOf(initial?.type ?: Transaction.BUY) }
     var date by remember { mutableStateOf(com.terminalwidget.core.I18n.date(initial?.date ?: LocalDate.now().toString())) }
@@ -232,6 +243,11 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
     var cur by remember { mutableStateOf(initial?.currency ?: q?.currency ?: state.base) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var apply by remember { mutableStateOf(initial == null) }
+    var calendar by remember { mutableStateOf(false) }
+    // a price typed by hand is never replaced
+    var typed by remember { mutableStateOf(initial != null) }
+    var filled by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf(initial != null || presetTicker != null) }
     val iso = Bookings.isoDate(date)
     val sh = Fmt.input(shares) ?: 0.0
     val px = Fmt.input(price)
@@ -239,30 +255,70 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
     val sym = Yahoo.cleanSymbol(ticker)
     val div = type == Transaction.DIVIDEND
     val ok = iso.isNotEmpty() && sym.isNotEmpty() && px != null && px > 0 && (div || sh > 0)
+    val number = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    if (lookup != null) androidx.compose.runtime.LaunchedEffect(sym, iso, div) {
+        filled = null
+        if (typed || div || sym.isEmpty() || iso.isEmpty()) return@LaunchedEffect
+        val day = LocalDate.parse(iso)
+        val now = state.quotes[sym]?.takeIf { day == LocalDate.now() }?.let { it.price to it.currency }
+        if (now == null) kotlinx.coroutines.delay(400)
+        val (value, currency) = now ?: lookup.price(sym, day) ?: return@LaunchedEffect
+        if (typed) return@LaunchedEffect
+        price = Fmt.editable(value, Fmt.priceDecimals(value))
+        cur = currency
+        filled = if (day == LocalDate.now()) tr("Aktueller Kurs eingesetzt") else tr("Schlusskurs vom {0} eingesetzt, um Splits bereinigt", com.terminalwidget.core.I18n.date(iso))
+    }
+    if (calendar) {
+        val days = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now()).toEpochDay() * 86_400_000L,
+            selectableDates = object : androidx.compose.material3.SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= LocalDate.now().toEpochDay() * 86_400_000L
+            })
+        androidx.compose.material3.DatePickerDialog(onDismissRequest = { calendar = false },
+            confirmButton = { TextButton(onClick = {
+                days.selectedDateMillis?.let { date = com.terminalwidget.core.I18n.date(LocalDate.ofEpochDay(it / 86_400_000L).toString()) }
+                calendar = false
+            }) { Text(tr("Übernehmen")) } },
+            dismissButton = { TextButton(onClick = { calendar = false }) { Text(tr("Abbrechen")) } }) { androidx.compose.material3.DatePicker(days) }
+    }
     TwSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) tr("Buchung") else tr("Buchung bearbeiten")) },
+        title = { Text(if (initial == null) tr("Neue Buchung") else tr("Buchung bearbeiten")) },
         text = {
             // TwSheet scrolls already, a second vertical scroll inside it crashes
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Transaction.TYPES.forEach { t -> Chip(tr(t), type == t) { type = t } }
+                Segmented(Transaction.TYPES.map { tr(it) }, Transaction.TYPES.indexOf(type), { type = Transaction.TYPES[it] })
+                OutlinedTextField(ticker, { ticker = it; picked = false; if (it.length > 1) lookup?.search?.invoke(it) }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Symbol oder Name")) }, singleLine = true, leadingIcon = { androidx.compose.material3.Icon(TwIcons.Search, null, tint = TwColors.Muted) })
+                if (!picked) Suggestions(ticker, state, lookup) { ticker = it; picked = true; typed = false }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(date, { date = it }, modifier = Modifier.weight(1f), label = { Text(tr("Datum"), maxLines = 1) }, singleLine = true, isError = iso.isEmpty(),
+                        trailingIcon = { IconCircle(TwIcons.Calendar, tr("Kalender öffnen"), { calendar = true }, tint = TwColors.Accent) })
+                    if (!div) OutlinedTextField(shares, { shares = it }, modifier = Modifier.weight(0.8f), label = { Text(tr("Stück"), maxLines = 1) }, singleLine = true, keyboardOptions = number)
                 }
-                OutlinedTextField(date, { date = it }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Datum (TT.MM.JJJJ)")) }, singleLine = true, isError = iso.isEmpty())
-                OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol") }, singleLine = true)
-                if (!div) OutlinedTextField(shares, { shares = it }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Stück")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(price, { price = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (div) tr("Betrag brutto") else tr("Kurs je Stück")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(fee, { fee = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (div) tr("Quellensteuer") else tr("Gebühren")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                val held = state.positions.filter { it.ticker == sym }.sumOf { it.shares }
+                if (type == Transaction.SELL && held > 0 && initial == null) Chip(tr("Alle {0} Stück", Fmt.editable(held, 4, 0)), sh == held) { shares = Fmt.editable(held, 4, 0) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(price, { price = it; typed = it.isNotBlank(); filled = null }, modifier = Modifier.weight(1f), label = { Text(if (div) tr("Betrag brutto") else tr("Kurs je Stück"), maxLines = 1) }, singleLine = true, keyboardOptions = number)
+                    OutlinedTextField(fee, { fee = it }, modifier = Modifier.weight(0.8f), label = { Text(if (div) tr("Quellensteuer") else tr("Gebühren"), maxLines = 1) }, singleLine = true, keyboardOptions = number)
+                }
+                filled?.let { Text(it, style = TwType.Caption, color = TwColors.Muted) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("EUR", "USD", "CHF", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
+                    (listOf("EUR", "USD", "CHF", "GBP") + cur).distinct().forEach { c -> Chip(c, cur == c) { cur = c } }
                 }
-                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Notiz")) })
+                val total = px?.let { p -> when (type) { Transaction.DIVIDEND -> p - fe; Transaction.SELL -> sh * p - fe; else -> sh * p + fe } }?.takeIf { div || sh > 0 }
+                Row(Modifier.fillMaxWidth().background(TwColors.Card, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(when (type) { Transaction.BUY -> tr("Du zahlst"); else -> tr("Du bekommst") }, Modifier.weight(1f), style = TwType.Label, color = TwColors.Muted)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(total?.let { pMoney(it, cur) } ?: "–", style = TwType.Headline, color = TwColors.Text, maxLines = 1)
+                        val home = total?.takeIf { cur != state.base }?.let { state.fx.convert(it, cur, state.base) }
+                        if (home != null) Text(tr("rund {0}", pMoney(home, state.base)), style = TwType.Caption, color = TwColors.Muted, maxLines = 1)
+                    }
+                }
                 if (!div && initial == null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(apply, { apply = it }, Modifier.named(tr("Position im Depot anpassen"))); Text(tr("Position im Depot anpassen"), fontSize = 13.sp)
                 }
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Notiz")) })
             }
         },
         confirmButton = {
@@ -280,6 +336,31 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
             }
         },
     )
+}
+
+
+/** Own values first, then what the search finds online. */
+@Composable
+private fun Suggestions(text: String, state: AppState, lookup: BookingLookup?, onPick: (String) -> Unit) {
+    val q = text.trim()
+    val mine = remember(q, state.positions, state.watchlist, state.quotes) {
+        (state.positions.map { it.ticker } + state.watchlist).distinct().map { it to state.quotes[it]?.name.orEmpty() }
+            .filter { (s, n) -> q.isEmpty() || s.contains(q, true) || n.contains(q, true) }.take(if (q.isEmpty()) 6 else 4)
+    }
+    if (q.isEmpty()) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { mine.forEach { (s, _) -> Chip(s, false) { onPick(s) } } }
+        return
+    }
+    val online = if (lookup != null && q.length > 1) lookup.hits.collectAsState().value.map { it.symbol to it.name } else emptyList()
+    (mine + online).distinctBy { it.first }.take(4).forEach { (s, n) ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable({ onPick(s) }).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TickerAvatar(s, 28.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(s, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            Text(n, Modifier.weight(1f), style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 /** Review of a broker CSV before booking (like the desktop import dialog). */

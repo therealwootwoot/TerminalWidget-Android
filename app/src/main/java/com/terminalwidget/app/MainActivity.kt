@@ -18,8 +18,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -30,6 +28,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.*
 import com.terminalwidget.app.ui.Display
 import com.terminalwidget.app.ui.Module
+import com.terminalwidget.app.ui.backdrop
+import com.terminalwidget.app.ui.hasBackdrop
 import com.terminalwidget.app.ui.TwIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +57,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -73,12 +72,12 @@ import com.terminalwidget.app.ui.ChartScreen
 import com.terminalwidget.app.ui.Chip
 import com.terminalwidget.app.ui.CsvReviewDialog
 import com.terminalwidget.app.ui.DepotScreen
-import com.terminalwidget.app.ui.Fab
 import com.terminalwidget.app.ui.IbkrDialog
 import com.terminalwidget.app.ui.IbkrSection
 import com.terminalwidget.app.ui.AutoBackupGroup
 import com.terminalwidget.app.ui.PositionDialog
 import com.terminalwidget.app.ui.Refreshable
+import com.terminalwidget.app.ui.SettingsPage
 import com.terminalwidget.app.ui.SettingsScreen
 import com.terminalwidget.app.ui.TerminalTheme
 import com.terminalwidget.app.ui.TopBar
@@ -161,8 +160,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     /** Status and navigation bar follow the colour scheme: dark icons on the light one. */
     private fun systemBars() {
         fun style(color: Int) = if (Display.light) SystemBarStyle.light(color, android.graphics.Color.BLACK) else SystemBarStyle.dark(color)
-        val calm = Display.shade < Display.CALM
-        enableEdgeToEdge(statusBarStyle = style((if (calm) TwColors.Header else TwColors.Glow).toArgb()), navigationBarStyle = style(TwColors.Header.toArgb()))
+        enableEdgeToEdge(statusBarStyle = style(if (hasBackdrop) android.graphics.Color.TRANSPARENT else TwColors.Glow.toArgb()), navigationBarStyle = style(TwColors.Header.toArgb()))
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(TwColors.Bg.toArgb()))
     }
 
@@ -183,7 +181,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
          * Where to go: watchlist, market, events, alerts, depot, booking (new booking), backup, ibkr, or with a value
          * "chart:SYMBOL", "depot:ID" and "bookings:ID" (an empty ID is the main depot). Used by widgets, notifications
          * and res/xml/shortcuts.xml. The search also uses home, economy, "section:NAME" (part of the depot tab), "lab:NAME",
-         * "settings:PAGE", "list:ID", "alert:ID" and "booking:ID"; sync and notes are pages of the settings.
+         * "settings:PAGE" (a name of SettingsPage), "list:ID", "alert:ID" and "booking:ID"; sync and notes are pages of the settings.
          */
         const val EXTRA_TAB = "tab"
         /** id of the notification whose button was pressed */
@@ -220,6 +218,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onStart()
         // lock again after more than 30 s in the background
         if (vm.settings.appLock.value && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30_000) { vm.settings.unlocked = false; locked.value = true }
+        if (backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > 30 * 60_000) com.terminalwidget.app.ui.Greeting.again()
         vm.startAutoRefresh()
         com.terminalwidget.app.data.CloudManager.startup(applicationContext)
     }
@@ -242,8 +241,17 @@ private val NavItems = listOf(
 
 internal enum class Tab(val title: String) { Dashboard(tr("Übersicht")), Watchlist("Watchlist"), Depot(tr("Depot")), Market(tr("Märkte")), Alerts(tr("Alarme")), Settings(tr("Einstellungen")) }
 
-/** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions(tr("Positionen")), Analysis(tr("Analyse")), Lab(tr("Labor")), Dividends(tr("Dividenden")), Bookings(tr("Buchungen")), Plans(tr("Sparpläne")), Rebalance("Rebalancing"), Cash("Cash"), Years(tr("Jahre & Steuer")) }
+/** The four parts of the depot tab. */
+private enum class DepotGroup(val title: String) { Positions(tr("Positionen")), Bookings(tr("Buchungen")), Review(tr("Auswertung")), Planning(tr("Planung")) }
+
+/** Pages of the depot tab, in the order of their [group]. The names are targets of the search and of widgets. */
+private enum class DepotSection(val title: String, val group: DepotGroup) {
+    Positions(tr("Positionen"), DepotGroup.Positions),
+    Bookings(tr("Buchungen"), DepotGroup.Bookings), Cash("Cash", DepotGroup.Bookings),
+    Analysis(tr("Entwicklung"), DepotGroup.Review), Risk(tr("Risiko"), DepotGroup.Review), History(tr("Rückblick"), DepotGroup.Review),
+    Dividends(tr("Dividenden"), DepotGroup.Review), Years(tr("Jahre & Steuer"), DepotGroup.Review),
+    Plans(tr("Sparpläne"), DepotGroup.Planning), Rebalance("Rebalancing", DepotGroup.Planning), Lab(tr("Labor"), DepotGroup.Planning),
+}
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -267,7 +275,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val chart by vm.charts.chart.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var page by rememberSaveable { mutableStateOf(0) }
-    var settingsPage by rememberSaveable { mutableStateOf(0) }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.HUB) }
     var beforeSettings by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -287,7 +295,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         if (requestedTab == "market") { tab = Tab.Market; page = 0; detail = null }
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
         if (requestedTab == "events") { tab = Tab.Market; page = 1; detail = null }
-        if (requestedTab == "backup") { tab = Tab.Settings; settingsPage = 2; detail = null }
+        if (requestedTab == "backup") { tab = Tab.Settings; settingsPage = SettingsPage.IMPORT; detail = null }
         if (requestedTab == "depot") { tab = Tab.Depot; depotSection = DepotSection.Positions; detail = null }
         if (requestedTab == "booking") { tab = Tab.Depot; depotSection = DepotSection.Bookings; detail = null; txEdit = TxTarget(null, null) }
         requestedTab?.takeIf { it.startsWith("depot:") || it.startsWith("bookings:") }?.let {
@@ -296,11 +304,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             depotSection = if (it.startsWith("bookings:")) DepotSection.Bookings else DepotSection.Positions
         }
         requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
-        if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = 2; detail = null; vm.broker.ibkrOpenPending() }
+        if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = SettingsPage.IBKR; detail = null; vm.broker.ibkrOpenPending() }
         if (requestedTab == "home") { tab = Tab.Dashboard; detail = null }
         if (requestedTab == "economy") { tab = Tab.Market; page = 2; detail = null }
-        val settingsTarget = when (requestedTab) { "sync" -> 1; "notes" -> 3; else -> requestedTab?.takeIf { it.startsWith("settings:") }?.substringAfter(':')?.toIntOrNull() }
-        settingsTarget?.let { if (tab != Tab.Settings) beforeSettings = tab; tab = Tab.Settings; settingsPage = it.coerceIn(0, 5); detail = null }
+        val settingsTarget = when (requestedTab) { "sync" -> SettingsPage.SYNC; "notes" -> SettingsPage.NOTES; else -> requestedTab?.takeIf { it.startsWith("settings:") }?.substringAfter(':')?.let { com.terminalwidget.app.ui.settingsPage(it) } }
+        settingsTarget?.let { if (tab != Tab.Settings) beforeSettings = tab; tab = Tab.Settings; settingsPage = it; detail = null }
         requestedTab?.takeIf { ':' in it }?.let { target ->
             val id = target.substringAfter(':')
             when (target.substringBefore(':')) {
@@ -356,25 +364,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     }
     BackHandler(enabled = detail != null && !searching) { detail = null }
     BackHandler(enabled = searching) { searching = false }
-    BackHandler(enabled = !searching && detail == null && tab != Tab.Dashboard) { tab = if (tab == Tab.Settings) beforeSettings else Tab.Dashboard }
+    val leaveSettings = { if (settingsPage != SettingsPage.HUB) settingsPage = SettingsPage.HUB else tab = beforeSettings }
+    BackHandler(enabled = !searching && detail == null && tab != Tab.Dashboard) { if (tab == Tab.Settings) leaveSettings() else tab = Tab.Dashboard }
 
     val screen: Screen = detail?.let { Screen.Detail(it) } ?: Screen.TabScreen(tab)
-    val fabVisible = detail == null && when (tab) {
-        Tab.Watchlist, Tab.Alerts -> true
-        // the list of positions has its own button above and below: a floating one lay over the values
-        Tab.Depot -> depotSection == DepotSection.Bookings || depotSection == DepotSection.Years
-        Tab.Dashboard, Tab.Settings, Tab.Market -> false
-    }
-    // the button makes room while a list moves down and returns on the way up
-    var fabAway by remember(tab, depotSection, detail) { mutableStateOf(false) }
-    val fabScroll = remember(tab, depotSection, detail) {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (consumed.y < -4f) fabAway = true else if (consumed.y > 4f) fabAway = false
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
     // re-read every 30 s so "vor 7 Min" keeps running while nothing new arrives
     val nowTick by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) } }
     val updated = com.terminalwidget.core.Freshness.label(state.lastUpdate, nowTick) { t ->
@@ -383,14 +376,15 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
 
     // the search takes the place of the app; the holder keeps scroll positions for the way back
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    if (searching) com.terminalwidget.app.ui.SearchScreen(state, onClose = { searching = false }, onOpen = { openTab.value = it }, onOnline = { searching = false; adding = true })
-    else holder.SaveableStateProvider("app") { BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    androidx.compose.animation.Crossfade(searching, animationSpec = tween(200), label = "search") { finding ->
+    if (finding) com.terminalwidget.app.ui.SearchScreen(state, onClose = { searching = false }, onOpen = { openTab.value = it }, onOnline = { searching = false; adding = true })
+    else holder.SaveableStateProvider("app") { BoxWithConstraints(Modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val rail = (maxWidth >= 680.dp || (maxHeight < 480.dp && maxWidth >= 560.dp)) && detail == null
         Row(Modifier.fillMaxSize()) {
             if (rail) com.terminalwidget.app.ui.SideBar(tab.ordinal, NavItems) { tab = Tab.entries[it] }
             Scaffold(
                 modifier = Modifier.weight(1f).navigationBarsPadding(),
-                containerColor = TwColors.Bg,
+                containerColor = com.terminalwidget.app.ui.pageColor, contentColor = TwColors.Text,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = {
                     SnackbarHost(snack) { d ->
@@ -400,13 +394,13 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 topBar = { Column {
                     val d = detail
                     TopBar(
-                        title = d?.let { state.quotes[it]?.name ?: com.terminalwidget.app.ui.Markets.names[it] ?: it } ?: if (tab == Tab.Dashboard) com.terminalwidget.app.ui.greeting() else tab.title,
+                        title = d?.let { state.quotes[it]?.name ?: com.terminalwidget.app.ui.Markets.names[it] ?: it } ?: if (tab == Tab.Dashboard) com.terminalwidget.app.ui.greeting() else if (tab == Tab.Settings) settingsPage.title else tab.title,
                         subtitle = if (d != null) listOfNotNull(d, state.quotes[d]?.exchange?.takeIf { it.isNotBlank() }).joinToString("  ·  ") else if (tab == Tab.Settings) "" else updated,
                         brand = false,
-                        onBack = if (d != null) ({ detail = null }) else if (tab == Tab.Settings) ({ tab = beforeSettings }) else null,
+                        onBack = if (d != null) ({ detail = null }) else if (tab == Tab.Settings) leaveSettings else null,
                         onSettings = if (d == null && tab != Tab.Settings) ({
                             beforeSettings = tab
-                            settingsPage = 0
+                            settingsPage = SettingsPage.HUB
                             tab = Tab.Settings
                         }) else null,
                         onSearch = { searching = true },
@@ -422,17 +416,6 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         BottomBar(tab.ordinal, NavItems) { tab = Tab.entries[it] }
                     }
                 },
-                floatingActionButton = {
-                    AnimatedVisibility(fabVisible && !fabAway, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                        Fab {
-                            when (tab) {
-                                Tab.Watchlist -> adding = true
-                                Tab.Alerts -> alertEdit = AlertTarget(null, null)
-                                else -> txEdit = TxTarget(null, null)
-                            }
-                        }
-                    }
-                },
             ) { pad ->
                 AnimatedContent(
                     targetState = screen,
@@ -446,7 +429,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         }
                     },
                     contentKey = { if (it is Screen.Detail) "detail" else it.toString() },
-                    modifier = Modifier.padding(pad).nestedScroll(fabScroll).fillMaxSize().wrapContentWidth().widthIn(max = if (tab == Tab.Dashboard || detail != null) 1320.dp else 900.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(pad).fillMaxSize().wrapContentWidth().widthIn(max = if (tab == Tab.Dashboard || detail != null) 1320.dp else 900.dp).fillMaxWidth(),
                     label = "screen",
                 ) { sc ->
                     val refresh: () -> Unit = { vm.refresh() }
@@ -462,11 +445,12 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             onMeta = { metaEdit = sc.symbol },
                             onCompare = vm.charts::toggleCompare,
                             lines = remember(vm) { com.terminalwidget.app.ui.ChartLineActions(vm::addLine, vm::removeDrawing, vm::alertFromLine, vm::addDrawing) },
+                            onAlertAt = { condition, price, currency -> vm.saveAlert(Alert(java.util.UUID.randomUUID().toString(), sc.symbol, condition, price, currency)); vm.say(tr("Alarm gesetzt")) },
                         )
                         is Screen.TabScreen -> when (sc.tab) {
                             Tab.Dashboard -> com.terminalwidget.app.ui.Dashboard(state, vm, { detail = it }) { target, secondary ->
                                 if (target == Tab.Market) page = if (secondary) 1 else 0
-                                if (target == Tab.Settings) { beforeSettings = tab; settingsPage = 1 }
+                                if (target == Tab.Settings) { beforeSettings = tab; settingsPage = SettingsPage.SYNC }
                                 if (target == Tab.Depot) depotSection = DepotSection.Positions
                                 tab = target
                             }
@@ -501,7 +485,12 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             Tab.Alerts -> AlertsScreen(state, vm, onEdit = { alertEdit = AlertTarget(it, null) }, onAdd = { alertEdit = AlertTarget(null, null) })
                             Tab.Depot -> Column(Modifier.fillMaxSize()) {
                                 com.terminalwidget.app.ui.DepotBar(state, vm)
-                                com.terminalwidget.app.ui.TabStrip(DepotSection.entries.map { it.title }, depotSection.ordinal, { depotSection = DepotSection.entries[it] })
+                                com.terminalwidget.app.ui.Segmented(DepotGroup.entries.map { it.title }, depotSection.group.ordinal,
+                                    { i -> depotSection = DepotSection.entries.first { it.group.ordinal == i } }, Modifier.padding(horizontal = 16.dp))
+                                val pages = DepotSection.entries.filter { it.group == depotSection.group }
+                                if (pages.size > 1) androidx.compose.runtime.key(depotSection.group) {
+                                    com.terminalwidget.app.ui.TabStrip(pages.map { it.title }, pages.indexOf(depotSection), { depotSection = pages[it] })
+                                }
                                 Spacer(Modifier.height(10.dp))
                                 AnimatedContent(depotSection, transitionSpec = { com.terminalwidget.app.ui.glide(targetState.ordinal > initialState.ordinal) }, label = "depot") { sec ->
                                     when (sec) {
@@ -509,7 +498,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                             DepotScreen(state, onOpen = { detail = it }, onEdit = { editing = EditTarget(it, null) }, onAdd = { editing = EditTarget(null, null) },
                                                 onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) })
                                         }
-                                        DepotSection.Bookings -> BookingsList(state, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
+                                        DepotSection.Bookings -> BookingsList(state, onAdd = { txEdit = TxTarget(null, null) }, onEdit = { txEdit = TxTarget(it, null) }, onRebuild = vm::rebuildPositionsFromBookings,
                                             onImport = { importer.launch(arrayOf("text/*", "application/json", "*/*")) })
                                         DepotSection.Years -> {
                                             val an by vm.research.analysis.collectAsState()
@@ -532,28 +521,20 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                         )
                                         DepotSection.Lab -> com.terminalwidget.app.ui.LabView(state, vm, labPage) { labPage = it }
                                         DepotSection.Analysis -> {
-                                            var anPage by rememberSaveable { mutableStateOf(0) }
-                                            Column {
-                                                com.terminalwidget.app.ui.Segmented(listOf(tr("Entwicklung"), tr("Risiko"), tr("Rückblick")), anPage, { anPage = it },
-                                                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
-                                                when (anPage) {
-                                                    0 -> {
-                                                        val an by vm.research.analysis.collectAsState()
-                                                        AnalysisView(state, an, onLoad = { b, f -> vm.research.loadAnalysis(b, f) })
-                                                    }
-                                                    else -> {
-                                                        val rk by vm.research.risk.collectAsState()
-                                                        if (anPage == 1) com.terminalwidget.app.ui.RiskView(state, rk, onLoad = { y, b, f -> vm.research.loadRisk(y, b, f) })
-                                                        else com.terminalwidget.app.ui.HistoryView(state, rk, onLoad = { y, b, f -> vm.research.loadRisk(y, b, f) })
-                                                    }
-                                                }
-                                            }
+                                            val an by vm.research.analysis.collectAsState()
+                                            AnalysisView(state, an, onLoad = { b, f -> vm.research.loadAnalysis(b, f) })
+                                        }
+                                        DepotSection.Risk, DepotSection.History -> {
+                                            val rk by vm.research.risk.collectAsState()
+                                            if (sec == DepotSection.Risk) com.terminalwidget.app.ui.RiskView(state, rk, onLoad = { y, b, f -> vm.research.loadRisk(y, b, f) })
+                                            else com.terminalwidget.app.ui.HistoryView(state, rk, onLoad = { y, b, f -> vm.research.loadRisk(y, b, f) })
                                         }
                                     }
                                 }
                             }
                             Tab.Settings -> SettingsScreen(state, page = settingsPage, onPage = { settingsPage = it }, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) },
                                 onWidgetList = vm::setWidgetList,
+                                ibkrOn = vm.broker.ibkrConn.collectAsState().value.connected, lastBackup = vm.settings.backupConn.collectAsState().value.last,
                                 onExport = { saving = true },
                                 ibkr = {
                                     val conn by vm.broker.ibkrConn.collectAsState()
@@ -587,6 +568,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
             }
         }
     } }
+    }
 
     if (saving) com.terminalwidget.app.ui.BackupSheet(onDismiss = { saving = false }) { form, pass ->
         saving = false
@@ -601,7 +583,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     txEdit?.let { t ->
         TransactionDialog(t.tx, t.presetTicker, state, onDismiss = { txEdit = null },
             onSave = { tx, apply -> vm.saveTransaction(tx, apply); txEdit = null },
-            onDelete = t.tx?.let { x -> { vm.deleteTransaction(x.id); txEdit = null } })
+            onDelete = t.tx?.let { x -> { vm.deleteTransaction(x.id); txEdit = null } },
+            lookup = remember(vm) { com.terminalwidget.app.ui.BookingLookup(vm.search, vm::search, vm::priceOn) })
     }
     csvReview?.let { r -> CsvReviewDialog(r, state.cash.enabled, onDismiss = vm.imports::cancelCsv, onImport = { pos, cash -> vm.imports.importCsv(r, pos, cash) }) }
     IbkrDialog(ibkr, onToggle = vm.broker::ibkrToggle, onSymbol = vm.broker::ibkrSetSymbol, onImport = vm.broker::ibkrImport, onClose = vm.broker::ibkrClose,

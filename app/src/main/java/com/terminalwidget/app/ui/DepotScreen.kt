@@ -77,7 +77,7 @@ fun DepotScreen(
         }
     }
     val cashBase = state.cashInBase
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
             val series = remember(sum) { depotSeries(sum) }
             var scrub by remember { mutableStateOf<Int?>(null) }
@@ -88,7 +88,7 @@ fun DepotScreen(
                     PrivacyToggle(Modifier.padding(start = 2.dp))
                 }
                 Spacer(Modifier.height(4.dp))
-                HeroAmount(pMoney(shown, sum.base), TwType.Hero.copy(fontSize = 38.sp))
+                LiveAmount(shown, "depot ${state.activeDepot}", TwType.Hero.copy(fontSize = 38.sp), still = scrub != null) { pMoney(it, sum.base) }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ChangePill(sum.dayPct)
