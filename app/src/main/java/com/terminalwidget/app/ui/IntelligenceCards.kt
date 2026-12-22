@@ -126,7 +126,7 @@ private fun TrendGauge(at: Float, modifier: Modifier = Modifier) {
             drawArc(color, 180f + i * 36f + 1.5f, 33f, false, androidx.compose.ui.geometry.Offset(c.x - r, c.y - r), box,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx(), cap = cap))
         }
-        val angle = Math.PI * (1 - (needle + 1) / 2)
+        val angle = Math.PI * (1 - (needle * 0.8 + 1) / 2)
         val tip = androidx.compose.ui.geometry.Offset(c.x + (r * 0.74f * kotlin.math.cos(angle)).toFloat(), c.y - (r * 0.74f * kotlin.math.sin(angle)).toFloat())
         drawLine(TwColors.Text, c, tip, 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
         drawCircle(TwColors.Text, 3.6.dp.toPx(), c)

@@ -70,7 +70,7 @@ internal fun QuoteStamp(q: Quote?, modifier: Modifier = Modifier) {
 @Composable
 internal fun ResearchChips(symbol: String, price: Double?) {
     var section by rememberSaveable(symbol) { mutableStateOf<Section?>(null) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         listOf(Section.PROFILE, Section.NEWS, Section.RISK, Section.OPTIONS).forEach { kind ->
             Chip(kind.label, false) { section = kind }
         }

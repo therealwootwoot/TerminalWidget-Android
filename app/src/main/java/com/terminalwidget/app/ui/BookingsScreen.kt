@@ -230,7 +230,6 @@ class BookingLookup(
 )
 
 /** Book a buy, sell or dividend. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppState, onDismiss: () -> Unit, onSave: (Transaction, Boolean) -> Unit, onDelete: (() -> Unit)?, lookup: BookingLookup? = null) {
     val q = state.quotes[initial?.ticker ?: presetTicker]
@@ -268,19 +267,6 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
         cur = currency
         filled = if (day == LocalDate.now()) tr("Aktueller Kurs eingesetzt") else tr("Schlusskurs vom {0} eingesetzt, um Splits bereinigt", com.terminalwidget.core.I18n.date(iso))
     }
-    if (calendar) {
-        val days = androidx.compose.material3.rememberDatePickerState(
-            initialSelectedDateMillis = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now()).toEpochDay() * 86_400_000L,
-            selectableDates = object : androidx.compose.material3.SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= LocalDate.now().toEpochDay() * 86_400_000L
-            })
-        androidx.compose.material3.DatePickerDialog(onDismissRequest = { calendar = false },
-            confirmButton = { TextButton(onClick = {
-                days.selectedDateMillis?.let { date = com.terminalwidget.core.I18n.date(LocalDate.ofEpochDay(it / 86_400_000L).toString()) }
-                calendar = false
-            }) { Text(tr("Übernehmen")) } },
-            dismissButton = { TextButton(onClick = { calendar = false }) { Text(tr("Abbrechen")) } }) { androidx.compose.material3.DatePicker(days) }
-    }
     TwSheet(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) tr("Neue Buchung") else tr("Buchung bearbeiten")) },
@@ -293,11 +279,15 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
                 if (!picked) Suggestions(ticker, state, lookup) { ticker = it; picked = true; typed = false }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(date, { date = it }, modifier = Modifier.weight(1f), label = { Text(tr("Datum"), maxLines = 1) }, singleLine = true, isError = iso.isEmpty(),
-                        trailingIcon = { IconCircle(TwIcons.Calendar, tr("Kalender öffnen"), { calendar = true }, tint = TwColors.Accent) })
+                        trailingIcon = { IconCircle(TwIcons.Calendar, if (calendar) tr("Kalender schließen") else tr("Kalender öffnen"), { calendar = !calendar }, tint = TwColors.Accent) })
                     if (!div) OutlinedTextField(shares, { shares = it }, modifier = Modifier.weight(0.8f), label = { Text(tr("Stück"), maxLines = 1) }, singleLine = true, keyboardOptions = number)
                 }
                 val held = state.positions.filter { it.ticker == sym }.sumOf { it.shares }
                 if (type == Transaction.SELL && held > 0 && initial == null) Chip(tr("Alle {0} Stück", Fmt.editable(held, 4, 0)), sh == held) { shares = Fmt.editable(held, 4, 0) }
+                // inside the sheet: a dialog of its own would have to fight for the place above it
+                androidx.compose.animation.AnimatedVisibility(calendar) {
+                    MonthGrid(runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())) { date = com.terminalwidget.core.I18n.date(it.toString()); calendar = false }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(price, { price = it; typed = it.isNotBlank(); filled = null }, modifier = Modifier.weight(1f), label = { Text(if (div) tr("Betrag brutto") else tr("Kurs je Stück"), maxLines = 1) }, singleLine = true, keyboardOptions = number)
                     OutlinedTextField(fee, { fee = it }, modifier = Modifier.weight(0.8f), label = { Text(if (div) tr("Quellensteuer") else tr("Gebühren"), maxLines = 1) }, singleLine = true, keyboardOptions = number)
@@ -338,6 +328,36 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
     )
 }
 
+
+/** One month to pick a day from, up to today: a booking lies in the past. */
+@Composable
+private fun MonthGrid(selected: LocalDate, onPick: (LocalDate) -> Unit) {
+    var month by remember { mutableStateOf(java.time.YearMonth.from(selected)) }
+    val today = LocalDate.now()
+    val locale = com.terminalwidget.core.I18n.locale
+    val first = java.time.temporal.WeekFields.of(locale).firstDayOfWeek
+    Column(Modifier.fillMaxWidth().background(TwColors.Card, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconCircle(TwIcons.Left, tr("Voriger Monat"), { month = month.minusMonths(1) })
+            Text(month.format(com.terminalwidget.core.I18n.dates("MMMM yyyy")), Modifier.weight(1f), style = TwType.BodyStrong, color = TwColors.Text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (month < java.time.YearMonth.from(today)) IconCircle(TwIcons.Right, tr("Nächster Monat"), { month = month.plusMonths(1) })
+            else Spacer(Modifier.width(48.dp))
+        }
+        Row { for (i in 0L..6L) Text(first.plus(i).getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, locale).take(2), Modifier.weight(1f), style = TwType.Caption, color = TwColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        val lead = (month.atDay(1).dayOfWeek.value - first.value + 7) % 7
+        for (week in 0 until (lead + month.lengthOfMonth() + 6) / 7) Row {
+            for (k in 0..6) {
+                val day = (week * 7 + k - lead + 1).takeIf { it in 1..month.lengthOfMonth() }?.let(month::atDay)
+                val open = day != null && !day.isAfter(today)
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f).height(48.dp).then(if (open) Modifier.pressable({ onPick(day!!) }) else Modifier), contentAlignment = Alignment.Center) {
+                    if (day == selected) androidx.compose.foundation.layout.Box(Modifier.height(36.dp).width(36.dp).background(TwColors.Accent, androidx.compose.foundation.shape.CircleShape))
+                    if (day != null) Text(day.dayOfMonth.toString(), style = if (day == today) TwType.BodyStrong else TwType.Body,
+                        color = when { day == selected -> TwColors.Header; !open -> TwColors.Faint.copy(alpha = 0.5f); day == today -> TwColors.Accent; else -> TwColors.Text })
+                }
+            }
+        }
+    }
+}
 
 /** Own values first, then what the search finds online. */
 @Composable

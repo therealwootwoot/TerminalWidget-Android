@@ -315,8 +315,10 @@ fun LiveAmount(value: Double?, key: String, style: TextStyle, modifier: Modifier
         if (moves) run.animateTo(1f, tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         if (!still) lastShown[key] = value
     }
+    // read in every frame, or the figure would not hear the run start and stay on the old value
+    val ran = run.value
     // the first frame of a new value still shows the old one
-    val at = if (still) 1f else if (moves && fresh.v != value) 0f else run.value
+    val at = if (still) 1f else if (moves && fresh.v != value) 0f else ran
     HeroAmount(format(from + (value - from) * at), style, modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(format(value)) }, roll = false)
 }
 

@@ -1931,4 +1931,7 @@ private fun en26(m: HashMap<String, String>) {
     m["Du bekommst"] = "You receive"
     m["rund {0}"] = "about {0}"
     m["Schön, dass du da bist!"] = "Good to see you!"
+    m["Kalender schließen"] = "Close calendar"
+    m["Voriger Monat"] = "Previous month"
+    m["Nächster Monat"] = "Next month"
 }

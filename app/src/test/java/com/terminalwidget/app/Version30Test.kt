@@ -167,6 +167,12 @@ class Version30Test {
         compose.onNodeWithContentDescription("Kalender öffnen").performClick()
         compose.waitForIdle()
         captureScreenRoboImage("build/screens/77-buchung-kalender.png")
+        compose.onNodeWithContentDescription("Voriger Monat").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("15").onFirst().performClick()
+        compose.waitForIdle()
+        val day = java.time.LocalDate.now().minusMonths(1).withDayOfMonth(15)
+        compose.onNodeWithText(I18n.date(day.toString())).assertExists()
     }
 
     @Test fun settingsSearchFindsASwitch() {
@@ -177,6 +183,68 @@ class Version30Test {
         compose.waitForIdle()
         compose.onAllNodesWithText("Wo Puls erscheint").onFirst().assertExists()
         compose.onRoot().captureRoboImage("build/screens/78-einstellungen-puls.png")
+    }
+
+    /** Halfway between two timeframes the line lies between the old and the new one, and it ends where it belongs. */
+    @Test fun lineFlowsBetweenTimeframes() {
+        val state = androidx.compose.runtime.mutableStateOf(ChartState("NVDA", Timeframe.M1, series(), options = ChartOptions(showSma = false, showVwap = false)))
+        val vm = AppViewModel(app)
+        compose.setContent { TerminalTheme { androidx.compose.foundation.layout.Box(Modifier.background(TwColors.Bg)) {
+            ChartScreen(state.value, vm.state.collectAsState().value, {}, {}, {}, {}, {})
+        } } }
+        compose.waitForIdle()
+        // drawn once, so that there is an old line to start from
+        compose.onRoot().captureRoboImage("build/tmp/before.png")
+        // while the next one loads the old chart stays
+        state.value = ChartState("NVDA", Timeframe.Y1, null, loading = true, options = state.value.options)
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(64)
+        compose.onAllNodesWithContentDescription("Kurschart", substring = true).onFirst().assertExists()
+        val s = series()
+        state.value = ChartState("NVDA", Timeframe.Y1, s.copy(bars = s.bars.mapIndexed { i, b -> b.copy(close = 100 + i * 0.3) }), options = state.value.options)
+        compose.mainClock.advanceTimeBy(280)
+        compose.onRoot().captureRoboImage("build/screens/86-chart-wechsel.png")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/87-chart-nachher.png")
+    }
+
+    /** The running figure must arrive: a price that stops halfway would be a wrong price. */
+    @Test fun liveAmountEndsOnTheValue() {
+        val value = androidx.compose.runtime.mutableStateOf(100.0)
+        compose.setContent { TerminalTheme { androidx.compose.foundation.layout.Column(Modifier.background(TwColors.Bg)) {
+            for (still in listOf(false, true)) com.terminalwidget.app.ui.LiveAmount(value.value, "live test $still", com.terminalwidget.app.ui.TwType.Hero, still = still) { "%.2f".format(java.util.Locale.ROOT, it) }
+        } } }
+        for (v in listOf(100.0, 180.0, 40.0)) {
+            value.value = v
+            compose.waitForIdle()
+            val file = java.io.File("build/tmp/live.png")
+            compose.onRoot().captureRoboImage(file.path)
+            // the running figure stands above the one that never runs: both halves are the same picture
+            val img = android.graphics.BitmapFactory.decodeFile(file.path)
+            val h = img.height / 2
+            val other = (0 until h).sumOf { y -> (0 until img.width).count { x -> img.getPixel(x, y) != img.getPixel(x, y + h) } }
+            org.junit.Assert.assertEquals("$v", 0, other)
+        }
+    }
+
+    @Test fun greetsOncePerOpening() {
+        com.terminalwidget.app.ui.Greeting.again()
+        compose.mainClock.autoAdvance = false
+        val vm = AppViewModel(app)
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("home")) } }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Schön, dass du da bist!").assertExists()
+        compose.onRoot().captureRoboImage("build/screens/88-begruessung.png")
+        compose.mainClock.advanceTimeBy(5000)
+        compose.onNodeWithText("Schön, dass du da bist!").assertDoesNotExist()
+        assertTrue(!com.terminalwidget.app.ui.Greeting.take())
+    }
+
+    @Test fun greetingCanBeSwitchedOff() {
+        com.terminalwidget.app.ui.Greeting.again()
+        Display.save(app, Display.style.copy(greet = false))
+        assertTrue(!com.terminalwidget.app.ui.Greeting.take())
     }
 
     /** Six moments of every trick, on a strong day and on a bad one. */
@@ -194,7 +262,7 @@ class Version30Test {
         assertEquals(Display.schemes.indices.toList(), Display.order.sorted())
     }
 
-    private fun design(i: Int, name: String, target: String) { Display.save(app, Display.withScheme(i)); show(target); compose.onRoot().captureRoboImage("build/screens/$name.png") }
+    private fun design(i: Int, name: String, target: String) { Display.save(app, Display.withScheme(i)); show(target); compose.mainClock.advanceTimeBy(1500); compose.waitForIdle(); compose.onRoot().captureRoboImage("build/screens/$name.png") }
     @Test fun aurora() = design(0, "80-nordlicht", "home")
     @Test fun crystal() = design(1, "81-kristall", "depot")
     @Test fun gold() = design(2, "82-schwarzgold", "home")
