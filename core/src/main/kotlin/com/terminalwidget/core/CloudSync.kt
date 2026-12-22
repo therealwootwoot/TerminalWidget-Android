@@ -160,15 +160,12 @@ class SyncFailure(val reason: String) : Exception(reason)
 /** Keeps the last document, so that several depots of one sync download it once. */
 class CachedRevisions(private val server: RevisionStore) : RevisionStore {
     private var last: Pair<Revision, String>? = null
-    var appended = false
-        private set
     override fun head() = server.head()
     override fun read(revision: Revision) = last?.takeIf { it.first == revision }?.second
         ?: server.read(revision).also { last = revision to it }
     override fun append(expected: Long, document: String): Long {
         val number = server.append(expected, document)
         last = Revision(number, cloudHash(document)) to document
-        appended = true
         return number
     }
 }

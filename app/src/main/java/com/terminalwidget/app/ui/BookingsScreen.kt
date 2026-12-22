@@ -241,7 +241,8 @@ fun TransactionDialog(initial: Transaction?, presetTicker: String?, state: AppSt
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Buchung" else "Buchung bearbeiten") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // TwSheet scrolls already, a second vertical scroll inside it crashes
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Transaction.TYPES.forEach { t -> Chip(t, type == t) { type = t } }
                 }

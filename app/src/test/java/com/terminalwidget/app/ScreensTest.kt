@@ -402,12 +402,14 @@ class ScreensTest {
         compose.onAllNodesWithText("Nur auf diesem Handy.").onFirst().assertExists()
     }
 
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun bookingShortcut() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         val open = MutableStateFlow<String?>("booking")
         compose.setContent { TerminalTheme { App(vm, open) } }
         compose.waitForIdle()
         org.junit.Assert.assertNull(open.value)
-        compose.onAllNodesWithText("Buchung", substring = true).onFirst().assertExists()
+        compose.onAllNodesWithText("Position im Depot anpassen").onFirst().assertExists()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/31-buchung.png")
     }
 }

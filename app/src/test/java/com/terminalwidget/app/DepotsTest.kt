@@ -169,7 +169,11 @@ class DepotsTest {
         assertEquals(more.toSet(), server.positions("zweit")!!.toSet())
         assertEquals(main, server.positions("main"))
         assertTrue(store.pendingDepots().isEmpty())
-        // nothing changed: no document is downloaded and no revision written
+        // the upload moved the revision on: the other checkpoints catch up without writing
+        val written = server.number
+        assertNull(sync(server).second)
+        assertEquals(written, server.number)
+        // nothing changed since: no document is downloaded either
         val before = server.number to server.reads
         assertNull(sync(server).second)
         assertEquals(before, server.number to server.reads)

@@ -56,11 +56,6 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
             }
             if (plan != null && plan.changes.isNotEmpty()) return plan.copy(notes = notes)
         }
-        // own uploads moved the revision on: saves the next run from reading the document again
-        if (!preview && server.appended && prefs.contains("cloud.depots.seen")) {
-            val known = store.depots.mapNotNull { it.cloudId }.toSet() + linked
-            if (ids().all { it in known }) remember()
-        }
         return if (preview) home?.copy(notes = notes) else null
     }
 
