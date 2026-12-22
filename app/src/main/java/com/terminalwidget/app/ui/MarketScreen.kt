@@ -131,7 +131,7 @@ private fun IndexCard(it: Markets.Item, q: Quote?, modifier: Modifier, onClick: 
         Text(it.name, style = TwType.Label, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         if (q == null) Text("–", color = TwColors.Muted)
-        else Text(Fmt.price(q.price), style = TwType.Num.copy(fontSize = 18.sp), color = TwColors.Text, maxLines = 1)
+        else LiveText(Fmt.price(q.price), q.price, TwType.Num.copy(fontSize = 18.sp))
         Spacer(Modifier.height(6.dp))
         val spark = q?.spark.orEmpty()
         if (spark.size > 1) Sparkline(spark, TwColors.forChange(pct ?: 0.0).let { c -> if (c == TwColors.Muted) TwColors.Accent else c }, Modifier.fillMaxWidth().height(32.dp))
@@ -170,7 +170,7 @@ private fun MarketRow(it: Markets.Item, q: Quote?, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(96.dp)) {
             if (q == null) Text("–", color = TwColors.Muted)
-            else Text(Fmt.price(q.price), style = TwType.Num.copy(fontSize = 14.sp), color = TwColors.Text, maxLines = 1)
+            else LiveText(Fmt.price(q.price), q.price, TwType.Num.copy(fontSize = 14.sp))
             Spacer(Modifier.height(3.dp))
             ChangePill(pct, style = TwType.Caption)
         }

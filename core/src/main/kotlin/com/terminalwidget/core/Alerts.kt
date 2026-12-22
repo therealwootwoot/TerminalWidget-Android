@@ -191,6 +191,9 @@ object Alerts {
         else -> null
     }
 
+    /** The end of an evaluation, readable in a notification: ", Ziel 135,00 erreicht". */
+    private fun goal(met: Boolean, value: String) = if (met) tr(", Ziel {0} erreicht", value) else tr(", Ziel {0}", value)
+
     fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext): AlertEval =
         evaluate(condition, target, currency, peak, ctx, null)
 
@@ -199,10 +202,10 @@ object Alerts {
         val no = AlertEval(false)
         return when (AlertKind.of(condition)) {
             AlertKind.PCT -> ctx.changePct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("Tagesänderung {0} (Ziel {1} {2} %)", sgn(v), condition.substring(4).trim(), n2(t)))
+                AlertEval(true, v, cmp(v, condition, t), tr("Tagesänderung {0}", sgn(v)) + goal(cmp(v, condition, t), n2(t) + " %"))
             } ?: no
             AlertKind.RSI -> ctx.rsi?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("RSI-{0} (1h) {1} (Ziel {2} {3})", ctx.rsiPeriod, n1(v), condition.substring(3).trim(), n1(t)))
+                AlertEval(true, v, cmp(v, condition, t), "RSI-${ctx.rsiPeriod} (1h) ${n1(v)}" + goal(cmp(v, condition, t), n1(t)))
             } ?: no
             AlertKind.SMA -> {
                 val sma = ctx.sma
@@ -227,7 +230,7 @@ object Alerts {
                 val avg = ctx.avgCost
                 if (px == null || avg == null || avg <= 0) no else {
                     val v = (px / avg - 1) * 100
-                    AlertEval(true, v, cmp(v, condition, t), tr("Kurs {0} {1} = {2} zum EK {3} (Ziel {4} {5} %)", n2(px), currency, sgn(v), n2(avg), condition.substring(3).trim(), n1(t)))
+                    AlertEval(true, v, cmp(v, condition, t), tr("Kurs {0} {1}, {2} zum Kaufkurs {3}", n2(px), currency, sgn(v), n2(avg)) + goal(cmp(v, condition, t), n1(t) + " %"))
                 }
             }
             AlertKind.HIGH52 -> {
@@ -250,16 +253,16 @@ object Alerts {
                 AlertEval(true, v, v <= t + 1e-9, if (v <= 0) tr("Eigenes Ziel erreicht ({0})", sgn(v)) else tr("Bis zum eigenen Ziel {0} % (Alarm ab {1} %)", n1(v), n1(t)))
             } ?: no
             AlertKind.WEIGHT -> ctx.weightPct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("Anteil am Depot {0} % (Ziel {1} {2} %)", n1(v), condition.substring(7).trim(), n1(t)))
+                AlertEval(true, v, cmp(v, condition, t), tr("Anteil am Depot {0} %", n1(v)) + goal(cmp(v, condition, t), n1(t) + " %"))
             } ?: no
             AlertKind.PFVAL -> ctx.pfValue?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("Depotwert {0} {1} (Ziel {2} {3})", n2(v), currency, condition.substring(5).trim(), n2(t)))
+                AlertEval(true, v, cmp(v, condition, t), tr("Depotwert {0} {1}", n2(v), currency) + goal(cmp(v, condition, t), n2(t)))
             } ?: no
             AlertKind.PFPCT -> ctx.pfDayPct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("Depot heute {0} (Ziel {1} {2} %)", sgn(v), condition.substring(10).trim(), n2(t)))
+                AlertEval(true, v, cmp(v, condition, t), tr("Depot heute {0}", sgn(v)) + goal(cmp(v, condition, t), n2(t) + " %"))
             } ?: no
             AlertKind.GAP -> ctx.gapPct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("Eröffnungslücke {0} (Ziel {1} {2} %)", sgn(v), condition.substring(4).trim(), n2(t)))
+                AlertEval(true, v, cmp(v, condition, t), tr("Eröffnungslücke {0}", sgn(v)) + goal(cmp(v, condition, t), n2(t) + " %"))
             } ?: no
             AlertKind.CROSS -> ctx.crossSpread?.let { sp ->
                 val golden = condition.startsWith("Golden")
@@ -276,7 +279,7 @@ object Alerts {
             AlertKind.VOL -> {
                 val rv = ctx.relVol
                 if (rv == null || rv.isNaN() || t <= 0) no
-                else AlertEval(true, rv, rv >= t, tr("Volumen {0}x so hoch wie üblich um diese Zeit (Ziel {1}x)", n1(rv), n1(t)))
+                else AlertEval(true, rv, rv >= t, tr("Volumen {0}x so hoch wie üblich um diese Zeit", n1(rv)) + goal(rv >= t, n1(t) + "x"))
             }
             AlertKind.TREND -> {
                 val v = ctx.price
@@ -288,7 +291,7 @@ object Alerts {
                 }
             }
             AlertKind.PRICE -> ctx.price?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), tr("Kurs {0} {1} (Ziel {2} {3})", n2(v), currency, condition, n2(t)))
+                AlertEval(true, v, cmp(v, condition, t), tr("Kurs {0} {1}", n2(v), currency) + goal(cmp(v, condition, t), n2(t)))
             } ?: no
         }
     }
@@ -299,7 +302,7 @@ object Alerts {
         val c2 = a.condition2 ?: return first
         val second = evaluate(c2, a.target2, a.currency, 0.0, ctx)
         if (!(first.ok && second.ok)) return AlertEval(false, peak = first.peak)
-        return AlertEval(true, first.value, first.met && second.met, tr("{0}  UND  {1}", first.text, second.text), first.peak)
+        return AlertEval(true, first.value, first.met && second.met, tr("{0} und {1}", first.text, second.text), first.peak)
     }
 
     fun today(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
@@ -400,7 +403,8 @@ object Alerts {
                 a = a.copy(triggered = true, triggeredAt = nowMs)
                 val pf = a.kind.portfolio
                 val title = if (pf) tr("Alarm: Depot") else tr("Alarm: {0}", a.ticker)
-                val text = (if (pf) st.text else "${a.ticker}: ${st.text}") + (if (a.note.isNotBlank()) "\n${a.note}" else "")
+                // the title already names the symbol
+                val text = st.text + (if (a.note.isNotBlank()) "\n${a.note}" else "")
                 hits.add(AlertHit(a, title, text))
             }
             a

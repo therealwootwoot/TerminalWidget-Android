@@ -4,6 +4,15 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 2.0.0
+
+- **Puls**, das Maskottchen aus dem App-Symbol, tanzt, döst oder zittert mit dem Depot. Abschaltbar.
+- **Vier bunte Designs** neben den vier bisherigen, **Animationen** für Kurven, Kurse und Seiten, **feine Vibration** zum Abschalten.
+- Letzte Kurse stehen beim Öffnen sofort da, auch im Marktüberblick.
+- Aus dem Test auf dem Handy: klarere Sync-Vorschau bei Löschungen, Cash in Depotwährung, freie Sicht auf die Positionen, verständlichere Alarme.
+
+[Versionshinweise](release-notes/2.0.0.md)
+
 ## Neu in 1.9.0
 
 - **Depot → Labor** mit Depot-Check, Krisentest, Finanzplanung, Zeitreise für Sparpläne und Rückspielung des eigenen Depots.

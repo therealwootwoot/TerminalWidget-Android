@@ -15,7 +15,8 @@ import kotlinx.coroutines.withContext
 class MarketFeature(vm: AppViewModel) : Feature(vm) {
     /** Market tab: quotes of indices, sectors, FX, commodities and crypto (local display cache). */
     data class MarketData(val loading: Boolean = false, val quotes: Map<String, Quote> = emptyMap(), val loadedAt: Long = 0)
-    private val _market = MutableStateFlow(MarketData())
+    // the last quotes are on the screen at once; the new ones roll in
+    private val _market = MutableStateFlow(MarketData(quotes = StateCodec.decodeQuotes(store.prefs.getString("market.cache", null)).associateBy { it.symbol }))
     val market: StateFlow<MarketData> = _market.asStateFlow()
     private var marketJob: Job? = null
 
@@ -40,10 +41,7 @@ class MarketFeature(vm: AppViewModel) : Feature(vm) {
         _market.update { it.copy(loading = true) }
         marketJob = viewModelScope.launch {
             val got = com.terminalwidget.app.data.MarketGateway.load(getApplication(), symbols, force = force)
-            val cache = if (cur.quotes.isEmpty()) withContext(Dispatchers.IO) {
-                StateCodec.decodeQuotes(store.prefs.getString("market.cache", null)).associateBy { it.symbol }
-            } else cur.quotes
-            val quotes = cache + got
+            val quotes = cur.quotes + got
             for (symbol in got.keys) marketTimes[symbol] = now
             val time = if (got.size == symbols.size) now else 0L
             withContext(Dispatchers.IO) {

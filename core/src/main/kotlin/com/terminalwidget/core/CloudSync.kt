@@ -67,8 +67,10 @@ enum class Dataset(val label: String, vararg val keys: String) {
 
 /** MERGE: both sides changed, but every alert has one clear result (see [AlertMerge]). */
 enum class Direction { UPLOAD, DOWNLOAD, REVIEW, MERGE }
+/** Entries that one side deleted since the last sync while the other side still has them. [what]: "2 Buchungen". */
+data class Removal(val onPhone: Boolean, val what: String)
 data class Difference(val dataset: Dataset, val direction: Direction, val local: Int, val cloud: Int,
-                      val onlyLocal: Int, val onlyCloud: Int, val changed: String)
+                      val onlyLocal: Int, val onlyCloud: Int, val changed: String, val removal: Removal? = null)
 /** [depot]: phone id of the depot this plan is about ("" = main ledger). [notes]: depots that a confirmed sync creates or takes over. */
 data class SyncPlan(val revision: Revision, val fingerprint: String, val changes: List<Difference>, val first: Boolean,
                     val mergedAlerts: JsonArray? = null, val depot: String = "", val notes: List<String> = emptyList()) {
@@ -113,9 +115,38 @@ object Reconcile {
                     val symbols = if (a is JsonObject && b is JsonObject && key != "cash")
                         (a.keys + b.keys).filter { a[it] != b[it] }.take(5) else emptyList()
                     if (symbols.isEmpty()) label else "$label (${symbols.joinToString()})"
-                })
+                }, when {
+                    direction != Direction.REVIEW || base == null -> null
+                    // one side still has the last common state, so what is missing on the other was deleted there
+                    hashes[d] == d.hash(remote) -> Removal(true, removed(r - l))
+                    hashes[d] == d.hash(local) -> Removal(false, removed(l - r))
+                    else -> null
+                }?.takeIf { it.what.isNotEmpty() })
         }
-        return SyncPlan(head, cloudHash("$base/$head/$local"), changes, base == null, merged)
+        // Only what is compared here counts: a new revision with other changes leaves a preview valid.
+        // The write itself still names the revision it is based on.
+        return SyncPlan(head, cloudHash("$base/$local/${JsonObject(scope.only(remote).toSortedMap())}"), changes, base == null, merged)
+    }
+
+    /** "2 Buchungen, 1 Position" from [Dataset.identities]. */
+    private fun removed(ids: Set<String>): String {
+        fun count(n: Int, one: String, many: String) = if (n == 0) null else if (n == 1) "1 $one" else "$n $many"
+        val kinds = ids.groupingBy { it.substringBefore('/') }.eachCount()
+        val known = listOfNotNull(
+            count(kinds["transactions"] ?: 0, tr("Buchung"), tr("Buchungen")),
+            count(kinds["positions"] ?: 0, tr("Position"), tr("Positionen")),
+            count(kinds["plans"] ?: 0, tr("Sparplan"), tr("Sparpläne")),
+            count(kinds["cash"] ?: 0, tr("Cash-Buchung"), tr("Cash-Buchungen")),
+            count(kinds["Watchlist"] ?: 0, tr("Wert der Watchlist"), tr("Werte der Watchlist")),
+            count(kinds["WatchGroups"] ?: 0, tr("Eintrag in Gruppen"), tr("Einträge in Gruppen")),
+            count(kinds["alerts"] ?: 0, tr("Alarm"), tr("Alarme")),
+            count(kinds["notes"] ?: 0, tr("Notiz"), tr("Notizen")),
+            count(kinds["targets"] ?: 0, tr("Kursziel"), tr("Kursziele")),
+            count(kinds["rebalance"] ?: 0, tr("Zielgewicht"), tr("Zielgewichte")),
+        )
+        // drawings are grouped by symbol
+        val fixed = setOf("transactions", "positions", "plans", "cash", "baseline", "Watchlist", "WatchGroups", "alerts", "notes", "targets", "rebalance")
+        return (known + listOfNotNull(count(kinds.filterKeys { it !in fixed }.values.sum(), tr("Zeichnung"), tr("Zeichnungen")))).joinToString()
     }
 
     fun resolve(plan: SyncPlan, choices: Map<Dataset, Direction>, local: JsonObject, remote: JsonObject): JsonObject {

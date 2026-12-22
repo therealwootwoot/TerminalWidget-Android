@@ -57,6 +57,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -145,7 +148,39 @@ fun LiveText(text: String, value: Double?, style: TextStyle, modifier: Modifier 
             flash.animateTo(Color.Transparent, tween(900))
         }
     }
-    Text(text, style = style, color = color, maxLines = 1, modifier = modifier.clip(RoundedCornerShape(6.dp)).background(flash.value).padding(horizontal = 2.dp))
+    val shown = remember { DoubleHolder(value) }
+    val up = remember(value) { (value ?: 0.0) >= (shown.v ?: 0.0) }.also { shown.v = value }
+    // one text that rolls as a whole: cheap enough for long lists, and a screen reader still finds one number
+    androidx.compose.animation.AnimatedContent(text, modifier.clip(RoundedCornerShape(6.dp)).drawBehind { drawRect(flash.value) }.padding(horizontal = 2.dp),
+        transitionSpec = { roll(up) }, contentAlignment = Alignment.CenterEnd, label = "live") { t -> Text(t, style = style, color = color, maxLines = 1) }
+}
+
+/** A new figure pushes the old one out, upwards when it rose. */
+private fun roll(up: Boolean): androidx.compose.animation.ContentTransform {
+    val dir = if (up) 1 else -1
+    return (androidx.compose.animation.slideInVertically(tween(260)) { it * dir } + androidx.compose.animation.fadeIn(tween(260))) togetherWith
+        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + androidx.compose.animation.fadeOut(tween(200)))
+}
+
+/** Pages and tabs slide in from the side they lie on. */
+internal fun glide(forward: Boolean): androidx.compose.animation.ContentTransform {
+    val dir = if (forward) 1 else -1
+    return (androidx.compose.animation.slideInHorizontally(tween(280)) { it / 5 * dir } + androidx.compose.animation.fadeIn(tween(240))) togetherWith
+        (androidx.compose.animation.slideOutHorizontally(tween(240)) { -it / 5 * dir } + androidx.compose.animation.fadeOut(tween(140)))
+}
+
+/** Draws a chart from left to right the first time it is shown for this [key]. */
+@Composable
+internal fun Modifier.drawIn(key: Any?, millis: Int = 700): Modifier {
+    // saveable: a row that scrolls out and back in does not start again
+    var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val id = key.toString()
+    val progress = remember(id) { androidx.compose.animation.core.Animatable(if (done == id) 1f else 0f) }
+    LaunchedEffect(id) { if (done != id) { progress.animateTo(1f, tween(millis)); done = id } }
+    return drawWithContent {
+        if (progress.value >= 1f) drawContent()
+        else clipRect(right = size.width * progress.value) { this@drawWithContent.drawContent() }
+    }
 }
 
 private class DoubleHolder(var v: Double?)
@@ -252,11 +287,7 @@ fun RollingText(text: String, style: TextStyle, color: Color = TwColors.Text, mo
         text.forEachIndexed { i, ch ->
             androidx.compose.animation.AnimatedContent(
                 targetState = ch,
-                transitionSpec = {
-                    val dir = if (up) 1 else -1
-                    (androidx.compose.animation.slideInVertically(tween(260)) { it * dir } + androidx.compose.animation.fadeIn(tween(260))) togetherWith
-                        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + androidx.compose.animation.fadeOut(tween(200)))
-                },
+                transitionSpec = { roll(up) },
                 label = "roll$i",
             ) { c -> Text(c.toString(), style = style, color = color, maxLines = 1) }
         }

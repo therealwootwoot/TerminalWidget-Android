@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
 /** App bar: large title with a quiet subtitle, back arrow on detail screens, spinning refresh while loading. */
 @Composable
 fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)?, refreshing: Boolean, onRefresh: () -> Unit, onSettings: (() -> Unit)? = null, onSearch: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().background(TwColors.Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(TwColors.Glow, TwColors.Bg))).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack != null) 4.dp else 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconCircle(Icons.AutoMirrored.Filled.ArrowBack, tr("Zurück"), onBack)
             Column(Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp)) {
@@ -170,7 +170,7 @@ fun TwSheet(
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp),
-        ) {
+        ) { Haptics {
             if (title != null) {
                 androidx.compose.material3.ProvideTextStyle(TwType.Title) { title() }
                 Spacer(Modifier.height(14.dp))
@@ -184,7 +184,7 @@ fun TwSheet(
                 Spacer(Modifier.width(8.dp))
                 confirmButton()
             }
-        }
+        } }
     }
 }
 

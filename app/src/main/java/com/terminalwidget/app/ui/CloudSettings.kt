@@ -99,6 +99,11 @@ fun CloudSettings(vm: AppViewModel) {
                 Text(change.dataset.label, color = TwColors.Text, style = TwType.BodyStrong)
                 Text(tr("Handy {0} · Cloud {1} · nur Handy {2} · nur Cloud {3}\n{4}", change.local, change.cloud, change.onlyLocal, change.onlyCloud, change.changed),
                     color = TwColors.Muted, style = TwType.Caption)
+                val gone = change.removal
+                if (gone != null) Text(if (gone.onPhone) tr("{0} am Handy gelöscht. Auch in der Cloud löschen?", gone.what) else tr("{0} in der Cloud gelöscht. Auch am Handy löschen?", gone.what),
+                    color = TwColors.Text, style = TwType.Label)
+                // the plain words only fit when the choice does nothing else
+                val simple = gone != null && (if (gone.onPhone) change.onlyLocal else change.onlyCloud) == 0
                 if (selected == Direction.MERGE) Text(tr("Änderungen beider Geräte werden zusammengeführt. Alternativ eine Seite wählen."), color = TwColors.Up, style = TwType.Caption)
                 if (selected == Direction.REVIEW) Text(tr("Auswahl erforderlich"), color = TwColors.Warn, style = TwType.Caption)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +111,11 @@ fun CloudSettings(vm: AppViewModel) {
                         FilterChip(selected == dir, onClick = {
                             choices = choices + (change.dataset to dir)
                             confirm = false
-                        }, label = { Text(if (dir == Direction.UPLOAD) tr("Handy behalten") else tr("Cloud behalten")) })
+                        }, label = { Text(when {
+                            simple && gone != null -> if ((dir == Direction.UPLOAD) == gone.onPhone) tr("Auch löschen") else tr("Zurückholen")
+                            dir == Direction.UPLOAD -> tr("Handy behalten")
+                            else -> tr("Cloud behalten")
+                        }) })
                     }
                 }
             }

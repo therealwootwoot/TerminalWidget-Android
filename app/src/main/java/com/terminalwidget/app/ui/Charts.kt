@@ -61,7 +61,7 @@ import java.util.Locale
 /** Watchlist sparkline (sparkUp / sparkDown pens, 1.4 px). */
 @Composable
 fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier, baseline: Double? = null, fill: Boolean = true) {
-    Canvas(modifier) {
+    Canvas(modifier.drawIn(values.size > 1, 500)) {
         if (values.size < 2) return@Canvas
         val all = if (baseline != null) values + baseline else values
         val min = all.min()
@@ -626,7 +626,7 @@ fun HeroChart(values: List<Double>, color: Color, modifier: Modifier = Modifier,
     var at by remember { mutableStateOf<Int?>(null) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Canvas(
-        modifier.pointerInput(values, onScrub) {
+        modifier.drawIn(values.size > 1, 800).pointerInput(values, onScrub) {
             if (onScrub == null || values.size < 2) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown()

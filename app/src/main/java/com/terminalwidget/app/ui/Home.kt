@@ -129,7 +129,7 @@ fun MoversRow(state: AppState, onOpen: (String) -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Sparkline(q.spark, TwColors.forChange(q.changePct), Modifier.fillMaxWidth().height(34.dp), baseline = q.prevClose)
                     Spacer(Modifier.height(10.dp))
-                    Text(Fmt.price(q.price), style = TwType.Num, color = TwColors.Text, maxLines = 1)
+                    LiveText(Fmt.price(q.price), q.price, TwType.Num)
                     Text(q.changePct?.let { signedPct(it) } ?: "", style = TwType.Label, color = TwColors.forChange(q.changePct))
                 }
             }

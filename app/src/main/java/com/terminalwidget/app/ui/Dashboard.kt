@@ -35,6 +35,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
             horizontalArrangement = Arrangement.spacedBy(style.gap), verticalArrangement = Arrangement.spacedBy(style.gap)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    PulsOf(state, Modifier.padding(end = 12.dp))
                     Text(todayLabel(), Modifier.weight(1f), style = TwType.Label, color = TwColors.Muted)
                     TextButton(onClick = { editing = true }) { Text(tr("Anpassen")) }
                 }
@@ -67,7 +68,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                                             if (!style.compact) {
                                                 Sparkline(q.spark, TwColors.forChange(q.changePct), Modifier.width(48.dp).height(22.dp))
                                             }
-                                            Text(Fmt.price(q.price), Modifier.padding(horizontal = 8.dp), style = TwType.Num)
+                                            LiveText(Fmt.price(q.price), q.price, TwType.Num, Modifier.padding(horizontal = 6.dp))
                                             ChangePill(q.changePct)
                                         } else Hint(tr("Kein Kurs"))
                                     }

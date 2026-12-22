@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -92,7 +93,8 @@ fun DepotScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ChangePill(sum.dayPct)
                     Spacer(Modifier.width(8.dp))
-                    Text(signedMoneyText(sum.dayPnl, sum.base) + tr(" heute"), style = TwType.Label, color = TwColors.forChange(sum.dayPnl))
+                    Text(signedMoneyText(sum.dayPnl, sum.base) + tr(" heute"), Modifier.weight(1f), style = TwType.Label, color = TwColors.forChange(sum.dayPnl))
+                    PulsOf(state, width = 72.dp)
                 }
             }
             if (series.size > 1) {
@@ -111,7 +113,11 @@ fun DepotScreen(
                 Row {
                     Stat(tr("Einstand"), pMoney(sum.cost, sum.base), Modifier.weight(1f))
                     val ci = state.cashInfo
-                    if (ci != null) Stat("Cash", pMoney(ci.balance, ci.currency), Modifier.weight(1f))
+                    // in the currency of the depot like every figure beside it; the account's own amount stays readable
+                    if (ci != null) Column(Modifier.weight(1f)) {
+                        Stat("Cash", if (cashBase != null) pMoney(cashBase, sum.base) else pMoney(ci.balance, ci.currency))
+                        if (cashBase != null && ci.currency != sum.base) Text(pMoney(ci.balance, ci.currency), style = TwType.Caption, color = TwColors.Faint, maxLines = 1)
+                    }
                     else Stat(tr("Positionen"), sum.positions.size.toString(), Modifier.weight(1f))
                 }
                 if (cashBase != null) {
@@ -144,6 +150,9 @@ fun DepotScreen(
                 PositionRow(v, sum.marketValue.takeIf { sum.incomplete == 0 }, state.base,
                     onClick = { onOpen(v.position.ticker) }, onLong = { onEdit(v.position) })
             }
+        }
+        item {
+            SecondaryButton(tr("Position hinzufügen"), onAdd, Modifier.fillMaxWidth().padding(top = 8.dp), icon = androidx.compose.material.icons.Icons.Filled.Add)
         }
         item {
             Text(tr("Tippen öffnet den Chart, lange drücken bearbeitet die Position."), style = TwType.Caption, color = TwColors.Faint,

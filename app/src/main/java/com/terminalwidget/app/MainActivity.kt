@@ -57,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -106,8 +107,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.terminalwidget.app.data.Measure.created()
         installSplashScreen().setOnExitAnimationListener { sp ->
             val v = sp.iconView
-            v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(260).start()
-            sp.view.animate().alpha(0f).setStartDelay(80).setDuration(260).withEndAction { sp.remove() }.start()
+            v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(160).start()
+            sp.view.animate().alpha(0f).setDuration(180).withEndAction { sp.remove() }.start()
         }
         Display.load(this)
         systemBars()
@@ -159,9 +160,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     /** Status and navigation bar follow the colour scheme: dark icons on the light one. */
     private fun systemBars() {
-        val color = TwColors.Header.toArgb()
-        val style = if (Display.light) SystemBarStyle.light(color, android.graphics.Color.BLACK) else SystemBarStyle.dark(color)
-        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        fun style(color: Int) = if (Display.light) SystemBarStyle.light(color, android.graphics.Color.BLACK) else SystemBarStyle.dark(color)
+        val calm = Display.shade < Display.CALM
+        enableEdgeToEdge(statusBarStyle = style((if (calm) TwColors.Header else TwColors.Glow).toArgb()), navigationBarStyle = style(TwColors.Header.toArgb()))
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(TwColors.Bg.toArgb()))
     }
 
@@ -360,8 +361,19 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val screen: Screen = detail?.let { Screen.Detail(it) } ?: Screen.TabScreen(tab)
     val fabVisible = detail == null && when (tab) {
         Tab.Watchlist, Tab.Alerts -> true
-        Tab.Depot -> depotSection == DepotSection.Positions || depotSection == DepotSection.Bookings || depotSection == DepotSection.Years
+        // the list of positions has its own button above and below: a floating one lay over the values
+        Tab.Depot -> depotSection == DepotSection.Bookings || depotSection == DepotSection.Years
         Tab.Dashboard, Tab.Settings, Tab.Market -> false
+    }
+    // the button makes room while a list moves down and returns on the way up
+    var fabAway by remember(tab, depotSection, detail) { mutableStateOf(false) }
+    val fabScroll = remember(tab, depotSection, detail) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (consumed.y < -4f) fabAway = true else if (consumed.y > 4f) fabAway = false
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
     }
     // re-read every 30 s so "vor 7 Min" keeps running while nothing new arrives
     val nowTick by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) } }
@@ -411,12 +423,12 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                     }
                 },
                 floatingActionButton = {
-                    AnimatedVisibility(fabVisible, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                    AnimatedVisibility(fabVisible && !fabAway, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                         Fab {
                             when (tab) {
                                 Tab.Watchlist -> adding = true
                                 Tab.Alerts -> alertEdit = AlertTarget(null, null)
-                                else -> if (depotSection == DepotSection.Bookings || depotSection == DepotSection.Years) txEdit = TxTarget(null, null) else editing = EditTarget(null, null)
+                                else -> txEdit = TxTarget(null, null)
                             }
                         }
                     }
@@ -430,11 +442,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                         when {
                             toDetail -> (slideInHorizontally(tween(320)) { it / 3 } + fadeIn(tween(320))) togetherWith fadeOut(tween(160))
                             fromDetail -> fadeIn(tween(220)) togetherWith (slideOutHorizontally(tween(260)) { it / 3 } + fadeOut(tween(200)))
-                            else -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
+                            else -> com.terminalwidget.app.ui.glide(((targetState as? Screen.TabScreen)?.tab?.ordinal ?: 0) >= ((initialState as? Screen.TabScreen)?.tab?.ordinal ?: 0))
                         }
                     },
                     contentKey = { if (it is Screen.Detail) "detail" else it.toString() },
-                    modifier = Modifier.padding(pad).fillMaxSize().wrapContentWidth().widthIn(max = if (tab == Tab.Dashboard || detail != null) 1320.dp else 900.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(pad).nestedScroll(fabScroll).fillMaxSize().wrapContentWidth().widthIn(max = if (tab == Tab.Dashboard || detail != null) 1320.dp else 900.dp).fillMaxWidth(),
                     label = "screen",
                 ) { sc ->
                     val refresh: () -> Unit = { vm.refresh() }
@@ -491,7 +503,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                 com.terminalwidget.app.ui.DepotBar(state, vm)
                                 com.terminalwidget.app.ui.TabStrip(DepotSection.entries.map { it.title }, depotSection.ordinal, { depotSection = DepotSection.entries[it] })
                                 Spacer(Modifier.height(10.dp))
-                                AnimatedContent(depotSection, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(100)) }, label = "depot") { sec ->
+                                AnimatedContent(depotSection, transitionSpec = { com.terminalwidget.app.ui.glide(targetState.ordinal > initialState.ordinal) }, label = "depot") { sec ->
                                     when (sec) {
                                         DepotSection.Positions -> Refreshable(state.refreshing, refresh) {
                                             DepotScreen(state, onOpen = { detail = it }, onEdit = { editing = EditTarget(it, null) }, onAdd = { editing = EditTarget(null, null) },

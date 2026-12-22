@@ -18,19 +18,27 @@ import com.terminalwidget.app.R
 
 /** Shared colour tokens also work inside the canvas drawing scope. */
 object TwColors {
-    private fun surface(night: Long, graphite: Long, oled: Long, light: Long) =
-        Color(when (Display.shade) { 1 -> graphite; 2 -> oled; Display.LIGHT -> light; else -> night })
+    /** one value per scheme, in the order of [Display.schemes] */
+    private fun surface(vararg shades: Long) = Color(shades[preview ?: Display.shade])
+    private var preview: Int? = null
+    /** Glow, background, card and accent of a scheme that is not on the screen, for the picker. */
+    internal fun look(shade: Int): List<Color> = try {
+        preview = shade
+        listOf(Glow, Bg, Card, Display.own(shade))
+    } finally { preview = null }
     /** a colour that is the same in all dark schemes and needs a darker one on white */
     private fun ink(dark: Long, light: Long) = Color(if (Display.light) light else dark)
-    val Header get() = surface(0xFF0B1321, 0xFF141516, 0xFF000000, 0xFFFFFFFF)
-    val Bg get() = surface(0xFF080F1A, 0xFF101112, 0xFF000000, 0xFFF4F6FA)
-    val Panel get() = surface(0xFF0D1726, 0xFF171819, 0xFF060606, 0xFFFFFFFF)
-    val Card get() = surface(0xFF121F31, 0xFF202123, 0xFF0D0D0F, 0xFFFFFFFF)
-    val Elevated get() = surface(0xFF1B2C41, 0xFF2C2D30, 0xFF18181B, 0xFFE9EDF3)
-    val Input get() = surface(0xFF23354B, 0xFF353639, 0xFF222226, 0xFFE1E7EF)
+    val Header get() = surface(0xFF0B1321, 0xFF141516, 0xFF000000, 0xFFFFFFFF, 0xFF1F0F22, 0xFF05212B, 0xFF0F1F14, 0xFFFFF9F4)
+    val Bg get() = surface(0xFF080F1A, 0xFF101112, 0xFF000000, 0xFFF4F6FA, 0xFF180B1C, 0xFF041A23, 0xFF0B1810, 0xFFFFF5EE)
+    /** top of every page: the colourful schemes begin with their own light, the others with the background */
+    val Glow get() = surface(0xFF080F1A, 0xFF101112, 0xFF000000, 0xFFF4F6FA, 0xFF4A1B3F, 0xFF0A4452, 0xFF1C4229, 0xFFFFDCC8)
+    val Panel get() = surface(0xFF0D1726, 0xFF171819, 0xFF060606, 0xFFFFFFFF, 0xFF241129, 0xFF08262F, 0xFF122519, 0xFFFFFFFF)
+    val Card get() = surface(0xFF121F31, 0xFF202123, 0xFF0D0D0F, 0xFFFFFFFF, 0xFF301836, 0xFF0D323E, 0xFF1A3122, 0xFFFFFCFA)
+    val Elevated get() = surface(0xFF1B2C41, 0xFF2C2D30, 0xFF18181B, 0xFFE9EDF3, 0xFF42234A, 0xFF174653, 0xFF264332, 0xFFFBE3D6)
+    val Input get() = surface(0xFF23354B, 0xFF353639, 0xFF222226, 0xFFE1E7EF, 0xFF52305B, 0xFF205665, 0xFF315440, 0xFFF6D6C5)
     val Hover get() = Input
-    val Grid get() = surface(0xFF263850, 0xFF414145, 0xFF303035, 0xFFD5DCE6)
-    val Border get() = surface(0xFF415570, 0xFF505156, 0xFF45454B, 0xFFB3BFCE)
+    val Grid get() = surface(0xFF263850, 0xFF414145, 0xFF303035, 0xFFD5DCE6, 0xFF57345F, 0xFF245A68, 0xFF365A44, 0xFFF0CDBB)
+    val Border get() = surface(0xFF415570, 0xFF505156, 0xFF45454B, 0xFFB3BFCE, 0xFF7D5587, 0xFF3F7F8F, 0xFF5A8268, 0xFFD9A58C)
     val Stroke get() = ink(0x20FFFFFF, 0x1A000000)
     val Text get() = ink(0xFFF2F6FC, 0xFF101A28)
     val Muted get() = ink(0xFFAFBED1, 0xFF46566B)
@@ -156,8 +164,19 @@ fun TerminalTheme(content: @Composable () -> Unit) {
             large = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
             extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         ),
-        content = content,
+        content = { Haptics(content) },
     )
+}
+
+private val NoHaptics = object : androidx.compose.ui.hapticfeedback.HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = Unit
+}
+
+/** Every vibration of the app asks this one place, so the switch in the settings covers all of them. A sheet is a window of its own and needs it again. */
+@Composable
+internal fun Haptics(content: @Composable () -> Unit) {
+    val local = androidx.compose.ui.platform.LocalHapticFeedback
+    androidx.compose.runtime.CompositionLocalProvider(local provides if (Display.style.haptic) local.current else NoHaptics, content = content)
 }
 
 private fun TextStyle.tw() = copy(fontFamily = TwFonts.Inter, fontFeatureSettings = TwFonts.FEATURES, letterSpacing = 0.sp)

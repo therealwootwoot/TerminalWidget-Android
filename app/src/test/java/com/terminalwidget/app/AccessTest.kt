@@ -109,13 +109,15 @@ class AccessTest {
 
     @Test fun contrastInEveryScheme() {
         val problems = ArrayList<String>()
-        for (shade in 0..3) {
-            app.getSharedPreferences("tw_ui", 0).edit().putInt("theme", shade).putInt("accent", shade).commit()
+        for (shade in Display.schemes.indices) {
+            app.getSharedPreferences("tw_ui", 0).edit().putInt("theme", shade).putInt("accent", minOf(shade, Display.OWN)).commit()
             Display.load(app)
             val on = mapOf("Bg" to TwColors.Bg, "Card" to TwColors.Card)
             val text = mapOf("Text" to TwColors.Text, "Muted" to TwColors.Muted, "Faint" to TwColors.Faint, "Up" to TwColors.Up, "Down" to TwColors.Down, "Warn" to TwColors.Warn, "Accent" to TwColors.Accent)
             val accents = Display.accents.withIndex().associate { "Accent ${it.index}" to it.value }
             for ((bn, b) in on) for ((tn, t) in text + accents) contrast(t, b).let { if (it < 4.5) problems += "scheme $shade: $tn on $bn ${"%.2f".format(it)}" }
+            // title and time of the top bar lie on the glow
+            for ((tn, t) in listOf("Text" to TwColors.Text, "Muted" to TwColors.Muted)) contrast(t, TwColors.Glow).let { if (it < 4.5) problems += "scheme $shade: $tn on Glow ${"%.2f".format(it)}" }
         }
         assertEquals("", problems.joinToString("\n"))
     }

@@ -111,7 +111,7 @@ fun ChartScreen(
             val plotHeight = (maxWidth * 0.82f).coerceIn(240.dp, 440.dp)
             if (model != null && s != null && model.bars.isNotEmpty()) {
                 val panes = (if (o.showRsi) 1 else 0) + (if (o.showMacd) 1 else 0)
-                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = plotHeight + 80.dp * panes,
+                TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, Modifier.drawIn("${chart.symbol} ${chart.timeframe}"), height = plotHeight + 80.dp * panes,
                     levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() },
                     drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency),
                     onLongPress = if (lines != null && holdLine) { price ->

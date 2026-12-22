@@ -69,6 +69,10 @@ Direction by the project owner on 2026-12-22: keep the app light and fun. All ex
 stay. The contents below are proposed, and each version needs explicit approval before it is
 built. The owner's phone test of 1.9 comes first.
 
+2.0 was requested on 2026-12-22 together with the findings of that test: deletions named in the
+sync preview, previews that survive unrelated uploads, a free view on the positions, cash in the
+depot currency and plainer alert texts. 2.5 and 3.0 are not approved.
+
 | Version | Proposed scope |
 | --- | --- |
 | 2.0 Fast, beautiful, with Puls | Last known figures at once on start, animations, more colour designs to choose from, a mascot and haptics that can both be switched off |

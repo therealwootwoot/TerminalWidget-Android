@@ -212,12 +212,50 @@ class CloudSyncTest {
 
     @Test fun changedRemoteInvalidatesApproval() {
         val plan = cycle.run(null)!!
+        server.payload = doc.patch(doc.data.with("Watchlist", """["DEMO","XYZ","OTHER"]"""))
         server.number++
+        val changed = server.payload
         assertFailsWith<SyncFailure> {
             cycle.run(null, approval = Approval(plan.fingerprint, mapOf(Dataset.WATCH to Direction.UPLOAD)))
         }
         assertNull(local.saved)
-        assertEquals(fixture, server.payload)
+        assertEquals(changed, server.payload)
+    }
+
+    /** The PC uploads all the time (bots, simulators). A preview only depends on what it shows. */
+    @Test fun previewSurvivesUploadsOfOtherData() {
+        local.data = erased
+        val plan = cycle.run(base, preview = true)!!
+        val root = Json.parseToJsonElement(fixture).jsonObject
+        val settings = root.getValue("settings").jsonObject
+        server.payload = JsonObject(root + ("settings" to JsonObject(settings + ("BotLast" to JsonPrimitive("2026-12-22 17:00"))))).toString()
+        server.number++
+        assertNotEquals(fixture, server.payload)
+        assertNull(cycle.run(base, approval = Approval(plan.fingerprint, mapOf(Dataset.NOTES to Direction.UPLOAD))))
+        // the newer upload of the PC is kept and only the approved area changes
+        assertTrue("2026-12-22 17:00" in server.payload)
+        assertEquals(revision.number + 2, server.number)
+        assertEquals(erased, WidgetDocument.read(server.payload, server.head()!!).data)
+    }
+
+    @Test fun previewNamesWhatWasDeletedAndWhere() {
+        val ids = doc.data.getValue("transactions").jsonArray.size
+        assertTrue(ids > 0)
+        local.data = doc.data.with("transactions", "[]")
+        val phone = cycle.run(base, preview = true)!!.changes.single { it.dataset == Dataset.ACCOUNT }
+        assertEquals(Direction.REVIEW, phone.direction)
+        assertTrue(phone.removal!!.onPhone)
+        assertTrue(phone.removal!!.what.startsWith("$ids Buchung"), phone.removal!!.what)
+
+        local.data = doc.data
+        server.payload = doc.patch(erased)
+        server.number++
+        val cloud = cycle.run(base, preview = true)!!.changes.single()
+        assertEquals(Removal(false, "1 Notiz"), cloud.removal)
+
+        // both sides changed, or never compared before: nobody can say who deleted
+        local.data = doc.data.with("notes", """{"XYZ":{"Text":"neu","Updated":"2026-02-01"}}""")
+        assertNull(cycle.run(null, preview = true)!!.changes.first().removal)
     }
 
     @Test fun noSilentCurrencyOrPriceFallback() {
