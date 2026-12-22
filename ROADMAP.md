@@ -79,9 +79,9 @@ figures for Puls (comet, robot, rocket). 3.0 is not approved.
 | 2.0 Fast, beautiful, with Puls | Last known figures at once on start, animations, more colour designs to choose from, a mascot and haptics that can both be switched off |
 | 2.5 One glance | A start page with depot and watchlist together and one line on what matters today, funny texts, one control for how playful the app is, a chosen tone for bad days. The present overview stays available |
 | 2.6 Puls for each ticker | Seven ticker moods, tap-only chart sayings, a static mascot in watchlist rows and an optional three-page Sunday story about the portfolio and watchlist. The rocket replaces the line. |
-| 3.0 Play along | A daily guess whether a watchlist symbol rises or falls, with a hit rate |
+| 3.0 | Open. The daily price guess was dropped by the owner on 2026-12-22 |
 
-Notifications stay limited to important things. The guess involves no money, orders or advice.
+Notifications stay limited to important things.
 
 ## RC22 development status
 
