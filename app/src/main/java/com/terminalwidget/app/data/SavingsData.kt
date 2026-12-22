@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import com.terminalwidget.core.History
 import com.terminalwidget.core.SavingsPlans
@@ -41,8 +42,8 @@ object SavingsData {
             check(store.savePortfolioSnapshot(r.transactions.sortedWith(compareBy({ it.date }, { it.id })), r.positions, r.plans)) {
                 "Savings booking persistence failed"
             }
-            if (r.booked > 0) Notifier.info(context, "Sparplan" + (store.depots.firstOrNull { it.id == depot }?.let { " · ${it.name}" } ?: ""),
-                if (r.booked == 1) "1 Kauf gebucht" else "${r.booked} Käufe gebucht", tab = "bookings:$depot", button = "Buchungen ansehen")
+            if (r.booked > 0) Notifier.info(context, com.terminalwidget.core.NoteKind.SAVINGS, tr("Sparplan") + (store.depots.firstOrNull { it.id == depot }?.let { " · ${it.name}" } ?: ""),
+                if (r.booked == 1) tr("1 Kauf gebucht") else tr("{0} Käufe gebucht", r.booked), tab = "bookings:$depot", button = tr("Buchungen ansehen"))
         }
         store.plansWaiting = r.waiting
         // Once a day is enough when every plan is booked or waits for a reason a retry cannot fix

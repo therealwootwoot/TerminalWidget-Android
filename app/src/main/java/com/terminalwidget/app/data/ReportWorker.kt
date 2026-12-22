@@ -1,14 +1,8 @@
 package com.terminalwidget.app.data
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import com.terminalwidget.core.tr
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -17,8 +11,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.terminalwidget.app.R
 import com.terminalwidget.core.DailyReport
+import com.terminalwidget.core.NoteKind
 import com.terminalwidget.core.Portfolio
 import java.time.DayOfWeek
 import java.time.Duration
@@ -46,7 +40,7 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private suspend fun report(store: Store, evening: Boolean) {
         val day = LocalDate.now().dayOfWeek
         if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) return
-        if (DailyReport.tooLate(LocalDateTime.now(), if (evening) EVENING else MORNING)) return
+        if (DailyReport.tooLate(LocalDateTime.now(), time(store, evening))) return
         runCatching { Repository.refresh(applicationContext) }
         val quotes = store.quotes
         val sum = Portfolio.summarize(store.positions, quotes, store.fx, store.baseCurrency)
@@ -67,10 +61,8 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     companion object {
-        private const val CHANNEL = "report"
         private const val KEY_EVENING = "evening"
-        val MORNING: LocalTime = LocalTime.of(8, 30)
-        val EVENING: LocalTime = LocalTime.of(22, 15)
+        private fun time(store: Store, evening: Boolean): LocalTime = store.reportTime(evening).let { LocalTime.of(it / 60, it % 60) }
 
         /** (Re)plans both reports according to the settings. */
         fun schedule(context: Context) {
@@ -89,7 +81,7 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val name = if (evening) "report-evening-next" else "report-morning-next"
             if (!on) { wm.cancelUniqueWork(name); return }
             val now = LocalDateTime.now()
-            val next = DailyReport.nextRun(now, if (evening) EVENING else MORNING)
+            val next = DailyReport.nextRun(now, time(Store(context), evening))
             val req = OneTimeWorkRequestBuilder<ReportWorker>()
                 .setInitialDelay(Duration.between(now, next).toMinutes().coerceAtLeast(1), TimeUnit.MINUTES)
                 .setInputData(workDataOf(KEY_EVENING to evening))
@@ -99,30 +91,17 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             wm.enqueueUniqueWork(name, if (chain) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, req)
         }
 
-        private fun notify(context: Context, t: DailyReport.Text, evening: Boolean) {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) return
-            if (Build.VERSION.SDK_INT >= 26) {
-                val nm = context.getSystemService(NotificationManager::class.java)
-                if (nm.getNotificationChannel(CHANNEL) == null) {
-                    nm.createNotificationChannel(NotificationChannel(CHANNEL, "Tagesbericht", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                        description = "Depot am Morgen und nach US-Börsenschluss"
-                    })
-                }
-            }
+        private fun notify(context: Context, t: DailyReport.Text, evening: Boolean, test: Boolean = false) {
             val note = if (evening) 9102 else 9101
-            val n = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_alert)
-                .setContentTitle(t.title)
-                .setContentText(t.body.lineSequence().first())
-                .setStyle(NotificationCompat.BigTextStyle().bigText(t.body))
-                .setAutoCancel(true)
-                .setContentIntent(Notifier.open(context, "depot:"))
-                .addAction(if (evening) Notifier.openButton(context, "Märkte", "market", note) else Notifier.openButton(context, "Termine", "events", note))
-                .addAction(Notifier.openButton(context, "Alarme", "alerts", note))
-                .build()
-            runCatching { NotificationManagerCompat.from(context).notify(note, n) }
+            // the title carries the depot result, so the log only names the kind
+            Notifier.post(context, NoteKind.REPORT, note, tr("Tagesbericht"), test) {
+                setContentTitle(t.title)
+                setContentText(t.body.lineSequence().first())
+                setStyle(NotificationCompat.BigTextStyle().bigText(t.body))
+                setContentIntent(Notifier.open(context, "depot:"))
+                addAction(if (evening) Notifier.openButton(context, tr("Märkte"), "market", note) else Notifier.openButton(context, tr("Termine"), "events", note))
+                addAction(Notifier.openButton(context, tr("Alarme"), "alerts", note))
+            }
         }
 
         /** Shows a report right now (settings: "Probe senden"). */
@@ -132,7 +111,7 @@ class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val sum = Portfolio.summarize(store.positions, store.quotes, store.fx, store.baseCurrency)
             val hide = context.getSharedPreferences("tw_ui", 0).getBoolean("hide_amounts", false)
             val text = DailyReport.build(sum, store.allWatchlistSymbols().mapNotNull { store.quotes[it] }, true, null, hide) ?: return
-            notify(context, text, true)
+            notify(context, text, true, test = true)
         }
     }
 }

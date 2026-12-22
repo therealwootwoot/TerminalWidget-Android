@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
@@ -35,14 +36,14 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(todayLabel(), Modifier.weight(1f), style = TwType.Label, color = TwColors.Muted)
-                    TextButton(onClick = { editing = true }) { Text("Anpassen") }
+                    TextButton(onClick = { editing = true }) { Text(tr("Anpassen")) }
                 }
             }
             items(style.modules, key = { it.name }) { tile ->
                 when (tile) {
                     Module.DEPOT -> if (state.positions.isEmpty()) {
                         Panel(tile.label, TwIcons.Depot, { navigate(Tab.Depot, false) }) {
-                            Hint("Position anlegen oder Buchungen importieren")
+                            Hint(tr("Position anlegen oder Buchungen importieren"))
                         }
                     } else DepotHeroCard(state, { navigate(Tab.Depot, false) })
                     Module.LIST, Module.MARKET -> {
@@ -54,7 +55,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                             if (indices) TwIcons.Globe else TwIcons.Watchlist,
                             { navigate(if (indices) Tab.Market else Tab.Watchlist, false) }) {
                             when {
-                                symbols.isEmpty() -> Hint("Ersten Wert zur Watchlist hinzufügen")
+                                symbols.isEmpty() -> Hint(tr("Ersten Wert zur Watchlist hinzufügen"))
                                 quotes.isEmpty() && loading -> repeat(3) { Skeleton(Modifier.fillMaxWidth().height(36.dp)) }
                                 else -> symbols.forEach { symbol ->
                                     val q = quotes[symbol] ?: state.quotes[symbol]
@@ -68,7 +69,7 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                                             }
                                             Text(Fmt.price(q.price), Modifier.padding(horizontal = 8.dp), style = TwType.Num)
                                             ChangePill(q.changePct)
-                                        } else Hint("Kein Kurs")
+                                        } else Hint(tr("Kein Kurs"))
                                     }
                                 }
                             }
@@ -78,23 +79,23 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                         val now = System.currentTimeMillis()
                         val active = state.alerts.count { Alerts.status(it, now) == AlertStatus.Active }
                         val hits = state.alerts.filter { Alerts.status(it, now) == AlertStatus.Hit }
-                        Text("$active aktiv  ·  ${hits.size} ausgelöst", style = TwType.Headline,
+                        Text(tr("{0} aktiv  ·  {1} ausgelöst", active, hits.size), style = TwType.Headline,
                             color = if (hits.isEmpty()) TwColors.Text else TwColors.Warn)
                         val last = hits.maxByOrNull { it.triggeredAt }
-                        Hint(if (last == null) "Alarme ansehen oder anlegen" else
-                            last.ticker.ifBlank { "Depot" } + " · " + Privacy.mask(Alerts.describe(last)))
+                        Hint(if (last == null) tr("Alarme ansehen oder anlegen") else
+                            last.ticker.ifBlank { tr("Depot") } + " · " + Privacy.mask(Alerts.describe(last)))
                     }
-                    Module.EVENTS -> Panel("Nächste Termine", TwIcons.Receipt, { navigate(Tab.Market, true) }) {
+                    Module.EVENTS -> Panel(tr("Nächste Termine"), TwIcons.Receipt, { navigate(Tab.Market, true) }) {
                         val events = remember(state.events, state.watchlist, state.listSymbols, state.positions, LocalDate.now()) {
                             val symbols = state.listSymbols.values.flatten() + state.watchlist + state.positions.map { it.ticker }
                             Events.calendar(state.events, symbols.distinct(), days = 60).take(3)
                         }
-                        if (events.isEmpty()) Hint("Keine bekannten Termine in den nächsten 60 Tagen")
+                        if (events.isEmpty()) Hint(tr("Keine bekannten Termine in den nächsten 60 Tagen"))
                         events.forEach { e ->
                             Row(Modifier.fillMaxWidth().pressable({ open(e.ticker) }).heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text(e.ticker, Modifier.weight(1f), style = TwType.BodyStrong, maxLines = 1)
-                                Hint("${e.kind} · ${e.whenText}")
+                                Hint("${tr(e.kind)} · ${e.whenText}")
                             }
                         }
                     }
@@ -107,12 +108,12 @@ internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit
                     Module.SYNC -> Panel(tile.label, TwIcons.Link, { navigate(Tab.Settings, true) }) {
                         if (cloud.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(when {
-                            !cloud.connected -> "Nur lokal"
-                            cloud.paused -> "Vorschau prüfen"
-                            else -> "Revision ${cloud.revision} · " + if (cloud.auto) "Automatisch" else "Manuell"
+                            !cloud.connected -> tr("Nur lokal")
+                            cloud.paused -> tr("Vorschau prüfen")
+                            else -> "Revision ${cloud.revision} · " + if (cloud.auto) tr("Automatisch") else tr("Manuell")
                         }, style = TwType.Headline)
-                        if (cloud.connected) Hint("${cloud.pending.size} Bereiche ausstehend · ${cloud.message}")
-                        else Hint("Supabase oder Ordner einrichten")
+                        if (cloud.connected) Hint(tr("{0} Bereiche ausstehend · {1}", cloud.pending.size, cloud.message))
+                        else Hint(tr("Supabase oder Ordner einrichten"))
                     }
                 }
             }

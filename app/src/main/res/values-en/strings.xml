@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TerminalWidget</string>
+    <string name="widget_name">Terminal Ticker</string>
+    <string name="widget_description">Prices of your watchlist with daily change</string>
+    <string name="report_widget_name">Terminal Report</string>
+    <string name="report_widget_description">Portfolio result, best and weakest symbol, next events and open exchanges</string>
+    <string name="minichart_widget_name">Terminal Mini Charts</string>
+    <string name="minichart_widget_description">Small price charts of the widget watchlist</string>
+    <string name="alerts_widget_name">Terminal Alerts</string>
+    <string name="alerts_widget_description">Active and triggered alerts</string>
+    <string name="depot_widget_name">Terminal Portfolio</string>
+    <string name="depot_widget_description">Portfolio value, daily change, P/L and biggest moves</string>
+    <string name="market_widget_name">Terminal Markets</string>
+    <string name="market_widget_description">Indices, exchange rates and your own symbols</string>
+    <string name="shortcut_watchlist">Watchlist</string>
+    <string name="shortcut_watchlist_long">Open watchlist</string>
+    <string name="shortcut_depot">Portfolio</string>
+    <string name="shortcut_depot_long">Open portfolio</string>
+    <string name="shortcut_alerts">Alerts</string>
+    <string name="shortcut_alerts_long">Open alerts</string>
+    <string name="shortcut_booking">Transaction</string>
+    <string name="shortcut_booking_long">Record a transaction</string>
+</resources>

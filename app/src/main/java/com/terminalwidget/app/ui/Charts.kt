@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -115,7 +116,7 @@ fun TerminalChart(
 ) {
     val bars = model.bars
     if (bars.size < 2) {
-        Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { Text("Keine Daten", color = TwColors.Muted) }
+        Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { Text(tr("Keine Daten"), color = TwColors.Muted) }
         return
     }
     var touchX by remember(model) { mutableStateOf<Float?>(null) }
@@ -134,7 +135,7 @@ fun TerminalChart(
     }
 
     Box(modifier.fillMaxWidth().height(height).semantics {
-        contentDescription = "Kurschart · ${shown.bars.size} Intervalle · Anfang ${Fmt.price(shown.bars.first().close)} · Ende ${Fmt.price(shown.bars.last().close)}"
+        contentDescription = tr("Kurschart · {0} Intervalle · Anfang {1} · Ende {2}", shown.bars.size, Fmt.price(shown.bars.first().close), Fmt.price(shown.bars.last().close))
     }) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Canvas(
@@ -185,7 +186,7 @@ fun TerminalChart(
         drawTerminalChart(shown, options, tf, zone, measurer, touchX, levels, earnings, drawings, trades)
     }
     if (zoomed) {
-        Text("Zoom zurücksetzen", style = TwType.Caption, color = TwColors.Accent,
+        Text(tr("Zoom zurücksetzen"), style = TwType.Caption, color = TwColors.Accent,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 22.dp)
                 .clip(RoundedCornerShape(50)).background(TwColors.Elevated).pressable({ winStart = 0f; winCount = all.toFloat() })
                 .padding(horizontal = 10.dp, vertical = 4.dp))
@@ -193,7 +194,7 @@ fun TerminalChart(
     }
 }
 
-private val axisStyle = TextStyle(color = TwColors.Muted, fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
+private val axisStyle get() = TextStyle(color = TwColors.Muted, fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
 private val legendStyle = TextStyle(fontSize = 11.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
 
 private fun DrawScope.drawTerminalChart(
@@ -308,7 +309,7 @@ private fun DrawScope.drawTerminalChart(
     m.prevClose?.let { pc ->
         val yy = y(pc)
         drawLine(TwColors.Muted, Offset(left, yy), Offset(right, yy), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
-        val t = tm.measure("Vortag ${Fmt.price(pc)}", axisStyle)
+        val t = tm.measure(tr("Vortag {0}", Fmt.price(pc)), axisStyle)
         drawRect(TwColors.Panel.copy(alpha = 0.8f), Offset(left + 4, yy - t.size.height - 2), Size(t.size.width.toFloat() + 4, t.size.height.toFloat()))
         drawText(t, topLeft = Offset(left + 6, yy - t.size.height - 2))
     }
@@ -354,7 +355,7 @@ private fun DrawScope.drawTerminalChart(
         val last = pct.lastOrNull { !it.isNaN() }
         legend += (sym + (last?.let { " " + Fmt.pct(it, 1) } ?: "")) to col
     }
-    if (cmp.isNotEmpty() && m.bars.first().close > 0) legend.add(0, "Kurs " + Fmt.pct((m.bars.last().close / m.bars.first().close - 1) * 100, 1) to lineColor)
+    if (cmp.isNotEmpty() && m.bars.first().close > 0) legend.add(0, tr("Kurs ") + Fmt.pct((m.bars.last().close / m.bars.first().close - 1) * 100, 1) to lineColor)
 
     // own target and other levels: dashed, only when inside the shown range
     for ((lv, label) in levels) {
@@ -435,7 +436,7 @@ private fun DrawScope.drawTerminalChart(
     }
 
     // ex-dividend markers (diamond at the bottom of the price pane) and the next earnings date
-    val divCol = Color(56, 189, 248)
+    val divCol = TwColors.Sky
     for ((bi, _) in m.dividendBars()) {
         val mx = x(bi); val my = bottom - 14.dp.toPx(); val r = 5.dp.toPx()
         val d = Path().apply { moveTo(mx, my - r); lineTo(mx + r, my); lineTo(mx, my + r); lineTo(mx - r, my); close() }
@@ -446,8 +447,8 @@ private fun DrawScope.drawTerminalChart(
     if (o.showEvents && earnings != null) {
         val days = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), java.time.LocalDate.parse(earnings)) }.getOrNull()
         if (days != null && days in 0..30) {
-            val whenTxt = when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days T" }
-            val t = tm.measure("Zahlen ${earnings.substring(8, 10)}.${earnings.substring(5, 7)}. ($whenTxt)", axisStyle.copy(color = TwColors.Warn))
+            val whenTxt = when (days) { 0L -> tr("heute"); 1L -> tr("morgen"); else -> tr("in {0} T", days) }
+            val t = tm.measure(tr("Zahlen {0}.{1}. ({2})", earnings.substring(8, 10), earnings.substring(5, 7), whenTxt), axisStyle.copy(color = TwColors.Warn))
             drawText(t, topLeft = Offset(right - t.size.width - 6.dp.toPx(), top + 4.dp.toPx()))
         }
     }
@@ -479,7 +480,7 @@ private fun DrawScope.drawTerminalChart(
     // last price tag on the axis
     val last = bars.last().close
     run {
-        val t = tm.measure(Fmt.price(last), axisStyle.copy(color = Color(12, 17, 24)))
+        val t = tm.measure(Fmt.price(last), axisStyle.copy(color = TwColors.OnFill))
         val yy = y(last).coerceIn(top + t.size.height / 2f, bottom - t.size.height / 2f)
         drawRoundRect(lineColor, Offset(right + 2, yy - t.size.height / 2f - 1), Size(t.size.width + 8f, t.size.height + 2f), CornerRadius(3f))
         drawText(t, topLeft = Offset(right + 6, yy - t.size.height / 2f))
@@ -563,7 +564,7 @@ private fun DrawScope.drawTerminalChart(
         val pt = tm.measure(Fmt.price(b.close), tagStyle)
         drawRect(TwColors.Text, Offset(right + 2, py - pt.size.height / 2f - 1), Size(pt.size.width + 8f, pt.size.height + 2f))
         drawText(pt, topLeft = Offset(right + 6, py - pt.size.height / 2f))
-        val dt = DateTimeFormatter.ofPattern(if (tf.intraday) "EE dd.MM. HH:mm" else "EE dd.MM.yyyy", Locale.GERMANY)
+        val dt = com.terminalwidget.core.I18n.dates(if (tf.intraday) "EE dd.MM. HH:mm" else "EE dd.MM.yyyy")
             .format(Instant.ofEpochSecond(b.time).atZone(zone))
         val tt = tm.measure(dt, tagStyle)
         val tx0 = (px - tt.size.width / 2f).coerceIn(left, right - tt.size.width)
@@ -588,13 +589,13 @@ private fun DrawScope.drawTerminalChart(
 /** An own buy or sell in the chart: trade date, side, price in the chart currency (null = other currency). */
 data class TradeMark(val date: java.time.LocalDate, val buy: Boolean, val price: Double?)
 
-private val MACD_LINE = Color(0xFF38BDF8)
-private val MACD_SIGNAL = Color(0xFFF59E0B)
-private val DRAW_COLOR = Color(0xFFE879F9)
+private val MACD_LINE get() = TwColors.Sky
+private val MACD_SIGNAL get() = TwColors.Warn
+private val DRAW_COLOR get() = TwColors.Pink
 
-private val COMPARE_COLORS = listOf(Color(0xFFF59E0B), Color(6, 182, 212), Color(168, 85, 247))
+private val COMPARE_COLORS get() = listOf(TwColors.Warn, TwColors.Sky, TwColors.Violet)
 
-private fun timeFormat(tf: Timeframe): DateTimeFormatter = DateTimeFormatter.ofPattern(
+private fun timeFormat(tf: Timeframe): DateTimeFormatter = com.terminalwidget.core.I18n.dates(
     when (tf) {
         Timeframe.D1 -> "HH:mm"
         Timeframe.D5 -> "EE HH:mm"
@@ -602,7 +603,6 @@ private fun timeFormat(tf: Timeframe): DateTimeFormatter = DateTimeFormatter.ofP
         Timeframe.M6, Timeframe.Y1 -> "MMM yy"
         Timeframe.Y5 -> "yyyy"
     },
-    Locale.GERMANY,
 )
 
 private fun DrawScope.drawSeries(

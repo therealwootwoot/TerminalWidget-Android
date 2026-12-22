@@ -32,14 +32,14 @@ object DailyReport {
         val title: String
         if (sum.positions.isNotEmpty() && sum.marketValue > 0) {
             val dp = sum.dayPct
-            title = (if (evening) "Depot heute " else "Depot zuletzt ") + (dp?.let { Fmt.pct(it) } ?: "–") + money(sum.dayPnl)
-            if (!hide) lines += "Wert " + Fmt.money(sum.marketValue, sum.base) + ", gesamt " + Fmt.signedMoney(sum.pnl, sum.base) +
+            title = (if (evening) tr("Depot heute ") else tr("Depot zuletzt ")) + (dp?.let { Fmt.pct(it) } ?: "–") + money(sum.dayPnl)
+            if (!hide) lines += tr("Wert ") + Fmt.money(sum.marketValue, sum.base) + tr(", gesamt ") + Fmt.signedMoney(sum.pnl, sum.base) +
                 (sum.pnlPct?.let { " (" + Fmt.pct(it, 1) + ")" } ?: "")
-            weekPct?.let { lines += "Diese Woche " + Fmt.pct(it) }
+            weekPct?.let { lines += tr("Diese Woche ") + Fmt.pct(it) }
             val movers = sum.positions.filter { it.quote?.changePct != null }.sortedByDescending { abs(it.quote!!.changePct!!) }.take(3)
-            if (movers.isNotEmpty()) lines += "Bewegung: " + movers.joinToString(", ") { it.position.ticker + " " + Fmt.pct(it.quote!!.changePct!!, 1) }
+            if (movers.isNotEmpty()) lines += tr("Bewegung: ") + movers.joinToString(", ") { it.position.ticker + " " + Fmt.pct(it.quote!!.changePct!!, 1) }
         } else {
-            title = if (evening) "Watchlist heute" else "Watchlist"
+            title = if (evening) tr("Watchlist heute") else "Watchlist"
         }
         val held = sum.positions.map { it.position.ticker }.toSet()
         val wl = watch.filter { it.symbol !in held && it.changePct != null }.sortedByDescending { abs(it.changePct!!) }.take(3)

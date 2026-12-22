@@ -47,6 +47,19 @@ of 1.6: an English version and a database instead of preferences.
 A database instead of preferences, with a verified move of the existing data. See
 docs/database.md. Not part of 1.7: an English version.
 
+## 1.8 scope
+
+Agreed with the project owner on 2026-12-22: English next to German, notification settings per
+kind with a delivery check, manual backups as ZIP and encrypted, sync history and device name,
+a light colour scheme and a search over everything. The shared cloud document has a closed
+schema, so history and device name stay on the phone.
+
+## 1.9 scope
+
+Agreed with the project owner on 2026-12-22: feature-specific view models, measured start, memory
+and battery use, an accessibility check, upgrade test and screenshot comparison in CI, historical
+replay, financial planning, crisis test, portfolio check and savings-plan time travel.
+
 ## RC22 development status
 
 The development branch `development/rc22-stabilization` incorporates PR #2 and the

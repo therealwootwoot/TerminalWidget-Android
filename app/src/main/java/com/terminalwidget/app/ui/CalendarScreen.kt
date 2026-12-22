@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -56,27 +57,27 @@ fun CalendarView(
             when (category) { 1 -> it.kind == Events.EARNINGS; 2 -> it.kind != Events.EARNINGS; else -> true }
         }
     }
-    val fmt = remember { DateTimeFormatter.ofPattern("EE dd.MM.", Locale.GERMANY) }
+    val fmt = remember { com.terminalwidget.core.I18n.dates("EE dd.MM.") }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item(key = "filter") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip("Alle Listen", !depotOnly) { depotOnly = false }
-                Chip("Nur Depot", depotOnly) { depotOnly = true }
+                Chip(tr("Alle Listen"), !depotOnly) { depotOnly = false }
+                Chip(tr("Nur Depot"), depotOnly) { depotOnly = true }
                 Spacer(Modifier.width(6.dp))
-                Chip("30 T", days == 30L, color = TwColors.Muted) { days = 30 }
-                Chip("60 T", days == 60L, color = TwColors.Muted) { days = 60 }
-                Chip("90 T", days == 90L, color = TwColors.Muted) { days = 90 }
+                Chip(tr("30 T"), days == 30L, color = TwColors.Muted) { days = 30 }
+                Chip(tr("60 T"), days == 60L, color = TwColors.Muted) { days = 60 }
+                Chip(tr("90 T"), days == 90L, color = TwColors.Muted) { days = 90 }
             }
         }
         item {
-            Segmented(listOf("Alle", "Zahlen", "Dividenden"), category, { category = it })
-            Text("Yahoo Finance · Termine können sich ändern. Geschätzte Ex-Tage beruhen auf Vorjahresdaten.",
+            Segmented(listOf(tr("Alle"), tr("Zahlen"), tr("Dividenden")), category, { category = it })
+            Text(tr("Yahoo Finance · Termine können sich ändern. Geschätzte Ex-Tage beruhen auf Vorjahresdaten."),
                 Modifier.padding(vertical = 8.dp), color = TwColors.Muted, style = TwType.Caption)
         }
         if (entries.isEmpty()) item(key = "empty") {
-            EmptyState(TwIcons.Bell, "Keine Termine", if (state.events.isEmpty())
-                "Die Termine werden einmal am Tag von Yahoo geladen. Ist noch nichts da, ziehe die Watchlist nach unten zum Aktualisieren."
-            else "In den nächsten $days Tagen stehen für diese Werte keine Quartalszahlen oder Dividendentermine an.", Modifier.padding(top = 40.dp))
+            EmptyState(TwIcons.Bell, tr("Keine Termine"), if (state.events.isEmpty())
+                tr("Die Termine werden einmal am Tag von Yahoo geladen. Ist noch nichts da, ziehe die Watchlist nach unten zum Aktualisieren.")
+            else tr("In den nächsten {0} Tagen stehen für diese Werte keine Quartalszahlen oder Dividendentermine an.", days), Modifier.padding(top = 40.dp))
         }
         val byDay = entries.groupBy { it.date }
         byDay.forEach { (d, list) ->
@@ -88,14 +89,14 @@ fun CalendarView(
             items(list, key = { "${it.date}${it.ticker}${it.kind}" }) { e -> CalendarRow(e, state, e.ticker in held) { onOpen(e.ticker) } }
         }
         if (entries.any { it.estimated }) item(key = "note") {
-            Text("„erwartet“: aus den Ex-Tagen des letzten Jahres geschätzt.", style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 14.dp, start = 4.dp))
+            Text(tr("„erwartet“: aus den Ex-Tagen des letzten Jahres geschätzt."), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 14.dp, start = 4.dp))
         }
     }
 }
 
 private fun kindColor(kind: String): Color = when (kind) {
     Events.EARNINGS -> TwColors.Warn
-    Events.EX -> Color(56, 189, 248)
+    Events.EX -> TwColors.Sky
     else -> TwColors.Up
 }
 
@@ -114,16 +115,16 @@ private fun CalendarRow(e: CalendarEntry, state: AppState, held: Boolean, onClic
                 Text(q?.name ?: "", style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val c = kindColor(e.kind)
-            Text(e.kind + if (e.estimated) " (erwartet)" else "", style = TwType.Label, color = c,
+            Text(tr(e.kind) + if (e.estimated) tr(" (erwartet)") else "", style = TwType.Label, color = c,
                 modifier = Modifier.clip(PillShape).background(c.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp))
         }
         val metadata = state.events[e.ticker]
         val end = metadata?.earningsEnd.orEmpty()
         if (e.kind == Events.EARNINGS && end.isNotBlank()) {
-            Text("Veröffentlichungsfenster bis ${deDate(end)}", color = TwColors.Warn, style = TwType.Caption)
+            Text(tr("Veröffentlichungsfenster bis {0}", deDate(end)), color = TwColors.Warn, style = TwType.Caption)
         }
         if (!e.estimated && metadata != null && metadata.fetchedAt > 0) {
-            Text("Quelle · Yahoo · Abruf ${marketStamp(metadata.fetchedAt / 1000)}", style = TwType.Caption, color = TwColors.Muted)
+            Text(tr("Quelle · Yahoo · Abruf {0}", marketStamp(metadata.fetchedAt / 1000)), style = TwType.Caption, color = TwColors.Muted)
         }
     }
 }

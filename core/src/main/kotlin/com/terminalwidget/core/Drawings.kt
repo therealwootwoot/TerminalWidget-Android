@@ -116,10 +116,10 @@ object Drawings {
 
     /** Text for a list entry: "Linie 182,50", "Trendlinie 150,00 → 182,50" etc. */
     fun label(d: Drawing): String = when (d.kind) {
-        "H" -> "Linie " + Fmt.price(d.p1)
-        "T" -> "Trendlinie " + Fmt.price(d.p1) + " → " + Fmt.price(d.p2)
+        "H" -> tr("Linie ") + Fmt.price(d.p1)
+        "T" -> tr("Trendlinie ") + Fmt.price(d.p1) + " → " + Fmt.price(d.p2)
         "R" -> "Zone " + Fmt.price(minOf(d.p1, d.p2)) + " – " + Fmt.price(maxOf(d.p1, d.p2))
         "F" -> "Fibonacci " + Fmt.price(d.p1) + " → " + Fmt.price(d.p2)
-        else -> "Notiz " + d.text.ifBlank { Fmt.price(d.p1) }
+        else -> tr("Notiz ") + d.text.ifBlank { Fmt.price(d.p1) }
     } + if (d.kind != "N" && d.text.isNotBlank()) " · " + d.text else ""
 }

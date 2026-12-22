@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,24 +34,24 @@ internal fun WidgetSettings() {
                 OutlinedTextField(input, {
                     input = it
                     options = options.copy(symbols = WidgetOptions.parse(it))
-                }, Modifier.fillMaxWidth(), label = { Text("Symbole · leer für Standard") }, isError = !valid,
-                    supportingText = { Text(if (!valid) "Bis zu 8 Yahoo-Symbole, z. B. AAPL, ^GDAXI"
+                }, Modifier.fillMaxWidth(), label = { Text(tr("Symbole · leer für Standard")) }, isError = !valid,
+                    supportingText = { Text(if (!valid) tr("Bis zu 8 Yahoo-Symbole, z. B. AAPL, ^GDAXI")
                         else when (kind) {
-                            WidgetKind.DEPOT, WidgetKind.REPORT -> "Filter für Einzelwerte. Depotsummen bleiben vollständig."
-                            WidgetKind.ALERTS -> "Filter für Alarme"
-                            else -> "Bis zu 8 Yahoo-Symbole in Anzeigereihenfolge"
+                            WidgetKind.DEPOT, WidgetKind.REPORT -> tr("Filter für Einzelwerte. Depotsummen bleiben vollständig.")
+                            WidgetKind.ALERTS -> tr("Filter für Alarme")
+                            else -> tr("Bis zu 8 Yahoo-Symbole in Anzeigereihenfolge")
                         }) })
-                Text("Kennzahl / Auswahl", style = TwType.Label)
+                Text(tr("Kennzahl / Auswahl"), style = TwType.Label)
                 Segmented(kind.metrics, options.metric, { options = options.copy(metric = it) })
-                Text("Hintergrund", style = TwType.Label)
+                Text(tr("Hintergrund"), style = TwType.Label)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Nacht", "Petrol", "Schwarz", "Transparent").forEachIndexed { index, name ->
+                    listOf(tr("Nacht"), "Petrol", tr("Schwarz"), "Transparent").forEachIndexed { index, name ->
                         Chip(name, options.palette == index) { options = options.copy(palette = index) }
                     }
                 }
-                Segmented(listOf("Standard", "Kompakt"), if (options.compact) 1 else 0, { options = options.copy(compact = it == 1) })
+                Segmented(listOf(tr("Standard"), tr("Kompakt")), if (options.compact) 1 else 0, { options = options.copy(compact = it == 1) })
                 if (kind != WidgetKind.REPORT) {
-                    Text("Maximale Zeilen · passend zur Widgetgröße", style = TwType.Label)
+                    Text(tr("Maximale Zeilen · passend zur Widgetgröße"), style = TwType.Label)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (count in 1..8) Chip("$count", options.limit == count) { options = options.copy(limit = count) }
                     }
@@ -60,7 +61,7 @@ internal fun WidgetSettings() {
                     saved = options
                     scope.launch { TickerWidget.updateAll(context) }
                     if (options.symbols.isNotEmpty()) RefreshWorker.request(context)
-                }, enabled = valid && options != saved) { Text(if (options == saved) "Gespeichert" else "Widget aktualisieren") }
+                }, enabled = valid && options != saved) { Text(if (options == saved) tr("Gespeichert") else tr("Widget aktualisieren")) }
             }
         }
     }

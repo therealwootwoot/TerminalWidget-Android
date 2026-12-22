@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,11 +36,11 @@ internal fun DesktopOverview(state: AppState) {
         } finally { busy = false }
     }
     if (!connected) return
-    Group(TwIcons.Depot, "Desktop im Überblick", "Alle Depots und beide Simulatoren aus dem letzten Cloud-Stand, nur zum Ansehen. Bearbeiten kannst du die Depots im Tab Depot. Das Handy sendet keine Aufträge.") {
+    Group(TwIcons.Depot, tr("Desktop im Überblick"), tr("Alle Depots und beide Simulatoren aus dem letzten Cloud-Stand, nur zum Ansehen. Bearbeiten kannst du die Depots im Tab Depot. Das Handy sendet keine Aufträge.")) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (data.error.isNotEmpty()) Text(data.error, style = TwType.Label, color = TwColors.Warn)
         data.view?.let { DesktopContent(it, data.at, state.base, state.fx, state.quotes + extra) }
-        SecondaryButton(if (data.view == null) "Vom Desktop laden" else "Aktualisieren", { if (!busy) request++ }, Modifier.fillMaxWidth())
+        SecondaryButton(if (data.view == null) tr("Vom Desktop laden") else tr("Aktualisieren"), { if (!busy) request++ }, Modifier.fillMaxWidth())
     }
     Spacer(Modifier.height(10.dp))
 }
@@ -47,25 +48,25 @@ internal fun DesktopOverview(state: AppState) {
 @Composable
 internal fun DesktopContent(view: DesktopView, at: Long, base: String, fx: FxRates, quotes: Map<String, Quote>) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Revision ${view.revision.number} · geladen ${marketStamp(Instant.ofEpochMilli(at).epochSecond)}", style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("Revision {0} · geladen {1}", view.revision.number, marketStamp(Instant.ofEpochMilli(at).epochSecond)), style = TwType.Caption, color = TwColors.Muted)
         view.depots.forEach { d ->
             Hairline()
             Text(d.name, style = TwType.BodyStrong)
             val positions = d.positions
-            if (positions == null) Text("Depot nicht lesbar", style = TwType.Label, color = TwColors.Warn)
+            if (positions == null) Text(tr("Depot nicht lesbar"), style = TwType.Label, color = TwColors.Warn)
             else {
                 val sum = Portfolio.summarize(positions, quotes, fx, base)
-                Text("${positions.size} Positionen · ${d.bookings} Buchungen", style = TwType.Caption, color = TwColors.Muted)
+                Text(tr("{0} Positionen · {1} Buchungen", positions.size, d.bookings), style = TwType.Caption, color = TwColors.Muted)
                 if (positions.isNotEmpty()) Text(pMoney(sum.marketValue, base), style = TwType.Num)
-                if (sum.incomplete > 0) Text("${sum.incomplete} ohne Kurs, Summe unvollständig", style = TwType.Caption, color = TwColors.Warn)
+                if (sum.incomplete > 0) Text(tr("{0} ohne Kurs, Summe unvollständig", sum.incomplete), style = TwType.Caption, color = TwColors.Warn)
             }
         }
         view.simulators.forEach { s ->
             Hairline()
             Text("${s.label} · ${s.status}", style = TwType.BodyStrong)
             val variants = s.variants
-            if (variants == null) Text("Simulator-Konto nicht lesbar", style = TwType.Label, color = TwColors.Warn)
-            else if (variants.isEmpty()) Text("Noch kein Konto", style = TwType.Caption, color = TwColors.Muted)
+            if (variants == null) Text(tr("Simulator-Konto nicht lesbar"), style = TwType.Label, color = TwColors.Warn)
+            else if (variants.isEmpty()) Text(tr("Noch kein Konto"), style = TwType.Caption, color = TwColors.Muted)
             else variants.forEach { VariantCard(it, quotes) }
         }
     }
@@ -77,20 +78,20 @@ private fun VariantCard(v: DesktopVariant, quotes: Map<String, Quote>) {
     val pct = if (v.book.start > 0) b.netPnl / v.book.start * 100 else null
     val color = if (b.netPnl >= 0) TwColors.Up else TwColors.Down
     TwCard {
-        Text(v.name + if (v.enabled) "" else " · aus", style = TwType.BodyStrong)
+        Text(v.name + if (v.enabled) "" else tr(" · aus"), style = TwType.BodyStrong)
         Spacer(Modifier.height(10.dp))
         StatGrid(listOf(
-            Triple("Spielgeld-Konto", Fmt.number(b.equity), TwColors.Text),
-            Triple("Ergebnis", signedNum(b.netPnl) + (pct?.let { " (" + signedPct(it, 1) + ")" } ?: ""), color),
-            Triple("Offen", signedNum(b.unrealized), TwColors.Text),
-            Triple("Abgeschlossen", signedNum(b.realized), TwColors.Text),
-            Triple("Positionen / Aufträge", "${v.book.positions.size} / ${v.pending}", TwColors.Text),
-            Triple("Gebühren", Fmt.number(v.book.fees), TwColors.Text),
+            Triple(tr("Spielgeld-Konto"), Fmt.number(b.equity), TwColors.Text),
+            Triple(tr("Ergebnis"), signedNum(b.netPnl) + (pct?.let { " (" + signedPct(it, 1) + ")" } ?: ""), color),
+            Triple(tr("Offen"), signedNum(b.unrealized), TwColors.Text),
+            Triple(tr("Abgeschlossen"), signedNum(b.realized), TwColors.Text),
+            Triple(tr("Positionen / Aufträge"), "${v.book.positions.size} / ${v.pending}", TwColors.Text),
+            Triple(tr("Gebühren"), Fmt.number(v.book.fees), TwColors.Text),
         ))
-        if (b.missing.isNotEmpty()) Text("Ohne Kurs, zum Einstand gerechnet: ${b.missing.joinToString()}", Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Warn)
-        if (v.lastFills.isNotEmpty()) Text("Zuletzt: " + v.lastFills.take(3).joinToString("\n") {
-            val side = when (it.side) { "BUY" -> "Kauf"; "SELL" -> "Verkauf"; "SHORT" -> "Leerverkauf"; "COVER" -> "Eindeckung"; else -> it.side }
-            "${it.time.take(16)} $side ${Fmt.number(it.qty)} × ${it.symbol} zu ${Fmt.price(it.price)}"
+        if (b.missing.isNotEmpty()) Text(tr("Ohne Kurs, zum Einstand gerechnet: {0}", b.missing.joinToString()), Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Warn)
+        if (v.lastFills.isNotEmpty()) Text(tr("Zuletzt: ") + v.lastFills.take(3).joinToString("\n") {
+            val side = when (it.side) { "BUY" -> tr("Kauf"); "SELL" -> tr("Verkauf"); "SHORT" -> tr("Leerverkauf"); "COVER" -> tr("Eindeckung"); else -> it.side }
+            tr("{0} {1} {2} × {3} zu {4}", it.time.take(16), side, Fmt.number(it.qty), it.symbol, Fmt.price(it.price))
         }, Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Muted)
     }
 }

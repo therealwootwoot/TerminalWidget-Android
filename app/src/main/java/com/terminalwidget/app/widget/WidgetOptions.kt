@@ -1,5 +1,6 @@
 package com.terminalwidget.app.widget
 
+import com.terminalwidget.core.tr
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -9,12 +10,12 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.terminalwidget.core.Quote
 
 internal enum class WidgetKind(val title: String, val receiver: Class<*>, val metrics: List<String>) {
-    TICKER("Ticker", TickerWidgetReceiver::class.java, listOf("Tag", "52W-Hoch", "Gap")),
-    MARKET("Märkte", MarketWidgetReceiver::class.java, listOf("Tag", "52W-Hoch", "Gap")),
-    MINI("Mini-Charts", MiniChartWidgetReceiver::class.java, listOf("Tag", "52W-Hoch", "Gap")),
-    DEPOT("Depot", DepotWidgetReceiver::class.java, listOf("Heute", "Gesamt")),
-    ALERTS("Alarme", AlertsWidgetReceiver::class.java, listOf("Alle", "Ausgelöst", "Aktiv")),
-    REPORT("Bericht", ReportWidgetReceiver::class.java, listOf("7 Tage", "30 Tage")),
+    TICKER("Ticker", TickerWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
+    MARKET(tr("Märkte"), MarketWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
+    MINI(tr("Mini-Charts"), MiniChartWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
+    DEPOT(tr("Depot"), DepotWidgetReceiver::class.java, listOf(tr("Heute"), tr("Gesamt"))),
+    ALERTS(tr("Alarme"), AlertsWidgetReceiver::class.java, listOf(tr("Alle"), tr("Ausgelöst"), tr("Aktiv"))),
+    REPORT(tr("Bericht"), ReportWidgetReceiver::class.java, listOf(tr("7 Tage"), tr("30 Tage"))),
 }
 
 internal data class WidgetOptions(

@@ -17,9 +17,9 @@ object Exchanges {
     data class Exchange(val id: String, val name: String, val zone: ZoneId, val open: LocalTime, val close: LocalTime, val cal: Cal)
 
     val ALL = listOf(
-        Exchange("wien", "Wien", ZoneId.of("Europe/Vienna"), LocalTime.of(9, 0), LocalTime.of(17, 30), Cal.WIEN),
+        Exchange("wien", tr("Wien"), ZoneId.of("Europe/Vienna"), LocalTime.of(9, 0), LocalTime.of(17, 30), Cal.WIEN),
         Exchange("xetra", "Xetra Frankfurt", ZoneId.of("Europe/Berlin"), LocalTime.of(9, 0), LocalTime.of(17, 30), Cal.XETRA),
-        Exchange("six", "SIX Zürich", ZoneId.of("Europe/Zurich"), LocalTime.of(9, 0), LocalTime.of(17, 30), Cal.SIX),
+        Exchange("six", tr("SIX Zürich"), ZoneId.of("Europe/Zurich"), LocalTime.of(9, 0), LocalTime.of(17, 30), Cal.SIX),
         Exchange("euronext", "Euronext Paris/Amsterdam", ZoneId.of("Europe/Paris"), LocalTime.of(9, 0), LocalTime.of(17, 30), Cal.EURONEXT),
         Exchange("london", "London (LSE)", ZoneId.of("Europe/London"), LocalTime.of(8, 0), LocalTime.of(16, 30), Cal.LONDON),
         Exchange("nyse", "New York (NYSE/Nasdaq)", ZoneId.of("America/New_York"), LocalTime.of(9, 30), LocalTime.of(16, 0), Cal.US),
@@ -63,38 +63,38 @@ object Exchanges {
         when (cal) {
             Cal.US -> {
                 // NYSE: a New Year's Day on a Saturday is not observed on the Friday before
-                LocalDate.of(year, 1, 1).takeIf { it.dayOfWeek != DayOfWeek.SATURDAY }?.let { add(observed(it), "Neujahr") }
+                LocalDate.of(year, 1, 1).takeIf { it.dayOfWeek != DayOfWeek.SATURDAY }?.let { add(observed(it), tr("Neujahr")) }
                 add(nth(year, 1, DayOfWeek.MONDAY, 3), "Martin Luther King Day")
                 add(nth(year, 2, DayOfWeek.MONDAY, 3), "Presidents' Day")
-                add(goodFriday, "Karfreitag")
+                add(goodFriday, tr("Karfreitag"))
                 add(lastOf(year, 5, DayOfWeek.MONDAY), "Memorial Day")
                 add(observed(LocalDate.of(year, 6, 19)), "Juneteenth")
-                add(observed(LocalDate.of(year, 7, 4)), "Unabhängigkeitstag")
+                add(observed(LocalDate.of(year, 7, 4)), tr("Unabhängigkeitstag"))
                 add(nth(year, 9, DayOfWeek.MONDAY, 1), "Labor Day")
                 add(nth(year, 11, DayOfWeek.THURSDAY, 4), "Thanksgiving")
-                add(observed(LocalDate.of(year, 12, 25)), "Weihnachten")
+                add(observed(LocalDate.of(year, 12, 25)), tr("Weihnachten"))
             }
             Cal.XETRA, Cal.WIEN -> {
-                add(LocalDate.of(year, 1, 1), "Neujahr"); add(goodFriday, "Karfreitag"); add(easterMonday, "Ostermontag")
-                add(LocalDate.of(year, 5, 1), "Tag der Arbeit")
-                add(LocalDate.of(year, 12, 24), "Heiligabend"); add(LocalDate.of(year, 12, 25), "Weihnachten")
-                add(LocalDate.of(year, 12, 26), "Stefanitag"); add(LocalDate.of(year, 12, 31), "Silvester")
+                add(LocalDate.of(year, 1, 1), tr("Neujahr")); add(goodFriday, tr("Karfreitag")); add(easterMonday, tr("Ostermontag"))
+                add(LocalDate.of(year, 5, 1), tr("Tag der Arbeit"))
+                add(LocalDate.of(year, 12, 24), tr("Heiligabend")); add(LocalDate.of(year, 12, 25), tr("Weihnachten"))
+                add(LocalDate.of(year, 12, 26), tr("Stefanitag")); add(LocalDate.of(year, 12, 31), tr("Silvester"))
             }
             Cal.EURONEXT -> {
-                add(LocalDate.of(year, 1, 1), "Neujahr"); add(goodFriday, "Karfreitag"); add(easterMonday, "Ostermontag")
-                add(LocalDate.of(year, 5, 1), "Tag der Arbeit")
-                add(LocalDate.of(year, 12, 25), "Weihnachten"); add(LocalDate.of(year, 12, 26), "Stefanitag")
+                add(LocalDate.of(year, 1, 1), tr("Neujahr")); add(goodFriday, tr("Karfreitag")); add(easterMonday, tr("Ostermontag"))
+                add(LocalDate.of(year, 5, 1), tr("Tag der Arbeit"))
+                add(LocalDate.of(year, 12, 25), tr("Weihnachten")); add(LocalDate.of(year, 12, 26), tr("Stefanitag"))
             }
             Cal.SIX -> {
-                add(LocalDate.of(year, 1, 1), "Neujahr"); add(LocalDate.of(year, 1, 2), "Berchtoldstag")
-                add(goodFriday, "Karfreitag"); add(easterMonday, "Ostermontag")
-                add(LocalDate.of(year, 5, 1), "Tag der Arbeit"); add(easter.plusDays(39), "Auffahrt"); add(easter.plusDays(50), "Pfingstmontag")
-                add(LocalDate.of(year, 8, 1), "Bundesfeier")
-                add(LocalDate.of(year, 12, 24), "Heiligabend"); add(LocalDate.of(year, 12, 25), "Weihnachten")
-                add(LocalDate.of(year, 12, 26), "Stefanitag"); add(LocalDate.of(year, 12, 31), "Silvester")
+                add(LocalDate.of(year, 1, 1), tr("Neujahr")); add(LocalDate.of(year, 1, 2), tr("Berchtoldstag"))
+                add(goodFriday, tr("Karfreitag")); add(easterMonday, tr("Ostermontag"))
+                add(LocalDate.of(year, 5, 1), tr("Tag der Arbeit")); add(easter.plusDays(39), tr("Auffahrt")); add(easter.plusDays(50), tr("Pfingstmontag"))
+                add(LocalDate.of(year, 8, 1), tr("Bundesfeier"))
+                add(LocalDate.of(year, 12, 24), tr("Heiligabend")); add(LocalDate.of(year, 12, 25), tr("Weihnachten"))
+                add(LocalDate.of(year, 12, 26), tr("Stefanitag")); add(LocalDate.of(year, 12, 31), tr("Silvester"))
             }
             Cal.LONDON -> {
-                add(observed(LocalDate.of(year, 1, 1)), "Neujahr"); add(goodFriday, "Karfreitag"); add(easterMonday, "Ostermontag")
+                add(observed(LocalDate.of(year, 1, 1)), tr("Neujahr")); add(goodFriday, tr("Karfreitag")); add(easterMonday, tr("Ostermontag"))
                 add(nth(year, 5, DayOfWeek.MONDAY, 1), "Early May Bank Holiday")
                 add(lastOf(year, 5, DayOfWeek.MONDAY), "Spring Bank Holiday")
                 add(lastOf(year, 8, DayOfWeek.MONDAY), "Summer Bank Holiday")
@@ -104,7 +104,7 @@ object Exchanges {
                 val x = if (xmas.dayOfWeek == DayOfWeek.SATURDAY || xmas.dayOfWeek == DayOfWeek.SUNDAY) xmas.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) else xmas
                 val b0 = if (boxing.dayOfWeek == DayOfWeek.SATURDAY || boxing.dayOfWeek == DayOfWeek.SUNDAY) boxing.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) else boxing
                 val b = if (b0 == x) b0.plusDays(1) else b0
-                add(x, "Weihnachten"); add(b, "Boxing Day")
+                add(x, tr("Weihnachten")); add(b, "Boxing Day")
             }
         }
         return m.filterKeys { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }
@@ -122,8 +122,8 @@ object Exchanges {
     fun isTradingDay(e: Exchange, day: LocalDate): Boolean =
         day.dayOfWeek != DayOfWeek.SATURDAY && day.dayOfWeek != DayOfWeek.SUNDAY && day !in holidays(e.cal, day.year)
 
-    private val DAY_NAMES = mapOf(DayOfWeek.MONDAY to "Mo", DayOfWeek.TUESDAY to "Di", DayOfWeek.WEDNESDAY to "Mi", DayOfWeek.THURSDAY to "Do",
-        DayOfWeek.FRIDAY to "Fr", DayOfWeek.SATURDAY to "Sa", DayOfWeek.SUNDAY to "So")
+    private val DAY_NAMES = mapOf(DayOfWeek.MONDAY to tr("Mo"), DayOfWeek.TUESDAY to tr("Di"), DayOfWeek.WEDNESDAY to tr("Mi"), DayOfWeek.THURSDAY to tr("Do"),
+        DayOfWeek.FRIDAY to tr("Fr"), DayOfWeek.SATURDAY to tr("Sa"), DayOfWeek.SUNDAY to tr("So"))
 
     fun status(e: Exchange, now: ZonedDateTime): Status {
         val local = now.withZoneSameInstant(e.zone)
@@ -133,19 +133,19 @@ object Exchanges {
         val t = local.toLocalTime()
         if (trading && !t.isBefore(e.open) && t.isBefore(e.close)) {
             val closeV = ZonedDateTime.of(day, e.close, e.zone).withZoneSameInstant(VIENNA).toLocalTime()
-            return Status(e, true, "offen bis $closeV", hoursVienna(e, day))
+            return Status(e, true, tr("offen bis {0}", closeV), hoursVienna(e, day))
         }
         // next trading day (today if it opens later)
         var d = if (trading && t.isBefore(e.open)) day else day.plusDays(1)
         while (!isTradingDay(e, d)) d = d.plusDays(1)
         val opens = ZonedDateTime.of(d, e.open, e.zone).withZoneSameInstant(VIENNA)
         val when_ = when {
-            opens.toLocalDate() == now.withZoneSameInstant(VIENNA).toLocalDate() -> "heute ${opens.toLocalTime()}"
-            opens.toLocalDate() == now.withZoneSameInstant(VIENNA).toLocalDate().plusDays(1) -> "morgen ${opens.toLocalTime()}"
+            opens.toLocalDate() == now.withZoneSameInstant(VIENNA).toLocalDate() -> tr("heute {0}", opens.toLocalTime())
+            opens.toLocalDate() == now.withZoneSameInstant(VIENNA).toLocalDate().plusDays(1) -> tr("morgen {0}", opens.toLocalTime())
             else -> "${DAY_NAMES[opens.dayOfWeek]} ${opens.toLocalTime()}"
         }
-        val why = hol?.let { "geschlossen ($it)" } ?: "geschlossen"
-        return Status(e, false, "$why, öffnet $when_", hoursVienna(e, d))
+        val why = hol?.let { tr("geschlossen ({0})", it) } ?: tr("geschlossen")
+        return Status(e, false, tr("{0}, öffnet {1}", why, when_), hoursVienna(e, d))
     }
 
     fun statusAll(now: ZonedDateTime): List<Status> = ALL.map { status(it, now) }

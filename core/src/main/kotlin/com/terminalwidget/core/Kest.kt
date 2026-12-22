@@ -54,7 +54,7 @@ object Kest {
                         Transaction.SELL -> {
                             if (q <= 0 || t.price <= 0) continue
                             if (q > sh + 1e-6) {
-                                if (inYear) warn += "${t.date} $sym: Verkauf von ${Fmt.number(q, 4)} Stück, Bestand laut Buchungen nur ${Fmt.number(sh, 4)} – begrenzt"
+                                if (inYear) warn += tr("{0} {1}: Verkauf von {2} Stück, Bestand laut Buchungen nur {3} – begrenzt", t.date, sym, Fmt.number(q, 4), Fmt.number(sh, 4))
                                 q = sh
                             }
                             if (q <= 0) continue
@@ -137,7 +137,7 @@ object Kest {
         }
     }
 
-    private fun c(v: Double, d: Int = 2) = String.format(java.util.Locale.GERMANY, "%.${d}f", if (v == 0.0) 0.0 else v)
+    private fun c(v: Double, d: Int = 2) = String.format(I18n.locale, "%.${d}f", if (v == 0.0) 0.0 else v)
     private fun q(t: String) = if (t.any { it == ';' || it == '"' || it == '\n' }) "\"" + t.replace("\"", "\"\"") + "\"" else t
 
     /**
@@ -148,19 +148,19 @@ object Kest {
     fun csv(r: Report, e: Estimate): String = buildString {
         append('\uFEFF')
         fun line(vararg f: String) { append(f.joinToString(";") { q(it) }); append("\r\n") }
-        line("TerminalWidget Steuer-Schätzung ${r.year}", "Währung ${r.base}")
-        line("Gewinne aus Verkäufen", c(e.gains)); line("Verluste aus Verkäufen", c(e.losses))
-        line("Verkaufsgebühren (nicht abzugsfähig)", c(e.saleFees))
-        line("Dividenden brutto", c(e.dividendsGross)); line("Quellensteuer gezahlt", c(e.withholding))
-        line("Anrechenbare Quellensteuer", c(e.creditable)); line("Zurückzufordern (über Abkommenssatz)", c(e.excess))
-        line("Steuerpflichtige Basis", c(e.taxableBase)); line("KESt-Satz %", c(e.rate * 100, 1))
-        line("KESt brutto", c(e.taxGross)); line("Angerechnete Quellensteuer", c(e.creditApplied)); line("Geschätzte Nachzahlung", c(e.taxDue))
-        line("Nicht nutzbarer Netto-Verlust", c(e.lossUnused))
+        line(tr("TerminalWidget Steuer-Schätzung {0}", r.year), tr("Währung {0}", r.base))
+        line(tr("Gewinne aus Verkäufen"), c(e.gains)); line(tr("Verluste aus Verkäufen"), c(e.losses))
+        line(tr("Verkaufsgebühren (nicht abzugsfähig)"), c(e.saleFees))
+        line(tr("Dividenden brutto"), c(e.dividendsGross)); line(tr("Quellensteuer gezahlt"), c(e.withholding))
+        line(tr("Anrechenbare Quellensteuer"), c(e.creditable)); line(tr("Zurückzufordern (über Abkommenssatz)"), c(e.excess))
+        line(tr("Steuerpflichtige Basis"), c(e.taxableBase)); line(tr("KESt-Satz %"), c(e.rate * 100, 1))
+        line(tr("KESt brutto"), c(e.taxGross)); line(tr("Angerechnete Quellensteuer"), c(e.creditApplied)); line(tr("Geschätzte Nachzahlung"), c(e.taxDue))
+        line(tr("Nicht nutzbarer Netto-Verlust"), c(e.lossUnused))
         line()
-        line("Datum", "Wert", "Art", "Stück", "Erlös / Brutto", "Anschaffungskosten", "Gebühr / Quellensteuer", "Ergebnis")
+        line(tr("Datum"), tr("Wert"), tr("Art"), tr("Stück"), tr("Erlös / Brutto"), tr("Anschaffungskosten"), tr("Gebühr / Quellensteuer"), tr("Ergebnis"))
         for (x in r.rows) line(x.date, x.ticker, x.type, c(x.shares, 4), c(x.proceeds), c(x.cost), c(x.fee), c(x.result))
-        if (r.warnings.isNotEmpty()) { line(); r.warnings.forEach { line("Hinweis", it) } }
+        if (r.warnings.isNotEmpty()) { line(); r.warnings.forEach { line(tr("Hinweis"), it) } }
         line()
-        line("Nur eine Schätzung, keine Steuerberatung. Durchschnittskosten, Wechselkurs am Buchungstag soweit bekannt.")
+        line(tr("Nur eine Schätzung, keine Steuerberatung. Durchschnittskosten, Wechselkurs am Buchungstag soweit bekannt."))
     }
 }

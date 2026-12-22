@@ -33,7 +33,7 @@ object TrendStudy : MarketStudy<TechnicalReading> {
         val z = if (sd > 1e-8) (returns.last() - avg) / sd else null
         val rsi = Indicators.rsi(prices).last().takeIf { it.isFinite() && prices.takeLast(15).distinct().size > 1 }
         val evidence = buildMap {
-            put("Kurs vs. EMA 20", prices.last().compareTo(ema))
+            put(tr("Kurs vs. EMA 20"), prices.last().compareTo(ema))
             put("Momentum 10", momentum.compareTo(0.0))
             if (rsi != null) put("RSI 14", when { rsi > 55 -> 1; rsi < 45 -> -1; else -> 0 })
         }
@@ -57,9 +57,9 @@ object Intelligence {
         val avg = changes.takeIf { it.isNotEmpty() }?.average()
         val regime = when {
             avg == null || changes.size < 6 || changes.size * 4 < symbols.size * 3 -> null
-            up * 3 >= 2 * changes.size && avg > 0 -> "Breiter Aufwärtstrend"
-            down * 3 >= 2 * changes.size && avg < 0 -> "Breiter Abwärtstrend"
-            else -> "Gemischter Markt"
+            up * 3 >= 2 * changes.size && avg > 0 -> tr("Breiter Aufwärtstrend")
+            down * 3 >= 2 * changes.size && avg < 0 -> tr("Breiter Abwärtstrend")
+            else -> tr("Gemischter Markt")
         }
         return Breadth(symbols.size, up, down, changes.size - up - down, avg, regime)
     }

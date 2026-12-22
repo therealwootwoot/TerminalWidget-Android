@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.setValue
 
@@ -38,23 +39,23 @@ object Markets {
     enum class Style { CARDS, TILES, ROWS }
 
     val groups = listOf(
-        Group("Indizes", listOf(
+        Group(tr("Indizes"), listOf(
             Item("^GDAXI", "DAX"), Item("^ATX", "ATX"), Item("^STOXX50E", "Euro Stoxx 50"), Item("^SSMI", "SMI"),
             Item("^GSPC", "S&P 500"), Item("^NDX", "Nasdaq 100"), Item("^DJI", "Dow Jones"), Item("^N225", "Nikkei 225"),
         ), Style.CARDS),
-        Group("Sektoren USA", listOf(
-            Item("XLK", "Technologie"), Item("XLC", "Kommunikation"), Item("XLY", "Zykl. Konsum"), Item("XLF", "Finanzen"),
-            Item("XLV", "Gesundheit"), Item("XLI", "Industrie"), Item("XLE", "Energie"), Item("XLP", "Basiskonsum"),
-            Item("XLU", "Versorger"), Item("XLB", "Rohstoffe"), Item("XLRE", "Immobilien"), Item("SMH", "Halbleiter"),
+        Group(tr("Sektoren USA"), listOf(
+            Item("XLK", tr("Technologie")), Item("XLC", tr("Kommunikation")), Item("XLY", tr("Zykl. Konsum")), Item("XLF", tr("Finanzen")),
+            Item("XLV", tr("Gesundheit")), Item("XLI", tr("Industrie")), Item("XLE", tr("Energie")), Item("XLP", tr("Basiskonsum")),
+            Item("XLU", tr("Versorger")), Item("XLB", tr("Rohstoffe")), Item("XLRE", tr("Immobilien")), Item("SMH", tr("Halbleiter")),
         ), Style.TILES),
-        Group("Währungen", listOf(
+        Group(tr("Währungen"), listOf(
             Item("EURUSD=X", "EUR/USD"), Item("EURCHF=X", "EUR/CHF"), Item("EURGBP=X", "EUR/GBP"), Item("USDJPY=X", "USD/JPY"),
         ), Style.ROWS),
-        Group("Rohstoffe", listOf(
-            Item("GC=F", "Gold"), Item("SI=F", "Silber"), Item("BZ=F", "Öl Brent"), Item("NG=F", "Erdgas"), Item("HG=F", "Kupfer"),
+        Group(tr("Rohstoffe"), listOf(
+            Item("GC=F", "Gold"), Item("SI=F", tr("Silber")), Item("BZ=F", tr("Öl Brent")), Item("NG=F", tr("Erdgas")), Item("HG=F", tr("Kupfer")),
         ), Style.ROWS),
-        Group("Krypto", listOf(Item("BTC-USD", "Bitcoin"), Item("ETH-USD", "Ethereum"), Item("SOL-USD", "Solana")), Style.ROWS),
-        Group("Anleihen & Volatilität", listOf(Item("^TNX", "US 10J Rendite"), Item("^VIX", "VIX")), Style.ROWS),
+        Group(tr("Krypto"), listOf(Item("BTC-USD", "Bitcoin"), Item("ETH-USD", "Ethereum"), Item("SOL-USD", "Solana")), Style.ROWS),
+        Group(tr("Anleihen & Volatilität"), listOf(Item("^TNX", tr("US 10J Rendite")), Item("^VIX", "VIX")), Style.ROWS),
     )
     val sectors = groups[1].items.map { it.symbol }.filterNot { it == "SMH" }
     val overview = listOf("^GDAXI", "^GSPC", "^NDX", "EURUSD=X")
@@ -69,17 +70,17 @@ fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, on
             if (loading && quotes.isEmpty()) Skeleton(Modifier.fillMaxWidth().height(80.dp))
             else TwCard { RegimeSummary(quotes, explain = true) }
             if (com.terminalwidget.app.data.RateLimits.blocked("query1.finance.yahoo.com")) {
-                Text("Yahoo begrenzt Abrufe · vorhandene Kurse bleiben sichtbar.", color = TwColors.Warn, style = TwType.Caption)
+                Text(tr("Yahoo begrenzt Abrufe · vorhandene Kurse bleiben sichtbar."), color = TwColors.Warn, style = TwType.Caption)
             }
             if (!loading) {
-                val stamp = if (updated > 0) "Stand " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(updated))
-                    else "Kurse fehlen oder sind veraltet. Zum Aktualisieren nach unten ziehen."
+                val stamp = if (updated > 0) tr("Stand ") + java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern("HH:mm"), com.terminalwidget.core.I18n.locale).format(java.util.Date(updated))
+                    else tr("Kurse fehlen oder sind veraltet. Zum Aktualisieren nach unten ziehen.")
                 Text(stamp, style = TwType.Caption, color = if (updated > 0) TwColors.Muted else TwColors.Warn)
             }
         }
         item(key = "heatmap") {
-            SectionHeader("Heatmap · Indizes nach Tagesänderung")
-            Text("Yahoo Finance · Marktzeit in lokaler Zeitzone", style = TwType.Caption, color = TwColors.Muted)
+            SectionHeader(tr("Heatmap · Indizes nach Tagesänderung"))
+            Text(tr("Yahoo Finance · Marktzeit in lokaler Zeitzone"), style = TwType.Caption, color = TwColors.Muted)
             val ranked = Markets.groups.first().items.sortedByDescending { quotes[it.symbol]?.changePct }
             ranked.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -115,7 +116,7 @@ fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, on
         }
         item {
             Text(
-                if (loading) "Lade Marktdaten …" else "Quellen und Zeit je Kurs · Sektoren über ETFs. SMH ist in der Marktbreite nicht enthalten.",
+                if (loading) tr("Lade Marktdaten …") else tr("Quellen und Zeit je Kurs · Sektoren über ETFs. SMH ist in der Marktbreite nicht enthalten."),
                 style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -151,7 +152,7 @@ private fun SectorTile(it: Markets.Item, q: Quote?, modifier: Modifier, onClick:
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(it.name, style = TwType.Label, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(q?.let { marketStamp(it.time) } ?: "Keine Daten", style = TwType.Caption, color = TwColors.Muted, maxLines = 1)
+        Text(q?.let { marketStamp(it.time) } ?: tr("Keine Daten"), style = TwType.Caption, color = TwColors.Muted, maxLines = 1)
         Text(pct?.let { signedPct(it) } ?: "–", style = TwType.Num.copy(fontSize = 15.sp), color = TwColors.Text, maxLines = 1)
     }
 }
@@ -190,7 +191,7 @@ private fun ExchangesCard() {
         }
     }
     val rows = androidx.compose.runtime.remember(now.toLocalDate(), now.hour, now.minute) { com.terminalwidget.core.Exchanges.statusAll(now) }
-    SectionHeader("Börsen · Wiener Zeit")
+    SectionHeader(tr("Börsen · Wiener Zeit"))
     TwCard(padding = 0.dp) {
         rows.forEachIndexed { i, st ->
             if (i > 0) Hairline(start = 16.dp)
@@ -205,6 +206,6 @@ private fun ExchangesCard() {
             }
         }
     }
-    Text("Reguläre Handelszeiten ohne Vor- und Nachbörse. Halbtage und Sonderschließungen sind nicht berücksichtigt.",
+    Text(tr("Reguläre Handelszeiten ohne Vor- und Nachbörse. Halbtage und Sonderschließungen sind nicht berücksichtigt."),
         style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
 }

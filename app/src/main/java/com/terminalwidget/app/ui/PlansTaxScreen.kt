@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,20 +58,20 @@ fun SavingsPlansView(
         item(key = "head") {
             TwCard {
                 val monthly = SavingsPlans.monthly(state.plans, today)
-                Text("Pro Monat", style = TwType.Caption, color = TwColors.Muted)
+                Text(tr("Pro Monat"), style = TwType.Caption, color = TwColors.Muted)
                 Text(if (monthly.isEmpty()) "–" else monthly.entries.joinToString(" + ") { pMoney(it.value, it.key) }, style = TwType.Title)
                 Spacer(Modifier.height(8.dp))
-                Text("Jeden Monat am Stichtag wird ein Kauf zum Schlusskurs dieses Tages gebucht (Wochenende: letzter Handelstag davor). Verpasste Monate werden nachgebucht. " +
-                    "Dynamik = Betrag steigt jedes volle Jahr um x %, Pause = diese Monate auslassen.", style = TwType.Caption, color = TwColors.Muted)
+                Text(tr("Jeden Monat am Stichtag wird ein Kauf zum Schlusskurs dieses Tages gebucht (Wochenende: letzter Handelstag davor). Verpasste Monate werden nachgebucht. ") +
+                    tr("Dynamik = Betrag steigt jedes volle Jahr um x %, Pause = diese Monate auslassen."), style = TwType.Caption, color = TwColors.Muted)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton("+ Sparplan", { adding = true }, Modifier.weight(1f))
-                    SecondaryButton("Jetzt prüfen", onRun, Modifier.weight(1f))
+                    PrimaryButton(tr("+ Sparplan"), { adding = true }, Modifier.weight(1f))
+                    SecondaryButton(tr("Jetzt prüfen"), onRun, Modifier.weight(1f))
                 }
             }
         }
         if (state.plans.isEmpty()) item(key = "empty") {
-            EmptyState(TwIcons.Depot, "Noch kein Sparplan", "Lege einen Sparplan an, dann bucht die App die monatlichen Käufe automatisch ins Depot.", Modifier.padding(top = 24.dp))
+            EmptyState(TwIcons.Depot, tr("Noch kein Sparplan"), tr("Lege einen Sparplan an, dann bucht die App die monatlichen Käufe automatisch ins Depot."), Modifier.padding(top = 24.dp))
         }
         items(state.plans, key = { it.id }) { p ->
             val next = SavingsPlans.nextDate(p, today)
@@ -81,20 +82,20 @@ fun SavingsPlansView(
                     Column(Modifier.weight(1f)) {
                         Text(p.ticker, style = TwType.BodyStrong, color = TwColors.Text, maxLines = 1)
                         Text(
-                            "am ${p.day}. · " + (next?.let { "nächster Kauf ${deDate(it.toString())}" } ?: if (p.active) "–" else "pausiert") +
-                                (if (p.pause.isNotBlank()) " · Pause ${SavingsPlans.formatPause(SavingsPlans.pauseMonths(p.pause))}" else ""),
+                            tr("am {0}. · ", p.day) + (next?.let { tr("nächster Kauf {0}", deDate(it.toString())) } ?: if (p.active) "–" else tr("pausiert")) +
+                                (if (p.pause.isNotBlank()) tr(" · Pause {0}", SavingsPlans.formatPause(SavingsPlans.pauseMonths(p.pause))) else ""),
                             style = TwType.Caption, color = TwColors.Muted, maxLines = 2,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(pMoney(SavingsPlans.amountOn(p, today), p.currency), style = TwType.Num, color = if (p.active) TwColors.Text else TwColors.Faint)
                         if (p.increase != 0.0) Text("+" + Fmt.number(p.increase, 1) + " % p. a.", style = TwType.Caption, color = TwColors.Accent)
-                        if (p.lastBooked.isNotEmpty()) Text("zuletzt " + deDate(p.lastBooked), style = TwType.Caption, color = TwColors.Faint)
+                        if (p.lastBooked.isNotEmpty()) Text(tr("zuletzt ") + deDate(p.lastBooked), style = TwType.Caption, color = TwColors.Faint)
                     }
                 }
                 state.planWaiting[p.id]?.takeIf { p.active }?.let { why ->
                     Spacer(Modifier.height(8.dp))
-                    Text("Wartet: $why", style = TwType.Caption, color = TwColors.Warn, maxLines = 3)
+                    Text(tr("Wartet: {0}", why), style = TwType.Caption, color = TwColors.Warn, maxLines = 3)
                 }
             }
         }
@@ -110,51 +111,51 @@ fun SavingsPlansView(
 private fun PlanSheet(initial: SavingsPlan?, state: AppState, onDismiss: () -> Unit, onSave: (SavingsPlan) -> Unit, onDelete: (() -> Unit)?) {
     val nextMonth = LocalDate.now().plusMonths(1).withDayOfMonth(1)
     var ticker by remember { mutableStateOf(initial?.ticker ?: "") }
-    var amount by remember { mutableStateOf(initial?.amount?.let { Fmt.number(it, 2).replace(".", "") } ?: "100") }
+    var amount by remember { mutableStateOf(initial?.amount?.let { Fmt.editable(it, 2) } ?: "100") }
     var cur by remember { mutableStateOf(initial?.currency ?: state.base) }
-    var fee by remember { mutableStateOf(initial?.fee?.let { Fmt.number(it, 2).replace(".", "") } ?: "0") }
+    var fee by remember { mutableStateOf(initial?.fee?.let { Fmt.editable(it, 2) } ?: "0") }
     var day by remember { mutableStateOf((initial?.day ?: 1).toString()) }
     var start by remember { mutableStateOf(initial?.start ?: nextMonth.toString()) }
-    var inc by remember { mutableStateOf(initial?.increase?.let { Fmt.number(it, 1).replace(".", "") } ?: "0") }
+    var inc by remember { mutableStateOf(initial?.increase?.let { Fmt.editable(it, 1) } ?: "0") }
     var pause by remember { mutableStateOf(initial?.pause ?: "") }
     var active by remember { mutableStateOf(initial?.active ?: true) }
-    val a = Fmt.parseDecimal(amount)
-    val f = Fmt.parseDecimal(fee.ifBlank { "0" })
+    val a = Fmt.input(amount)
+    val f = Fmt.input(fee.ifBlank { "0" })
     val d = day.toIntOrNull()
     val st = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
-    val i = Fmt.parseDecimal(inc.ifBlank { "0" })
+    val i = Fmt.input(inc.ifBlank { "0" })
     val sym = Yahoo.cleanSymbol(ticker)
     val ok = sym.isNotEmpty() && a != null && a > 0 && f != null && f >= 0 && f < a && d != null && d in 1..28 && st != null && i != null
     TwSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Sparplan anlegen" else "Sparplan bearbeiten") },
+        title = { Text(if (initial == null) tr("Sparplan anlegen") else tr("Sparplan bearbeiten")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(ticker, { ticker = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Yahoo-Symbol, z. B. EUNL.DE") })
+                OutlinedTextField(ticker, { ticker = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Yahoo-Symbol, z. B. EUNL.DE")) })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(amount, { amount = it }, Modifier.weight(1f), singleLine = true, label = { Text("Betrag") },
+                    OutlinedTextField(amount, { amount = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("Betrag")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(fee, { fee = it }, Modifier.weight(1f), singleLine = true, label = { Text("Gebühr") },
+                    OutlinedTextField(fee, { fee = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("Gebühr")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("EUR", "USD", "CHF", "GBP").forEach { c -> Chip(c, c == cur) { cur = c } }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(day, { day = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), singleLine = true, label = { Text("Tag (1–28)") },
+                    OutlinedTextField(day, { day = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), singleLine = true, label = { Text(tr("Tag (1–28)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(start, { start = it }, Modifier.weight(1.4f), singleLine = true, label = { Text("Start JJJJ-MM-TT") })
+                    OutlinedTextField(start, { start = it }, Modifier.weight(1.4f), singleLine = true, label = { Text(tr("Start JJJJ-MM-TT")) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(inc, { inc = it }, Modifier.weight(1f), singleLine = true, label = { Text("Dynamik % p. a.") },
+                    OutlinedTextField(inc, { inc = it }, Modifier.weight(1f), singleLine = true, label = { Text(tr("Dynamik % p. a.")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(pause, { pause = it }, Modifier.weight(1.4f), singleLine = true, label = { Text("Pause, z. B. 7, 8") })
+                    OutlinedTextField(pause, { pause = it }, Modifier.weight(1.4f), singleLine = true, label = { Text(tr("Pause, z. B. 7, 8")) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Aktiv", style = TwType.Body, color = TwColors.Text, modifier = Modifier.weight(1f))
+                    Text(tr("Aktiv"), style = TwType.Body, color = TwColors.Text, modifier = Modifier.weight(1f))
                     Switch(active, { active = it })
                 }
-                if (initial != null && onDelete != null) TextButton(onClick = onDelete) { Text("Sparplan löschen", color = TwColors.Down) }
+                if (initial != null && onDelete != null) TextButton(onClick = onDelete) { Text(tr("Sparplan löschen"), color = TwColors.Down) }
             }
         },
         confirmButton = {
@@ -164,9 +165,9 @@ private fun PlanSheet(initial: SavingsPlan?, state: AppState, onDismiss: () -> U
                     day = d!!, start = st!!.toString(), lastBooked = initial?.lastBooked ?: "", active = active,
                     increase = i!!.coerceIn(-50.0, 100.0), pause = SavingsPlans.formatPause(SavingsPlans.pauseMonths(pause)),
                 ))
-            }) { Text("Speichern") }
+            }) { Text(tr("Speichern")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Abbrechen")) } },
     )
 }
 
@@ -191,10 +192,10 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
         val text = exportText
         if (uri != null && text != null) {
             val ok = runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
-            android.widget.Toast.makeText(context, if (ok) "Steuer-Export gespeichert" else "Speichern fehlgeschlagen", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, if (ok) tr("Steuer-Export gespeichert") else tr("Speichern fehlgeschlagen"), android.widget.Toast.LENGTH_LONG).show()
         }
     }
-    SectionHeader("Steuer-Schätzung (KESt)")
+    SectionHeader(tr("Steuer-Schätzung (KESt)"))
     TwCard {
         if (years.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -202,29 +203,29 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             }
             Spacer(Modifier.height(12.dp))
         }
-        Text("Geschätzte Nachzahlung $year", style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("Geschätzte Nachzahlung {0}", year), style = TwType.Caption, color = TwColors.Muted)
         Text(pMoney(est.taxDue, base), style = TwType.Title, color = if (est.taxDue > 0.005) TwColors.Warn else TwColors.Text)
         Spacer(Modifier.height(12.dp))
         StatGrid(listOf(
-            Triple("Gewinne aus Verkäufen", pSignedMoney(est.gains, base), TwColors.forChange(est.gains)),
-            Triple("Verluste aus Verkäufen", pSignedMoney(est.losses, base), TwColors.forChange(est.losses)),
-            Triple("Dividenden brutto", pMoney(est.dividendsGross, base), TwColors.Text),
-            Triple("Quellensteuer gezahlt", pMoney(est.withholding, base), TwColors.Text),
-            Triple("Steuerpflichtig", pSignedMoney(est.taxableBase, base), TwColors.Text),
+            Triple(tr("Gewinne aus Verkäufen"), pSignedMoney(est.gains, base), TwColors.forChange(est.gains)),
+            Triple(tr("Verluste aus Verkäufen"), pSignedMoney(est.losses, base), TwColors.forChange(est.losses)),
+            Triple(tr("Dividenden brutto"), pMoney(est.dividendsGross, base), TwColors.Text),
+            Triple(tr("Quellensteuer gezahlt"), pMoney(est.withholding, base), TwColors.Text),
+            Triple(tr("Steuerpflichtig"), pSignedMoney(est.taxableBase, base), TwColors.Text),
             Triple("KESt " + Fmt.number(est.rate * 100, 1) + " %", pMoney(est.taxGross, base), TwColors.Text),
-            Triple("Anrechenbare QSt", pMoney(est.creditApplied, base), TwColors.Text),
-            Triple("Zurückfordern (über 15 %)", pMoney(est.excess, base), if (est.excess > 0.005) TwColors.Warn else TwColors.Text),
+            Triple(tr("Anrechenbare QSt"), pMoney(est.creditApplied, base), TwColors.Text),
+            Triple(tr("Zurückfordern (über 15 %)"), pMoney(est.excess, base), if (est.excess > 0.005) TwColors.Warn else TwColors.Text),
         ))
-        if (est.saleFees > 0.005) Text("Verkaufsgebühren (${pMoney(est.saleFees, base)}) sind nicht abzugsfähig und schon dazugerechnet.",
+        if (est.saleFees > 0.005) Text(tr("Verkaufsgebühren ({0}) sind nicht abzugsfähig und schon dazugerechnet.", pMoney(est.saleFees, base)),
             style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 8.dp))
-        if (est.lossUnused > 0.005) Text("Netto-Verlust ${pMoney(est.lossUnused, base)}: kein Vortrag ins nächste Jahr, aber Verlustausgleich mit anderen Kapitalerträgen bei der Veranlagung.",
+        if (est.lossUnused > 0.005) Text(tr("Netto-Verlust {0}: kein Vortrag ins nächste Jahr, aber Verlustausgleich mit anderen Kapitalerträgen bei der Veranlagung.", pMoney(est.lossUnused, base)),
             style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(top = 8.dp))
         if (est.byTicker.size >= 2) {
             val best = est.byTicker.maxByOrNull { it.third }
             val worst = est.byTicker.minByOrNull { it.third }
             if (best != null && worst != null && best.first != worst.first) {
                 Spacer(Modifier.height(10.dp))
-                Text("Beste Verkäufe: ${best.first} ${pSignedMoney(best.third, base)}  ·  Schwächste: ${worst.first} ${pSignedMoney(worst.third, base)}",
+                Text(tr("Beste Verkäufe: {0} {1}  ·  Schwächste: {2} {3}", best.first, pSignedMoney(best.third, base), worst.first, pSignedMoney(worst.third, base)),
                     style = TwType.Caption, color = TwColors.Muted)
             }
         }
@@ -233,7 +234,7 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             est.byTicker.forEach { (sym, n, r) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text(sym, style = TwType.Label, color = TwColors.Text, modifier = Modifier.weight(1f))
-                    Text("$n Verk.", style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(end = 12.dp))
+                    Text(tr("{0} Verk.", n), style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(end = 12.dp))
                     Text(pSignedMoney(r, base), style = TwType.Label, color = TwColors.forChange(r))
                 }
             }
@@ -247,41 +248,41 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             }
             val h = Kest.yearEndHints(est, pos)
             Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
-            Text("JAHRESENDE", style = TwType.Overline, color = TwColors.Muted)
+            Text(tr("JAHRESENDE"), style = TwType.Overline, color = TwColors.Muted)
             Spacer(Modifier.height(6.dp))
             when (h.mode) {
-                "Losses" -> if (h.items.isEmpty()) Text("Es gibt Steuer, aber keine offene Position mit Buchverlust, die sie senken könnte.", style = TwType.Caption, color = TwColors.Muted)
+                "Losses" -> if (h.items.isEmpty()) Text(tr("Es gibt Steuer, aber keine offene Position mit Buchverlust, die sie senken könnte."), style = TwType.Caption, color = TwColors.Muted)
                 else {
-                    Text("Verluste realisieren würde die Steuer um höchstens ${pMoney(h.saving, base)} senken:", style = TwType.Caption, color = TwColors.Muted)
-                    h.items.take(6).forEach { HintRow(it.symbol, "Buchverlust " + pSignedMoney(it.unrealized, base), "−" + pMoney(it.effect, base)) }
+                    Text(tr("Verluste realisieren würde die Steuer um höchstens {0} senken:", pMoney(h.saving, base)), style = TwType.Caption, color = TwColors.Muted)
+                    h.items.take(6).forEach { HintRow(it.symbol, tr("Buchverlust ") + pSignedMoney(it.unrealized, base), "−" + pMoney(it.effect, base)) }
                 }
                 "Gains" -> {
-                    Text("Der Netto-Verlust von ${pMoney(h.room, base)} verfällt am Jahresende. Gewinne bis zu dieser Höhe wären steuerfrei:", style = TwType.Caption, color = TwColors.Muted)
-                    if (h.items.isEmpty()) Text("keine offene Position mit Buchgewinn.", style = TwType.Caption, color = TwColors.Faint)
-                    h.items.take(6).forEach { HintRow(it.symbol, "Buchgewinn " + pSignedMoney(it.unrealized, base), "bis " + pMoney(it.effect, base)) }
+                    Text(tr("Der Netto-Verlust von {0} verfällt am Jahresende. Gewinne bis zu dieser Höhe wären steuerfrei:", pMoney(h.room, base)), style = TwType.Caption, color = TwColors.Muted)
+                    if (h.items.isEmpty()) Text(tr("keine offene Position mit Buchgewinn."), style = TwType.Caption, color = TwColors.Faint)
+                    h.items.take(6).forEach { HintRow(it.symbol, tr("Buchgewinn ") + pSignedMoney(it.unrealized, base), tr("bis ") + pMoney(it.effect, base)) }
                 }
-                else -> Text("Steuerbasis ist null: ein Verkauf ändert vorerst nichts.", style = TwType.Caption, color = TwColors.Muted)
+                else -> Text(tr("Steuerbasis ist null: ein Verkauf ändert vorerst nichts."), style = TwType.Caption, color = TwColors.Muted)
             }
-            Text("Ein Rückkauf kurz nach dem Verkauf kann als Scheingeschäft gewertet werden.", style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 6.dp))
+            Text(tr("Ein Rückkauf kurz nach dem Verkauf kann als Scheingeschäft gewertet werden."), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 6.dp))
         }
         if (all.size > 1) {
             Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
-            Text("ALLE JAHRE", style = TwType.Overline, color = TwColors.Muted)
+            Text(tr("ALLE JAHRE"), style = TwType.Overline, color = TwColors.Muted)
             all.filter { it.taxableBase != 0.0 || it.taxDue != 0.0 }.reversed().forEach { e ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Text(e.year.toString(), style = TwType.Label, color = TwColors.Muted, modifier = Modifier.width(48.dp))
-                    Text("Basis " + pSignedMoney(e.taxableBase, base), style = TwType.Caption, color = TwColors.Text, modifier = Modifier.weight(1f))
+                    Text(tr("Basis ") + pSignedMoney(e.taxableBase, base), style = TwType.Caption, color = TwColors.Text, modifier = Modifier.weight(1f))
                     Text(pMoney(e.taxDue, base), style = TwType.Label, color = if (e.taxDue > 0.005) TwColors.Warn else TwColors.Text)
                 }
             }
-            Text("Summe Nachzahlung " + pMoney(all.sumOf { it.taxDue }, base), style = TwType.Label, modifier = Modifier.padding(top = 4.dp))
+            Text(tr("Summe Nachzahlung ") + pMoney(all.sumOf { it.taxDue }, base), style = TwType.Label, modifier = Modifier.padding(top = 4.dp))
         }
         val costs = remember(state.transactions, year, base, fxh, state.fx) { Costs.report(state.transactions, year, conv) }
         if (costs.trades > 0 && costs.fees > 0.005) {
             Spacer(Modifier.height(12.dp)); Hairline(); Spacer(Modifier.height(10.dp))
-            Text("HANDELSKOSTEN $year", style = TwType.Overline, color = TwColors.Muted)
+            Text(tr("HANDELSKOSTEN {0}", year), style = TwType.Overline, color = TwColors.Muted)
             Spacer(Modifier.height(6.dp))
-            Text("${pMoney(costs.fees, base)} Gebühren bei ${costs.trades} Trades (Ø ${pMoney(costs.avgFee, base)}), ${Fmt.number(costs.feePct, 2)} % vom Umsatz.",
+            Text(tr("{0} Gebühren bei {1} Trades (Ø {2}), {3} % vom Umsatz.", pMoney(costs.fees, base), costs.trades, pMoney(costs.avgFee, base), Fmt.number(costs.feePct, 2)),
                 style = TwType.Caption, color = TwColors.Text)
             costs.byTicker.take(4).forEach {
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -292,17 +293,17 @@ fun KestCard(state: AppState, fxh: FxHistory?) {
             }
             if (costs.byBroker.size > 1) Text(costs.byBroker.joinToString("  ·  ") { "${it.first} ${pMoney(it.second, base)}" },
                 style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(top = 4.dp))
-            if (costs.expensive.isNotEmpty()) Text("Teuer (Gebühr ab 1 % des Werts): " +
+            if (costs.expensive.isNotEmpty()) Text(tr("Teuer (Gebühr ab 1 % des Werts): ") +
                 costs.expensive.take(4).joinToString { "${it.first} ${it.second} ${Fmt.number(it.third, 1)} %" } +
-                ". Größere, seltenere Käufe sparen Gebühren.", style = TwType.Caption, color = TwColors.Warn, modifier = Modifier.padding(top = 4.dp))
+                tr(". Größere, seltenere Käufe sparen Gebühren."), style = TwType.Caption, color = TwColors.Warn, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
-        SecondaryButton("$year als CSV exportieren", {
+        SecondaryButton(tr("{0} als CSV exportieren", year), {
             exportText = Kest.csv(Kest.realized(state.transactions, year, base, conv), est)
-            saver.launch("Steuer_$year.csv")
+            saver.launch(tr("Steuer_{0}.csv", year))
         }, Modifier.fillMaxWidth())
-        Text("Nur eine Schätzung, keine Steuerberatung (Durchschnittskosten, Wechselkurs am Buchungstag" +
-            (if (fxh == null) ", solange die Analyse nicht geladen ist mit heutigen Kursen" else "") + "). Gebühren beim Kauf stecken im Einstand.",
+        Text(tr("Nur eine Schätzung, keine Steuerberatung (Durchschnittskosten, Wechselkurs am Buchungstag") +
+            (if (fxh == null) tr(", solange die Analyse nicht geladen ist mit heutigen Kursen") else "") + tr("). Gebühren beim Kauf stecken im Einstand."),
             style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 10.dp))
     }
 }

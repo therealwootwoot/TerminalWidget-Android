@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.work.*
 import com.terminalwidget.core.*
@@ -67,7 +68,7 @@ object CloudManager {
             if (!online || !Store(context).prefs.getBoolean("cloud.connected", false)) return@withLock offline
             try {
                 val server = Supabase.resume(context)
-                val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
+                val head = server.head() ?: throw SyncFailure(tr("Kein Cloud-Stand. Erstimport am PC erforderlich."))
                 val now = System.currentTimeMillis()
                 val file = desktopFile(context)
                 val document = if (saved?.second?.revision == head) String(file.readFully()).substringAfter('\n') else server.read(head)
@@ -86,9 +87,9 @@ object CloudManager {
             } catch (e: SyncFailure) {
                 offline.copy(error = e.reason)
             } catch (_: IOException) {
-                offline.copy(error = "Cloud nicht erreichbar.")
+                offline.copy(error = tr("Cloud nicht erreichbar."))
             } catch (_: Exception) {
-                offline.copy(error = "Desktop-Stand nicht lesbar. Prüfsumme oder Schema 43 passt nicht.")
+                offline.copy(error = tr("Desktop-Stand nicht lesbar. Prüfsumme oder Schema 43 passt nicht."))
             }
         }
     }
@@ -138,9 +139,9 @@ object CloudManager {
     }
 
     enum class Setup(val progress: String, val success: String) {
-        TEST("Verbindung wird geprüft …", "Projekt und Schlüssel erreichbar. Konto und Datenzugriff werden beim Anmelden geprüft."),
-        SEND("Code wird angefordert …", "Falls das Konto existiert, bitte die E-Mail prüfen."),
-        RESET("Code wird geprüft …", "Passwort geändert. Bitte neu anmelden."),
+        TEST(tr("Verbindung wird geprüft …"), tr("Projekt und Schlüssel erreichbar. Konto und Datenzugriff werden beim Anmelden geprüft.")),
+        SEND(tr("Code wird angefordert …"), tr("Falls das Konto existiert, bitte die E-Mail prüfen.")),
+        RESET(tr("Code wird geprüft …"), tr("Passwort geändert. Bitte neu anmelden.")),
     }
 
     suspend fun setup(context: Context, step: Setup, project: String, key: String, email: String,
@@ -157,7 +158,7 @@ object CloudManager {
     }
 
     suspend fun login(context: Context, url: String, key: String, email: String, password: String, depot: String) =
-        execute(context, false, "Konto wird angemeldet …") {
+        execute(context, false, tr("Konto wird angemeldet …")) {
             val server = Supabase.login(context, projectOrigin(url), key.trim(), depot.trim().ifEmpty { "main" }, email.trim(), password)
             val p = Store(context).prefs
             synchronized(Store.dataLock) {
@@ -175,20 +176,29 @@ object CloudManager {
         }
 
     suspend fun sync(context: Context, background: Boolean = false, approval: Approval? = null) =
-        execute(context, background, if (approval == null) "Revision wird geprüft …" else "Auswahl wird geprüft und angewendet …") {
+        execute(context, background, if (approval == null) tr("Revision wird geprüft …") else tr("Auswahl wird geprüft und angewendet …")) {
             reconcile(context, Supabase.resume(context), !background && approval == null, approval, Store(context).prefs.getBoolean("cloud.auto", false))
         }
 
     /** What the last cycle has to say about single depots, shown after "Synchronisiert". */
     private var depotNote = ""
+    private var sent = emptyList<String>()
+    private var received = emptyList<String>()
+
+    private fun remember(context: Context, auto: Boolean, ok: Boolean, text: String) {
+        val store = Store(context)
+        store.syncLog = SyncLog.add(store.syncLog, SyncEntry(System.currentTimeMillis(), store.deviceName, auto, ok,
+            store.prefs.getLong("cloud.revision", 0), sent, received, text))
+    }
 
     private suspend fun reconcile(context: Context, server: Supabase, preview: Boolean, approval: Approval?, auto: Boolean = false): SyncPlan? {
-        if (preview) status.value = status.value.copy(message = "Cloud und lokale Bereiche werden verglichen …")
+        if (preview) status.value = status.value.copy(message = tr("Cloud und lokale Bereiche werden verglichen …"))
         val run = DepotSync(context, server, server.account, server.depot)
         try {
             return run.run(preview, approval, auto)
         } finally {
             depotNote = run.problems.joinToString(" ")
+            sent = run.up.toList(); received = run.down.toList()
             if (run.changed) {
                 installed.value++
                 com.terminalwidget.app.widget.TickerWidget.updateAll(context)
@@ -206,12 +216,13 @@ object CloudManager {
                 status.value = status.value.copy(busy = true, review = null, message = progress)
                 var completed = false
                 var retry = false
+                sent = emptyList(); received = emptyList(); depotNote = ""
                 var plan: SyncPlan? = null
                 try {
                     val message = try {
                         plan = operation()
                         completed = true
-                        if (plan == null) setupMessage ?: listOf("Synchronisiert", depotNote).filter { it.isNotEmpty() }.joinToString(". ") else "Bitte Vorschau prüfen"
+                        if (plan == null) setupMessage ?: listOf(tr("Synchronisiert"), depotNote).filter { it.isNotEmpty() }.joinToString(". ") else tr("Bitte Vorschau prüfen")
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Supabase.Companion.RateLimit) {
@@ -219,16 +230,19 @@ object CloudManager {
                         e.hint
                     } catch (e: IOException) {
                         retry = true
-                        "Netzwerk, Server oder Speicher nicht verfügbar. Änderungen bleiben lokal."
+                        tr("Netzwerk, Server oder Speicher nicht verfügbar. Änderungen bleiben lokal.")
                     } catch (e: SyncFailure) {
                         e.reason
                     } catch (_: Exception) {
-                        "Daten, Sitzung oder Prüfsumme ungültig. Schema 43 und lokale Daten prüfen."
+                        tr("Daten, Sitzung oder Prüfsumme ungültig. Schema 43 und lokale Daten prüfen.")
                     }
                     val edit = p.edit().putString("cloud.message", message)
                         .putInt("cloud.retries", if (retry) p.getInt("cloud.retries", 0) + 1 else 0)
                     if (completed && setupMessage == null) edit.putBoolean("cloud.review", plan != null)
                     edit.apply()
+                    if (setupMessage == null) remember(context, background, completed, if (completed && plan == null) depotNote else message)
+                    if (background && plan != null) Notifier.info(context, NoteKind.SYNC, tr("Cloud-Abgleich wartet"),
+                        tr("Beide Seiten haben sich geändert. Bitte die Vorschau prüfen."), id = 9300, tab = "sync", button = tr("Vorschau prüfen"))
                 } finally {
                     status.value = status.value.copy(busy = false, review = plan)
                     observe(context)

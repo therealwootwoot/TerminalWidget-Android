@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -44,7 +45,7 @@ fun PrivacyToggle(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     Icon(
         if (Privacy.hidden) TwIcons.EyeOff else TwIcons.Eye,
-        if (Privacy.hidden) "Beträge anzeigen" else "Beträge ausblenden",
+        if (Privacy.hidden) tr("Beträge anzeigen") else tr("Beträge ausblenden"),
         tint = TwColors.Muted,
         modifier = modifier.clip(CircleShape).pressable({ Privacy.toggle(ctx) }).padding(13.dp).size(22.dp),
     )

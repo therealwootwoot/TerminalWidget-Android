@@ -36,7 +36,7 @@ object SavingsPlans {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val MONTHS = mapOf("jan" to 1, "feb" to 2, "mar" to 3, "mrz" to 3, "mär" to 3, "apr" to 4, "mai" to 5, "may" to 5, "jun" to 6, "jul" to 7,
         "aug" to 8, "sep" to 9, "okt" to 10, "oct" to 10, "nov" to 11, "dez" to 12, "dec" to 12)
-    private val NAMES = listOf("", "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
+    private val NAMES = listOf("", "Jan", "Feb", tr("Mär"), "Apr", tr("Mai"), "Jun", "Jul", "Aug", "Sep", tr("Okt"), "Nov", tr("Dez"))
 
     /** "7, 8" / "Jul Aug" / "juli,dez" -> [7, 8] / [7, 12] (ConvertTo-PauseMonths). */
     fun pauseMonths(text: String): List<Int> {
@@ -104,7 +104,7 @@ object SavingsPlans {
         val sh = (amt - p.fee) / price
         if (!sh.isFinite() || sh <= 0 || !p.fee.isFinite() || p.fee < 0) return null
         return Transaction(id, date.toString(), p.ticker, Transaction.BUY, sh, price, p.fee, p.currency,
-            note = "Sparplan " + Fmt.number(amt, 2) + " " + p.currency, broker = broker)
+            note = tr("Sparplan ") + Fmt.number(amt, 2) + " " + p.currency, broker = broker)
     }
 
     /** Result of one booking round over all plans ([run]). */
@@ -147,7 +147,7 @@ object SavingsPlans {
         val waiting = LinkedHashMap<String, String>()
         for (p in plans.filter { it.id in due }) {
             val h = histories[p.id]
-            if (h == null) { retry = true; waiting[p.id] = "Kursdaten nicht geladen – neuer Versuch bei der nächsten Aktualisierung"; continue }
+            if (h == null) { retry = true; waiting[p.id] = tr("Kursdaten nicht geladen – neuer Versuch bei der nächsten Aktualisierung"); continue }
             val broker = tx.lastOrNull { it.ticker == p.ticker && it.broker.isNotBlank() }?.broker ?: ""
             var last = p.lastBooked
             for (d in due.getValue(p.id)) {
@@ -158,9 +158,9 @@ object SavingsPlans {
                 val reason = blockReason(p, h, pos)
                 if (reason != null) { waiting[p.id] = reason; break }
                 val close = closeOnOrBefore(h.dates, h.closes, d.toString())?.second
-                if (close == null) { waiting[p.id] = "Kein Schlusskurs für ${d.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}"; break }
+                if (close == null) { waiting[p.id] = tr("Kein Schlusskurs für {0}", d.format(I18n.dates("dd.MM.yyyy"))); break }
                 val t = booking(p, d, close, id, broker)
-                if (t == null) { waiting[p.id] = "Betrag abzüglich Gebühr ist nicht positiv"; break }
+                if (t == null) { waiting[p.id] = tr("Betrag abzüglich Gebühr ist nicht positiv"); break }
                 val withR = Bookings.withRealized(tx, t)
                 tx = tx + withR
                 pos = Bookings.applyToPositions(pos, withR, fx)
@@ -177,10 +177,10 @@ object SavingsPlans {
      * deferred instead of booked at today's rate; a buy must not reprice a foreign holding or cover a short.
      */
     private fun blockReason(p: SavingsPlan, h: DailyHistory, positions: List<Position>): String? {
-        if (h.currency != p.currency) return "Kurs in ${h.currency}, Sparplan in ${p.currency} – bitte Planwährung anpassen"
+        if (h.currency != p.currency) return tr("Kurs in {0}, Sparplan in {1} – bitte Planwährung anpassen", h.currency, p.currency)
         val held = positions.firstOrNull { it.ticker == p.ticker } ?: return null
-        if (held.shares < 0) return "Leerverkauf-Position im Depot – Kauf wird nicht gebucht"
-        if (held.currency != p.currency) return "Position wird in ${held.currency} geführt, Sparplan in ${p.currency}"
+        if (held.shares < 0) return tr("Leerverkauf-Position im Depot – Kauf wird nicht gebucht")
+        if (held.currency != p.currency) return tr("Position wird in {0} geführt, Sparplan in {1}", held.currency, p.currency)
         return null
     }
 

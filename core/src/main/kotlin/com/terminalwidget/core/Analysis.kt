@@ -393,7 +393,7 @@ object Analysis {
         val sum = LinkedHashMap<String, Double>()
         for ((k, v) in items) {
             if (v <= 0 || v.isNaN()) continue
-            val key = k.ifBlank { "Unbekannt" }
+            val key = k.ifBlank { tr("Unbekannt") }
             sum[key] = (sum[key] ?: 0.0) + v
         }
         val total = sum.values.sum()

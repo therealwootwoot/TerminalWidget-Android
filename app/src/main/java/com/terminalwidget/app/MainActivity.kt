@@ -1,5 +1,6 @@
 package com.terminalwidget.app
 
+import com.terminalwidget.core.tr
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -87,6 +88,7 @@ import com.terminalwidget.app.ui.TwSheet
 import com.terminalwidget.app.ui.YearsView
 import com.terminalwidget.app.widget.RefreshWorker
 import com.terminalwidget.core.Alert
+import com.terminalwidget.core.BackupFile
 import com.terminalwidget.core.Position
 import com.terminalwidget.core.Transaction
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,14 +108,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(260).start()
             sp.view.animate().alpha(0f).setStartDelay(80).setDuration(260).withEndAction { sp.remove() }.start()
         }
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(TwColors.Header.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(TwColors.Header.toArgb()),
-        )
+        Display.load(this)
+        systemBars()
         super.onCreate(savedInstanceState)
         RefreshWorker.schedule(this)
         com.terminalwidget.app.data.ReportWorker.schedule(this)
-        Display.load(this)
         com.terminalwidget.app.ui.Privacy.load(this)
         Notifier.ensureChannel(this)
         if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -126,6 +125,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // the view model survives rotation but not a restart of the process, so a restored app locks again
         locked.value = vm.appLock.value && !vm.unlocked
         setContent {
+            LaunchedEffect(Display.shade) { systemBars() }
             TerminalTheme {
                 val isLocked by locked.collectAsState()
                 val target by requested.collectAsState()
@@ -151,6 +151,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
     }
 
+    /** Status and navigation bar follow the colour scheme: dark icons on the light one. */
+    private fun systemBars() {
+        val color = TwColors.Header.toArgb()
+        val style = if (Display.light) SystemBarStyle.light(color, android.graphics.Color.BLACK) else SystemBarStyle.dark(color)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(TwColors.Bg.toArgb()))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         follow(intent)
@@ -167,7 +175,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         /**
          * Where to go: watchlist, market, events, alerts, depot, booking (new booking), backup, ibkr, or with a value
          * "chart:SYMBOL", "depot:ID" and "bookings:ID" (an empty ID is the main depot). Used by widgets, notifications
-         * and res/xml/shortcuts.xml.
+         * and res/xml/shortcuts.xml. The search also uses home, economy, "section:NAME" (part of the depot tab),
+         * "settings:PAGE", "list:ID", "alert:ID" and "booking:ID"; sync and notes are pages of the settings.
          */
         const val EXTRA_TAB = "tab"
         /** id of the notification whose button was pressed */
@@ -194,7 +203,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             })
         prompt.authenticate(
             androidx.biometric.BiometricPrompt.PromptInfo.Builder()
-                .setTitle("TerminalWidget entsperren")
+                .setTitle(tr("TerminalWidget entsperren"))
                 .setAllowedAuthenticators(auth)
                 .build(),
         )
@@ -217,17 +226,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 }
 
 private val NavItems = listOf(
-    "Start" to TwIcons.Widget,
-    "Listen" to TwIcons.Watchlist,
-    "Depot" to com.terminalwidget.app.ui.TwIcons.Depot,
-    "Markt" to com.terminalwidget.app.ui.TwIcons.Globe,
-    "Alarme" to com.terminalwidget.app.ui.TwIcons.Bell,
+    tr("Start") to TwIcons.Widget,
+    tr("Listen") to TwIcons.Watchlist,
+    tr("Depot") to com.terminalwidget.app.ui.TwIcons.Depot,
+    tr("Markt") to com.terminalwidget.app.ui.TwIcons.Globe,
+    tr("Alarme") to com.terminalwidget.app.ui.TwIcons.Bell,
 )
 
-internal enum class Tab(val title: String) { Dashboard("Übersicht"), Watchlist("Watchlist"), Depot("Depot"), Market("Märkte"), Alerts("Alarme"), Settings("Einstellungen") }
+internal enum class Tab(val title: String) { Dashboard(tr("Übersicht")), Watchlist("Watchlist"), Depot(tr("Depot")), Market(tr("Märkte")), Alerts(tr("Alarme")), Settings(tr("Einstellungen")) }
 
 /** Sections of the depot tab. */
-private enum class DepotSection(val title: String) { Positions("Positionen"), Analysis("Analyse"), Dividends("Dividenden"), Bookings("Buchungen"), Plans("Sparpläne"), Rebalance("Rebalancing"), Cash("Cash"), Years("Jahre & Steuer") }
+private enum class DepotSection(val title: String) { Positions(tr("Positionen")), Analysis(tr("Analyse")), Dividends(tr("Dividenden")), Bookings(tr("Buchungen")), Plans(tr("Sparpläne")), Rebalance("Rebalancing"), Cash("Cash"), Years(tr("Jahre & Steuer")) }
 
 /** Booking editor target. */
 private data class TxTarget(val tx: Transaction?, val presetTicker: String?)
@@ -255,6 +264,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     var beforeSettings by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<EditTarget?>(null) }
     var alertEdit by remember { mutableStateOf<AlertTarget?>(null) }
     var depotSection by rememberSaveable { mutableStateOf(DepotSection.Positions) }
@@ -278,6 +289,20 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         }
         requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
         if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = 2; detail = null; vm.ibkrOpenPending() }
+        if (requestedTab == "home") { tab = Tab.Dashboard; detail = null }
+        if (requestedTab == "economy") { tab = Tab.Market; page = 2; detail = null }
+        val settingsTarget = when (requestedTab) { "sync" -> 1; "notes" -> 3; else -> requestedTab?.takeIf { it.startsWith("settings:") }?.substringAfter(':')?.toIntOrNull() }
+        settingsTarget?.let { if (tab != Tab.Settings) beforeSettings = tab; tab = Tab.Settings; settingsPage = it.coerceIn(0, 5); detail = null }
+        requestedTab?.takeIf { ':' in it }?.let { target ->
+            val id = target.substringAfter(':')
+            when (target.substringBefore(':')) {
+                "section" -> DepotSection.entries.firstOrNull { it.name == id }?.let { tab = Tab.Depot; depotSection = it; detail = null }
+                "list" -> { vm.switchList(id); tab = Tab.Watchlist; detail = null }
+                "alert" -> { tab = Tab.Alerts; detail = null; state.alerts.firstOrNull { it.id == id }?.let { alertEdit = AlertTarget(it, null) } }
+                "booking" -> { tab = Tab.Depot; depotSection = DepotSection.Bookings; detail = null; state.transactions.firstOrNull { it.id == id }?.let { txEdit = TxTarget(it, null) } }
+            }
+        }
+        if (requestedTab != null) searching = false
         vm.ibkrConnRefresh()
         vm.backupConnRefresh()
         openTab.value = null
@@ -293,9 +318,8 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         if (uri != null) vm.syncFolder(uri)
     }
     LaunchedEffect(Unit) { vm.syncOnStart() }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) vm.exportBackup(uri)
-    }
+    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.Form.JSON.mime), vm::exportBackup)
+    val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.Form.ZIP.mime), vm::exportBackup)
 
     LaunchedEffect(state.message) {
         state.message?.let { snack.showSnackbar(it); vm.clearMessage() }
@@ -303,7 +327,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     val undo by vm.undo.collectAsState()
     LaunchedEffect(undo) {
         val u = undo ?: return@LaunchedEffect
-        val r = snack.showSnackbar(u.text, actionLabel = "Rückgängig", duration = androidx.compose.material3.SnackbarDuration.Short)
+        val r = snack.showSnackbar(u.text, actionLabel = tr("Rückgängig"), duration = androidx.compose.material3.SnackbarDuration.Short)
         if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) u.undo()
         vm.clearUndo()
     }
@@ -321,8 +345,9 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         if (detail != null) vm.startChartLive()
         onStopOrDispose { vm.stopChartLive() }
     }
-    BackHandler(enabled = detail != null) { detail = null }
-    BackHandler(enabled = detail == null && tab != Tab.Dashboard) { tab = if (tab == Tab.Settings) beforeSettings else Tab.Dashboard }
+    BackHandler(enabled = detail != null && !searching) { detail = null }
+    BackHandler(enabled = searching) { searching = false }
+    BackHandler(enabled = !searching && detail == null && tab != Tab.Dashboard) { tab = if (tab == Tab.Settings) beforeSettings else Tab.Dashboard }
 
     val screen: Screen = detail?.let { Screen.Detail(it) } ?: Screen.TabScreen(tab)
     val fabVisible = detail == null && when (tab) {
@@ -333,10 +358,13 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     // re-read every 30 s so "vor 7 Min" keeps running while nothing new arrives
     val nowTick by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) } }
     val updated = com.terminalwidget.core.Freshness.label(state.lastUpdate, nowTick) { t ->
-        java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(t))
+        java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern("HH:mm"), com.terminalwidget.core.I18n.locale).format(java.util.Date(t))
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    // the search takes the place of the app; the holder keeps scroll positions for the way back
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    if (searching) com.terminalwidget.app.ui.SearchScreen(state, onClose = { searching = false }, onOpen = { openTab.value = it }, onOnline = { searching = false; adding = true })
+    else holder.SaveableStateProvider("app") { BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val rail = (maxWidth >= 680.dp || (maxHeight < 480.dp && maxWidth >= 560.dp)) && detail == null
         Row(Modifier.fillMaxSize()) {
             if (rail) com.terminalwidget.app.ui.SideBar(tab.ordinal, NavItems) { tab = Tab.entries[it] }
@@ -361,6 +389,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             settingsPage = 0
                             tab = Tab.Settings
                         }) else null,
+                        onSearch = { searching = true },
                         refreshing = state.refreshing || (d != null && chart.loading),
                         onRefresh = { vm.refresh(); detail?.let { vm.openChart(it) }; if (tab == Tab.Market) vm.loadMarket(true); if (tab == Tab.Dashboard && Display.style.modules.any { it == Module.MARKET || it == Module.REGIME }) vm.loadMarket(true, overview = true, sectors = Module.REGIME in Display.style.modules) },
                     )
@@ -430,7 +459,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                     onMeta = { metaEdit = it })
                             }
                             Tab.Market -> Column(Modifier.fillMaxSize()) {
-                                com.terminalwidget.app.ui.TabStrip(listOf("Märkte", "Termine", "US-Konjunktur"), page, { page = it })
+                                com.terminalwidget.app.ui.TabStrip(listOf(tr("Märkte"), tr("Termine"), tr("US-Konjunktur")), page, { page = it })
                                 Spacer(Modifier.height(10.dp))
                                 if (page == 0) {
                                     val mk by vm.market.collectAsState()
@@ -484,7 +513,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                                         DepotSection.Analysis -> {
                                             var anPage by rememberSaveable { mutableStateOf(0) }
                                             Column {
-                                                com.terminalwidget.app.ui.Segmented(listOf("Entwicklung", "Risiko", "Rückblick"), anPage, { anPage = it },
+                                                com.terminalwidget.app.ui.Segmented(listOf(tr("Entwicklung"), tr("Risiko"), tr("Rückblick")), anPage, { anPage = it },
                                                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
                                                 when (anPage) {
                                                     0 -> {
@@ -504,7 +533,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             }
                             Tab.Settings -> SettingsScreen(state, page = settingsPage, onPage = { settingsPage = it }, onBase = vm::setBase, onImport = { importer.launch(arrayOf("application/json", "text/*", "*/*")) },
                                 onWidgetList = vm::setWidgetList,
-                                onExport = { exporter.launch("terminalwidget-sicherung-${java.time.LocalDate.now()}.json") },
+                                onExport = { saving = true },
                                 ibkr = {
                                     val conn by vm.ibkrConn.collectAsState()
                                     IbkrSection(ibkr, conn, onFetch = vm::ibkrFetch,
@@ -536,8 +565,15 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 }
             }
         }
-    }
+    } }
 
+    if (saving) com.terminalwidget.app.ui.BackupSheet(onDismiss = { saving = false }) { form, pass ->
+        saving = false
+        (if (form == BackupFile.Form.ZIP) exportZip else exportJson).launch(vm.planExport(form, pass))
+    }
+    vm.lockedBackup.collectAsState().value?.let { l ->
+        com.terminalwidget.app.ui.UnlockBackupSheet(l.wrong, l.busy, onDismiss = { vm.unlockBackup(null) }, onOpen = vm::unlockBackup)
+    }
     if (adding) {
         AddSymbolDialog(vm, onDismiss = { adding = false }, onPick = { vm.addSymbol(it); adding = false })
     }
@@ -554,10 +590,10 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     if (pendingBackup != null) {
         TwSheet(
             onDismissRequest = { vm.confirmBackup(false) },
-            title = { Text("Sicherung laden?") },
-            text = { Text("Watchlist, Depots, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.") },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(true) }) { Text("Ersetzen") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(false) }) { Text("Abbrechen") } },
+            title = { Text(tr("Sicherung laden?")) },
+            text = { Text((remember(pendingBackup) { com.terminalwidget.app.data.Backup.origin(pendingBackup.orEmpty()) }.takeIf { it.isNotEmpty() }?.let { "$it\n\n" } ?: "") + tr("Watchlist, Depots, Buchungen, Alarme, Cash-Konto und Einstellungen werden durch die Sicherung ersetzt. Der jetzige Stand wird vorher in der App zwischengespeichert.")) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(true) }) { Text(tr("Ersetzen")) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { vm.confirmBackup(false) }) { Text(tr("Abbrechen")) } },
         )
     }
     metaEdit?.let { sym ->

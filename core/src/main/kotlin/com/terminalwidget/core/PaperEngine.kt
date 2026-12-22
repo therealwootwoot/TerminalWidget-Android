@@ -53,10 +53,10 @@ object PaperEngine {
 
     /** Null when the price may be used, else the desktop's reason (Get-PaperQuoteError). Times in the same unit. */
     fun quoteError(price: Double, asOf: Long, now: Long, maxAge: Long, tradable: Boolean = true): String? = when {
-        !tradable -> "Markt nicht handelbar"
-        !price.isFinite() || price <= 0 -> "Kein gültiger Kurs"
-        asOf <= 0 || asOf > now -> "Kurszeit fehlt oder liegt in der Zukunft"
-        now - asOf > maxAge -> "Kurs veraltet"
+        !tradable -> tr("Markt nicht handelbar")
+        !price.isFinite() || price <= 0 -> tr("Kein gültiger Kurs")
+        asOf <= 0 || asOf > now -> tr("Kurszeit fehlt oder liegt in der Zukunft")
+        now - asOf > maxAge -> tr("Kurs veraltet")
         else -> null
     }
 

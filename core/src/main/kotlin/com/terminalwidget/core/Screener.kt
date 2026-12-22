@@ -3,14 +3,14 @@ package com.terminalwidget.core
 /** Quick filters over the quotes of a watchlist (no extra requests: RSI, 52W range, change and volume are in the quotes). */
 object Screener {
     val PRESETS = listOf(
-        "" to "Alle",
+        "" to tr("Alle"),
         "oversold" to "RSI < 30",
         "overbought" to "RSI > 70",
-        "high52" to "Nahe 52W-Hoch",
-        "low52" to "Nahe 52W-Tief",
-        "up3" to "Tag ≥ +3 %",
-        "down3" to "Tag ≤ −3 %",
-        "vol" to "Volumen ≥ 2x",
+        "high52" to tr("Nahe 52W-Hoch"),
+        "low52" to tr("Nahe 52W-Tief"),
+        "up3" to tr("Tag ≥ +3 %"),
+        "down3" to tr("Tag ≤ −3 %"),
+        "vol" to tr("Volumen ≥ 2x"),
     )
 
     fun matches(key: String, q: Quote): Boolean = when (key) {

@@ -261,8 +261,7 @@ fun RollingText(text: String, style: TextStyle, color: Color = TwColors.Text, mo
 }
 
 private fun compareNumbers(a: String, b: String): Boolean {
-    fun n(s: String) = s.filter { it.isDigit() || it == ',' || it == '-' || it == '−' }.replace("−", "-").replace(",", ".").toDoubleOrNull()
-    val x = n(a); val y = n(b)
+    val x = com.terminalwidget.core.Fmt.formatted(a); val y = com.terminalwidget.core.Fmt.formatted(b)
     return x == null || y == null || x >= y
 }
 

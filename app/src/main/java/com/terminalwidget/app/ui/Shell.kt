@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -60,10 +61,10 @@ import androidx.compose.ui.unit.dp
 
 /** App bar: large title with a quiet subtitle, back arrow on detail screens, spinning refresh while loading. */
 @Composable
-fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)?, refreshing: Boolean, onRefresh: () -> Unit, onSettings: (() -> Unit)? = null) {
+fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)?, refreshing: Boolean, onRefresh: () -> Unit, onSettings: (() -> Unit)? = null, onSearch: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(TwColors.Bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (onBack != null) 4.dp else 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", onBack)
+            if (onBack != null) IconCircle(Icons.AutoMirrored.Filled.ArrowBack, tr("Zurück"), onBack)
             Column(Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp)) {
                 if (brand) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -80,8 +81,9 @@ fun TopBar(title: String, subtitle: String, brand: Boolean, onBack: (() -> Unit)
                 val spin = rememberInfiniteTransition(label = "spin")
                 spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle").value
             } else 0f
-            if (onSettings != null) IconCircle(TwIcons.More, "Einstellungen", onSettings, tint = TwColors.Muted)
-            IconCircle(Icons.Filled.Refresh, "Aktualisieren", onRefresh, Modifier.rotate(angle), tint = if (refreshing) TwColors.Accent else TwColors.Muted)
+            if (onSearch != null) IconCircle(TwIcons.Search, tr("Suchen"), onSearch, tint = TwColors.Muted)
+            if (onSettings != null) IconCircle(TwIcons.More, tr("Einstellungen"), onSettings, tint = TwColors.Muted)
+            IconCircle(Icons.Filled.Refresh, tr("Aktualisieren"), onRefresh, Modifier.rotate(angle), tint = if (refreshing) TwColors.Accent else TwColors.Muted)
         }
     }
 }
@@ -128,7 +130,7 @@ fun Fab(onClick: () -> Unit) {
         Modifier.size(58.dp).shadow(14.dp, CircleShape, ambientColor = TwColors.Accent, spotColor = TwColors.Accent)
             .clip(CircleShape).background(Brush.linearGradient(listOf(TwColors.Accent, TwColors.AccentDeep))).pressable(onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.Add, "Hinzufügen", tint = TwColors.Header, modifier = Modifier.size(26.dp)) }
+    ) { Icon(Icons.Filled.Add, tr("Hinzufügen"), tint = TwColors.Header, modifier = Modifier.size(26.dp)) }
 }
 
 /** Pull down to refresh, with the accent spinner. */

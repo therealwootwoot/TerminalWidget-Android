@@ -22,9 +22,9 @@ object Freshness {
         val min = (nowMs - lastUpdateMs) / 60_000L
         return when {
             min < 1 -> ""
-            min < 60 -> "vor $min Min"
-            min < 24 * 60 -> "vor ${min / 60} Std"
-            else -> "vor ${min / (24 * 60)} Tag" + if (min / (24 * 60) == 1L) "" else "en"
+            min < 60 -> tr("vor {0} Min", min)
+            min < 24 * 60 -> tr("vor {0} Std", min / 60)
+            else -> (min / (24 * 60)).let { if (it == 1L) tr("vor 1 Tag") else tr("vor {0} Tagen", it) }
         }
     }
 
@@ -32,7 +32,7 @@ object Freshness {
     fun label(lastUpdateMs: Long, nowMs: Long, clock: (Long) -> String): String {
         if (lastUpdateMs <= 0) return ""
         val a = ago(lastUpdateMs, nowMs)
-        return "Stand " + clock(lastUpdateMs) + if (level(lastUpdateMs, nowMs) == Level.LIVE || a.isEmpty()) "" else " · $a"
+        return tr("Stand ") + clock(lastUpdateMs) + if (level(lastUpdateMs, nowMs) == Level.LIVE || a.isEmpty()) "" else " · $a"
     }
 
     /** Seconds until a chart of [tf] is reloaded while it is open: intraday every minute, longer ranges every 5 minutes. */

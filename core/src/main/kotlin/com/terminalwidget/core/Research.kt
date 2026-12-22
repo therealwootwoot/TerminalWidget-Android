@@ -47,7 +47,7 @@ object Research {
         val hits = tokens.filter { it in positive || it in negative }.distinct()
         if (hits.isEmpty()) return null
         val score = hits.count { it in positive } * 2 - hits.size
-        return Tone(when { score > 0 -> "positiv"; score < 0 -> "negativ"; else -> "gemischt" }, hits)
+        return Tone(when { score > 0 -> tr("positiv"); score < 0 -> tr("negativ"); else -> tr("gemischt") }, hits)
     }
 
     fun profile(body: String): Profile? {
@@ -57,13 +57,13 @@ object Research {
         val detail = data["summaryDetail"] as? JsonObject
         val financial = data["financialData"] as? JsonObject
         val metrics = buildMap {
-            detail?.num("marketCap")?.let { put("Marktkapitalisierung", it) }
-            detail?.num("trailingPE")?.let { put("KGV (TTM)", it) }
-            detail?.num("forwardPE")?.let { put("KGV (Schätzung)", it) }
-            detail?.num("dividendYield")?.let { put("Dividendenrendite %", it * 100) }
-            financial?.num("profitMargins")?.let { put("Gewinnmarge %", it * 100) }
-            financial?.num("returnOnEquity")?.let { put("Eigenkapitalrendite %", it * 100) }
-            financial?.num("revenueGrowth")?.let { put("Umsatzwachstum %", it * 100) }
+            detail?.num("marketCap")?.let { put(tr("Marktkapitalisierung"), it) }
+            detail?.num("trailingPE")?.let { put(tr("KGV (TTM)"), it) }
+            detail?.num("forwardPE")?.let { put(tr("KGV (Schätzung)"), it) }
+            detail?.num("dividendYield")?.let { put(tr("Dividendenrendite %"), it * 100) }
+            financial?.num("profitMargins")?.let { put(tr("Gewinnmarge %"), it * 100) }
+            financial?.num("returnOnEquity")?.let { put(tr("Eigenkapitalrendite %"), it * 100) }
+            financial?.num("revenueGrowth")?.let { put(tr("Umsatzwachstum %"), it * 100) }
         }
         return Profile(price?.text("longName"), company?.text("sector"), company?.text("industry"),
             company?.text("country"), company?.text("longBusinessSummary"), metrics, price?.text("currency"))

@@ -1,5 +1,6 @@
 package com.terminalwidget.app.widget
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -52,7 +53,7 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
         val store = Store(context)
         val listId = store.widgetWatchlist
         val symbols = opts.symbols.ifEmpty { if (market) WidgetOptions.marketDefaults else store.watchlistOf(listId) }.take(opts.limit)
-        val title = if (market) "Märkte" else if (opts.symbols.isNotEmpty()) "Ticker" else store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
+        val title = if (market) tr("Märkte") else if (opts.symbols.isNotEmpty()) "Ticker" else store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
         val many = !market && opts.symbols.isEmpty() && store.watchlists.size > 1
         val quotes = store.quotes
         val updated = symbols.mapNotNull { quotes[it]?.time?.takeIf { t -> t > 0 } }.minOrNull()?.times(1000L) ?: 0L
@@ -78,7 +79,7 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
                     modifier = if (many) GlanceModifier.clickable(actionRunCallback<NextListAction>()) else GlanceModifier,
                 )
                 Spacer(GlanceModifier.defaultWeight())
-                val t = if (updated > 0) SimpleDateFormat(if (System.currentTimeMillis() - updated > 86400000L) "dd.MM." else "HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
+                val t = if (updated > 0) java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern(if (System.currentTimeMillis() - updated > 86400000L) "dd.MM." else "HH:mm"), com.terminalwidget.core.I18n.locale).format(Date(updated)) else "–"
                 Text(
                     "$t  ↻",
                     style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),
@@ -87,7 +88,7 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
             }
             Spacer(GlanceModifier.height(6.dp))
             if (symbols.isEmpty()) {
-                Text("Watchlist ist leer", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                Text(tr("Watchlist ist leer"), style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
             symbols.take(rows).forEach { s -> QuoteRow(opts, s, quotes[s], wide, rowHeight) }
         }

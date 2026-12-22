@@ -1,5 +1,6 @@
 package com.terminalwidget.app.widget
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -89,7 +90,7 @@ class MiniChartWidget : GlanceAppWidget() {
         val rowHeight = if (opts.compact) 42 else 52
         val n = ((size.height.value - 2 * opts.inset) / rowHeight).toInt().coerceIn(1, opts.limit)
         Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp)) {
-            if (rows.isEmpty()) Text("Watchlist ist leer", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
+            if (rows.isEmpty()) Text(tr("Watchlist ist leer"), style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
             rows.take(n).forEach { r ->
                 val open = actionStartActivity<MainActivity>(actionParametersOf(ActionParameters.Key<String>(MainActivity.EXTRA_TAB) to "chart:${r.symbol}"))
                 Row(GlanceModifier.fillMaxWidth().height(rowHeight.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
@@ -97,7 +98,7 @@ class MiniChartWidget : GlanceAppWidget() {
                         Text(r.symbol, maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold))
                         Text(r.price, maxLines = 1, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
                     }
-                    if (size.width.value >= 192f) r.spark?.let { Image(ImageProvider(it), "Kursverlauf ${r.symbol}", GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
+                    if (size.width.value >= 192f) r.spark?.let { Image(ImageProvider(it), tr("Kursverlauf {0}", r.symbol), GlanceModifier.defaultWeight().height(36.dp), contentScale = ContentScale.Fit) }
                     Spacer(GlanceModifier.width(6.dp))
                     val p = r.pct
                     Text((if (opts.metric == 0) "" else opts.metricLabel + " ") + (p?.let { (if (it >= 0) "+" else "−") + Fmt.number(abs(it), 2) + " %" } ?: "–"),

@@ -107,7 +107,7 @@ class WidgetDocument private constructor(private val root: JsonObject, private v
         fun depots(text: String, revision: Revision): List<Pair<String, String>> {
             val settings = verified(text, revision).getValue("settings").jsonObject
             fun name(e: JsonElement?) = (e as? JsonPrimitive)?.contentOrNull.orEmpty()
-            return listOf("main" to name(settings["MainDepotName"]).ifBlank { "Hauptdepot" }) + settings.getValue("Depots").jsonArray.map {
+            return listOf("main" to name(settings["MainDepotName"]).ifBlank { tr("Hauptdepot") }) + settings.getValue("Depots").jsonArray.map {
                 val id = it.jsonObject.getValue("Id").jsonPrimitive.content
                 id to name(it.jsonObject["Name"]).ifBlank { id }
             }

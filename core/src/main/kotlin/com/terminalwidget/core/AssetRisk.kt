@@ -17,7 +17,7 @@ data class AssetRisk(
 )
 
 object AssetRisks {
-    private val PERIODS = listOf("1 Monat" to 1L, "3 Monate" to 3L, "6 Monate" to 6L, "1 Jahr" to 12L)
+    private val PERIODS = listOf(tr("1 Monat") to 1L, tr("3 Monate") to 3L, tr("6 Monate") to 6L, tr("1 Jahr") to 12L)
 
     /** Null when there are too few closes. [bench] is optional and compared on the common days only. */
     fun of(symbol: String, history: DailyHistory, benchSymbol: String, bench: DailyHistory?): AssetRisk? {

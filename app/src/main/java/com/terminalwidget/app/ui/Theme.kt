@@ -3,6 +3,7 @@ package com.terminalwidget.app.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -17,33 +18,39 @@ import com.terminalwidget.app.R
 
 /** Shared colour tokens also work inside the canvas drawing scope. */
 object TwColors {
-    private fun surface(night: Long, graphite: Long, oled: Long) =
-        Color(when (Display.style.theme) { 1 -> graphite; 2 -> oled; else -> night })
-    val Header get() = surface(0xFF0B1321, 0xFF141516, 0xFF000000)
-    val Bg get() = surface(0xFF080F1A, 0xFF101112, 0xFF000000)
-    val Panel get() = surface(0xFF0D1726, 0xFF171819, 0xFF060606)
-    val Card get() = surface(0xFF121F31, 0xFF202123, 0xFF0D0D0F)
-    val Elevated get() = surface(0xFF1B2C41, 0xFF2C2D30, 0xFF18181B)
-    val Input get() = surface(0xFF23354B, 0xFF353639, 0xFF222226)
+    private fun surface(night: Long, graphite: Long, oled: Long, light: Long) =
+        Color(when (Display.shade) { 1 -> graphite; 2 -> oled; Display.LIGHT -> light; else -> night })
+    /** a colour that is the same in all dark schemes and needs a darker one on white */
+    private fun ink(dark: Long, light: Long) = Color(if (Display.light) light else dark)
+    val Header get() = surface(0xFF0B1321, 0xFF141516, 0xFF000000, 0xFFFFFFFF)
+    val Bg get() = surface(0xFF080F1A, 0xFF101112, 0xFF000000, 0xFFF4F6FA)
+    val Panel get() = surface(0xFF0D1726, 0xFF171819, 0xFF060606, 0xFFFFFFFF)
+    val Card get() = surface(0xFF121F31, 0xFF202123, 0xFF0D0D0F, 0xFFFFFFFF)
+    val Elevated get() = surface(0xFF1B2C41, 0xFF2C2D30, 0xFF18181B, 0xFFE9EDF3)
+    val Input get() = surface(0xFF23354B, 0xFF353639, 0xFF222226, 0xFFE1E7EF)
     val Hover get() = Input
-    val Grid get() = surface(0xFF263850, 0xFF414145, 0xFF303035)
-    val Border get() = surface(0xFF415570, 0xFF505156, 0xFF45454B)
-    val Stroke = Color(0x20FFFFFF)
-    val Text = Color(0xFFF2F6FC)
-    val Muted = Color(0xFFAFBED1)
-    val Faint = Color(0xFF90A1B8)
+    val Grid get() = surface(0xFF263850, 0xFF414145, 0xFF303035, 0xFFD5DCE6)
+    val Border get() = surface(0xFF415570, 0xFF505156, 0xFF45454B, 0xFFB3BFCE)
+    val Stroke get() = ink(0x20FFFFFF, 0x1A000000)
+    val Text get() = ink(0xFFF2F6FC, 0xFF101A28)
+    val Muted get() = ink(0xFFAFBED1, 0xFF46566B)
+    val Faint get() = ink(0xFF90A1B8, 0xFF5D6C80)
     val Accent get() = Display.accents[Display.style.accent]
-    val AccentDeep get() = mix(Accent, Header, 0.79f)
-    val Warn = Color(0xFFF59E0B)
-    val Violet = Color(0xFFA855F7)
-    val Up = Color(0xFF37D6A4)
-    val Down = Color(0xFFFF7487)
+    val AccentDeep get() = mix(Accent, if (Display.light) Text else Header, 0.79f)
+    val Warn get() = ink(0xFFF59E0B, 0xFF9A5B00)
+    val Violet get() = ink(0xFFA855F7, 0xFF7E3AC9)
+    val Up get() = ink(0xFF37D6A4, 0xFF067A55)
+    val Down get() = ink(0xFFFF7487, 0xFFC4213A)
+    val Sky get() = ink(0xFF38BDF8, 0xFF0369A1)
+    val Pink get() = ink(0xFFE879F9, 0xFFA21CAF)
+    /** text on a filled [Up], [Down] or [Accent] label */
+    val OnFill get() = ink(0xFF0C1118, 0xFFFFFFFF)
 
     // chart pens (desktop GDI cache)
-    val Sma20 = Color(250, 204, 21)
-    val Sma50 = Color(192, 132, 252)
-    val Vwap = Color(249, 115, 22)
-    val Bollinger = Color(56, 189, 248, 130)
+    val Sma20 get() = ink(0xFFFACC15, 0xFF9A7400)
+    val Sma50 get() = ink(0xFFC084FC, 0xFF7E3AC9)
+    val Vwap get() = ink(0xFFF97316, 0xFFC2410C)
+    val Bollinger get() = Sky.copy(alpha = 130 / 255f)
     val VolUp = Color(16, 185, 129, 48)
     val VolDown = Color(244, 63, 94, 48)
     val Overbought = Color(244, 63, 94, 130)
@@ -54,7 +61,12 @@ object TwColors {
     val Frame get() = mix(Border, Panel, 0.6f)
 
     /** a calm, distinct colour per slice (allocation bars, avatars) */
-    val Series = listOf(
+    val Series get() = if (Display.light) lightSeries else darkSeries
+    private val lightSeries = listOf(
+        Color(0xFF0369A1), Color(0xFF6D4BD8), Color(0xFF067A55), Color(0xFF9A6A00), Color(0xFFBE2F7B),
+        Color(0xFF2563EB), Color(0xFFC2410C), Color(0xFF0F766E), Color(0xFFA21CAF), Color(0xFF4D7C0F),
+    )
+    private val darkSeries = listOf(
         Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFF34D399), Color(0xFFFBBF24), Color(0xFFF472B6),
         Color(0xFF60A5FA), Color(0xFFFB923C), Color(0xFF2DD4BF), Color(0xFFE879F9), Color(0xFFA3E635),
     )
@@ -104,7 +116,7 @@ object TwType {
 @Composable
 fun TerminalTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = (if (Display.light) lightColorScheme() else darkColorScheme()).copy(
             primary = TwColors.Accent,
             onPrimary = TwColors.Header,
             primaryContainer = TwColors.Accent,

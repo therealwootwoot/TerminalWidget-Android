@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import com.terminalwidget.core.Planner
 import com.terminalwidget.core.ChartOptions
 import com.terminalwidget.core.ChartType
@@ -26,6 +27,15 @@ object Backup {
     fun isBackup(text: String): Boolean = text.contains("\"$MARK\"") &&
         runCatching { (Json.parseToJsonElement(text.trim().removePrefix("\uFEFF")) as JsonObject).containsKey(MARK) }.getOrDefault(false)
 
+    /** Device and day of a backup, for the question before it replaces everything. "" when it does not say (before 1.8). */
+    fun origin(text: String): String = runCatching {
+        val o = Json.parseToJsonElement(text.trim().removePrefix("\uFEFF")) as JsonObject
+        fun s(k: String) = (o[k] as? JsonPrimitive)?.content.orEmpty()
+        val day = runCatching { java.time.Instant.parse(s("Created")).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() }.getOrDefault("")
+        listOf(com.terminalwidget.core.SyncLog.deviceName(s("Device"), " ").takeIf { s("Device").isNotBlank() }.orEmpty(), com.terminalwidget.core.I18n.date(day))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+    }.getOrDefault("")
+
     private fun el(s: String): JsonElement = runCatching { Json.parseToJsonElement(s) }.getOrDefault(JsonNull)
 
     fun encode(active: Store): String {
@@ -35,6 +45,7 @@ object Backup {
         return buildJsonObject {
             put(MARK, 1)
             put("Created", java.time.Instant.now().toString())
+            put("Device", store.deviceName)
             put("Watchlist", el(StateCodec.encodeWatchlist(store.watchlist)))
             put("Watchlists", kotlinx.serialization.json.JsonArray(store.watchlists.map { w ->
                 buildJsonObject { put("Id", w.id); put("Name", w.name); put("Symbols", el(StateCodec.encodeWatchlist(store.watchlistOf(w.id)))) }
@@ -159,7 +170,7 @@ object Backup {
         }
         if (store.prefs.contains("cloud.account")) {
             store.prefs.edit().putBoolean("cloud.review", true)
-                .putString("cloud.message", "Sicherung geladen. Vor dem Abgleich erneut prüfen.").apply()
+                .putString("cloud.message", tr("Sicherung geladen. Vor dem Abgleich erneut prüfen.")).apply()
         }
         if (!lists.isNullOrEmpty()) {
             store.watchlists.forEach { store.removeWatchlistData(it.id) }
@@ -195,7 +206,7 @@ object Backup {
             str("IbkrQueryId")?.let { store.ibkrQuery = it }
             (s["IbkrSymbols"] as? JsonObject)?.let { m -> store.ibkrSymbols = m.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.filterValues { it.isNotEmpty() } }
         }
-        return "Sicherung geladen: ${wl?.size ?: 0} Watchlist-Werte, ${pos.size} Positionen, ${tx.size} Buchungen, ${al?.size ?: 0} Alarme" +
-            if (depots.isNullOrEmpty()) "" else ", ${depots.size + 1} Depots"
+        return tr("Sicherung geladen: {0} Watchlist-Werte, {1} Positionen, {2} Buchungen, {3} Alarme", wl?.size ?: 0, pos.size, tx.size, al?.size ?: 0) +
+            if (depots.isNullOrEmpty()) "" else tr(", {0} Depots", depots.size + 1)
     }
 }

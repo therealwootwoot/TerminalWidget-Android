@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import com.terminalwidget.core.*
 import java.io.IOException
@@ -18,11 +19,14 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
     val problems = mutableListOf<String>()
     var changed = false
         private set
+    /** names of the datasets that went up and came down, for the history */
+    val up = mutableSetOf<String>()
+    val down = mutableSetOf<String>()
 
     private fun cycle(depot: String, cloudId: String, preview: Boolean, approval: Approval?): SyncPlan? {
         val local = CloudReplica(context, account, depot)
         try {
-            return CloudCycle(server, local, cloudId, local.scope).run(local.checkpoint(), preview, approval)?.copy(depot = depot)
+            return CloudCycle(server, local, cloudId, local.scope) { sent, received, _ -> sent.mapTo(up) { it.name }; received.mapTo(down) { it.name } }.run(local.checkpoint(), preview, approval)?.copy(depot = depot)
         } finally {
             changed = changed || local.changed
         }
@@ -34,7 +38,7 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
         val target = approval?.depot
         if (target != null) {
             val cloudId = if (target == Store.HOME) linked else store.depots.firstOrNull { it.id == target }?.cloudId
-                ?: throw SyncFailure("Vorschau veraltet. Erneut prüfen.")
+                ?: throw SyncFailure(tr("Vorschau veraltet. Erneut prüfen."))
             cycle(target, cloudId, false, approval)?.let { return it }
         }
         // after a manual approval without automatic sync the other depots are shown before anything is replaced
@@ -63,7 +67,7 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
 
     private var listed: Pair<Revision, List<Pair<String, String>>>? = null
     private fun list(): Pair<Revision, List<Pair<String, String>>> {
-        val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
+        val head = server.head() ?: throw SyncFailure(tr("Kein Cloud-Stand. Erstimport am PC erforderlich."))
         return listed?.takeIf { it.first == head } ?: (head to WidgetDocument.depots(server.read(head), head)).also { listed = it }
     }
     private fun ids() = list().second.map { it.first }
@@ -73,7 +77,7 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
      * PC stays on the phone as a local one. Without [apply] it only says what would happen.
      */
     private fun directory(apply: Boolean): List<String> {
-        val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
+        val head = server.head() ?: throw SyncFailure(tr("Kein Cloud-Stand. Erstimport am PC erforderlich."))
         val seen = "${head.number}/${head.checksum}"
         // the list can only change with a revision or on the phone
         if (prefs.getString("cloud.depots.seen", null) == seen && store.depots.none { it.cloudId != null && !store.depotSynced(it.id) }) return emptyList()
@@ -87,26 +91,27 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
             when {
                 name != null -> if (apply && name != ref.name) update(ref.id) { it.copy(name = name) }
                 store.depotSynced(ref.id) -> {
-                    notes += "„${ref.name}“ gibt es am PC nicht mehr. Es bleibt auf dem Handy, ohne Abgleich."
+                    notes += tr("„{0}“ gibt es am PC nicht mehr. Es bleibt auf dem Handy, ohne Abgleich.", ref.name)
                     if (apply) {
                         problems += notes.last()
                         detach(ref.id)
                     }
                 }
-                !apply -> notes += "„${ref.name}“ wird am PC neu angelegt."
+                !apply -> notes += tr("„{0}“ wird am PC neu angelegt.", ref.name)
                 else -> guarded(ref) { create(ref, cloudId) }
             }
         }
         val known = store.depots.mapNotNull { it.cloudId }.toSet() + linked
         for ((id, name) in names) {
             if (id in known) continue
-            if (!apply) { notes += "„$name“ wird vom PC übernommen."; continue }
+            if (!apply) { notes += tr("„{0}“ wird vom PC übernommen.", name); continue }
             val ref = DepotRef("d" + UUID.randomUUID().toString().replace("-", "").take(12), name, id)
             guarded(ref) {
                 val (revision, _) = list()
                 val replica = CloudReplica(context, account, ref.id)
                 replica.adopt(ref, WidgetDocument.read(server.read(revision), revision, id).data, revision)
                 changed = true
+                down += Dataset.ACCOUNT.name
             } ?: run { complete = false }
         }
         if (apply && complete) remember()
@@ -123,6 +128,7 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
         val full = document.patch(kotlinx.serialization.json.JsonObject(document.data + data))
         val number = server.append(head.number, full)
         replica.install(data, data, Checkpoint(Revision(number, cloudHash(full)), DEPOT_DATASETS.associateWith { it.hash(data) }))
+        up += Dataset.ACCOUNT.name
     }
 
     private fun update(id: String, change: (DepotRef) -> DepotRef) {
@@ -148,7 +154,7 @@ internal class DepotSync(private val context: Context, server: RevisionStore, pr
         problems += "„${ref.name}“: ${e.reason}"
         null
     } catch (_: Exception) {
-        problems += "„${ref.name}“ ist nicht lesbar und wurde übersprungen."
+        problems += tr("„{0}“ ist nicht lesbar und wurde übersprungen.", ref.name)
         null
     }
 }

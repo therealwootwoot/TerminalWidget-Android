@@ -1,5 +1,6 @@
 package com.terminalwidget.app.widget
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -65,15 +66,15 @@ class DepotWidget : GlanceAppWidget() {
             modifier = GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(depotTab),
         ) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (sum.incomplete > 0) "Depot · Teilsumme" else "Depot", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Text(if (sum.incomplete > 0) tr("Depot · Teilsumme") else tr("Depot"), style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp, fontWeight = FontWeight.Medium))
                 Spacer(GlanceModifier.defaultWeight())
-                val t = if (updated > 0) SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(updated)) else "–"
+                val t = if (updated > 0) java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern("HH:mm"), com.terminalwidget.core.I18n.locale).format(Date(updated)) else "–"
                 Text("$t  ↻", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp),
                     modifier = GlanceModifier.clickable(actionRunCallback<RefreshAction>()))
             }
             if (sum.positions.isEmpty()) {
                 Spacer(GlanceModifier.height(8.dp))
-                Text("Noch keine Positionen", style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
+                Text(tr("Noch keine Positionen"), style = TextStyle(color = ColorProvider(MUTED), fontSize = 13.sp))
                 return@Column
             }
             Spacer(GlanceModifier.height(4.dp))
@@ -93,11 +94,11 @@ class DepotWidget : GlanceAppWidget() {
                     Text(dp?.let { pct(it) } ?: "–", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 }
                 Spacer(GlanceModifier.width(6.dp))
-                Text(if (narrow) (if (total) "Gesamt" else "Heute") else signed(amount, ::money) + if (total) " gesamt" else " heute", maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp))
+                Text(if (narrow) (if (total) tr("Gesamt") else tr("Heute")) else signed(amount, ::money) + if (total) tr(" gesamt") else tr(" heute"), maxLines = 1, style = TextStyle(color = ColorProvider(col), fontSize = 12.sp))
             }
             if (size.height.value >= 150f) {
                 Spacer(GlanceModifier.height(6.dp))
-                Text(if (opts.metric == 1) "Heute " + signed(sum.dayPnl, ::money) else "Gesamt " + signed(sum.pnl, ::money) + (sum.pnlPct?.let { "  (" + pct(it) + ")" } ?: ""), maxLines = 1,
+                Text(if (opts.metric == 1) tr("Heute ") + signed(sum.dayPnl, ::money) else tr("Gesamt ") + signed(sum.pnl, ::money) + (sum.pnlPct?.let { "  (" + pct(it) + ")" } ?: ""), maxLines = 1,
                     style = TextStyle(color = ColorProvider(colorFor(if (opts.metric == 1) sum.dayPnl else sum.pnl)), fontSize = 12.sp))
             }
             // the biggest movers of the day, as far as space allows

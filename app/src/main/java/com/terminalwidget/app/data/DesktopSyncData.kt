@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -40,11 +41,11 @@ object DesktopSyncData {
         var broken: Throwable? = null
         for (zip in zips) {
             val c = kids.first { it.name == zip }
-            if (c.size > 64L * 1024 * 1024) { broken = IllegalStateException("Die Sicherung ist zu groß"); continue }
+            if (c.size > 64L * 1024 * 1024) { broken = IllegalStateException(tr("Die Sicherung ist zu groß")); continue }
             // a ZIP that is still being synced is skipped; the next older one is used instead
             val got = runCatching {
                 val bytes = context.contentResolver.openInputStream(c.uri)?.use { it.readBytes() } ?: throw java.io.FileNotFoundException(zip)
-                if (!DesktopSync.looksComplete(bytes)) throw java.util.zip.ZipException("unvollständig")
+                if (!DesktopSync.looksComplete(bytes)) throw java.util.zip.ZipException(tr("unvollständig"))
                 DesktopSync.unzip(bytes)
             }
             val e = got.exceptionOrNull()
@@ -60,7 +61,7 @@ object DesktopSyncData {
             k.name.lowercase() to (context.contentResolver.openInputStream(k.uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }?.removePrefix("\uFEFF") ?: "")
         }.filterValues { it.isNotBlank() }
         val newest = loose.maxOf { it.modified }.takeIf { it > 0 } ?: System.currentTimeMillis()
-        return Found("Desktop-Dateien", STAMP.format(Instant.ofEpochMilli(newest).atZone(ZoneId.systemDefault())), files)
+        return Found(tr("Desktop-Dateien"), STAMP.format(Instant.ofEpochMilli(newest).atZone(ZoneId.systemDefault())), files)
     }
 
     /**
@@ -73,9 +74,9 @@ object DesktopSyncData {
         val cr = context.contentResolver
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val name = DesktopSync.exportName(STAMP.format(Instant.now().atZone(ZoneId.systemDefault())))
-        val target = DocumentsContract.createDocument(cr, parent, "application/json", name) ?: error("Datei konnte nicht angelegt werden")
+        val target = DocumentsContract.createDocument(cr, parent, "application/json", name) ?: error(tr("Datei konnte nicht angelegt werden"))
         try {
-            cr.openOutputStream(target, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: error("Ordner nicht beschreibbar")
+            cr.openOutputStream(target, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: error(tr("Ordner nicht beschreibbar"))
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(cr, target) }
             throw e

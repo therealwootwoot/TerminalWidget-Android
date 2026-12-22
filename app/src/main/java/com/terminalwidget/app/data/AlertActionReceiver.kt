@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -25,8 +26,8 @@ class AlertActionReceiver : BroadcastReceiver() {
         val now = System.currentTimeMillis()
         val until = Store(context).remindAlert(id, kind, now)
         NotificationManagerCompat.from(context).cancel(intent.getIntExtra(NOTE, 0))
-        val text = if (until == null) "Alarm nicht mehr vorhanden oder abgelaufen"
-        else "Alarm meldet sich frühestens " + SimpleDateFormat(if (until - now < 20 * 3_600_000) "HH:mm 'Uhr'" else "dd.MM. HH:mm 'Uhr'", Locale.GERMANY).format(Date(until)) + " wieder"
+        val text = if (until == null) tr("Alarm nicht mehr vorhanden oder abgelaufen")
+        else tr("Alarm meldet sich frühestens ") + java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern(if (until - now < 20 * 3_600_000) "HH:mm 'Uhr'" else "dd.MM. HH:mm 'Uhr'"), com.terminalwidget.core.I18n.locale).format(Date(until)) + tr(" wieder")
         runCatching { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
         if (until == null) return
         changed.value++

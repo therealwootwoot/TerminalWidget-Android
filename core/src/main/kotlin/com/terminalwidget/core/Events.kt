@@ -28,7 +28,7 @@ data class TickerEvents(
 
 /** One line of the date calendar (Get-EventCalendar). */
 data class CalendarEntry(val date: LocalDate, val ticker: String, val kind: String, val days: Long, val estimated: Boolean = false) {
-    val whenText: String get() = when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days Tagen" }
+    val whenText: String get() = when (days) { 0L -> tr("heute"); 1L -> tr("morgen"); else -> tr("in {0} Tagen", days) }
 }
 
 object Events {
@@ -166,10 +166,10 @@ object Events {
         if (entries.isEmpty()) return null
         val sorted = entries.sortedWith(compareBy({ it.days }, { if (it.ticker in held) 0 else 1 }, { it.ticker }))
         val parts = sorted.take(max).map { e ->
-            val k = if (e.kind == EARNINGS) "Zahlen" else e.kind
-            "${e.ticker} $k ${e.whenText}" + if (e.estimated) " (erwartet)" else ""
+            val k = if (e.kind == EARNINGS) tr("Zahlen") else tr(e.kind)
+            "${e.ticker} $k ${e.whenText}" + if (e.estimated) tr(" (erwartet)") else ""
         }
-        return "Termine: " + parts.joinToString(", ") + if (sorted.size > max) " und ${sorted.size - max} weitere" else ""
+        return tr("Termine: ") + parts.joinToString(", ") + if (sorted.size > max) tr(" und {0} weitere", sorted.size - max) else ""
     }
 
     /** Next earnings within [windowDays] days as "heute" / "morgen" / "in N T" (Get-EarningsBadge), else null. */
@@ -177,6 +177,6 @@ object Events {
         val d = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
         val days = ChronoUnit.DAYS.between(today, d)
         if (days < 0 || days > windowDays) return null
-        return when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days T" }
+        return when (days) { 0L -> tr("heute"); 1L -> tr("morgen"); else -> tr("in {0} T", days) }
     }
 }

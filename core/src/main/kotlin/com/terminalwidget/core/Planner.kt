@@ -74,8 +74,8 @@ object Planner {
     /** CSV of a plan for a spreadsheet (German Excel: semicolon, decimal comma). */
     fun planCsv(p: Plan, currency: String): String = buildString {
         append('\uFEFF')
-        fun n(v: Double, d: Int = 2) = String.format(java.util.Locale.GERMANY, "%.${d}f", if (v == 0.0) 0.0 else v)
-        append("Wert;Aktuell $currency;Anteil %;Ziel %;Abweichung %;Kauf/Verkauf $currency;Stück\r\n")
+        fun n(v: Double, d: Int = 2) = String.format(I18n.locale, "%.${d}f", if (v == 0.0) 0.0 else v)
+        append(tr("Wert;Aktuell {0};Anteil %;Ziel %;Abweichung %;Kauf/Verkauf {1};Stück\r\n", currency, currency))
         p.lines.forEach { append("${it.symbol};${n(it.value)};${n(it.pct, 1)};${n(it.target, 1)};${n(it.drift, 1)};${n(it.trade)};${n(it.shares, 4)}\r\n") }
     }
 

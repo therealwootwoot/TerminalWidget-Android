@@ -4,6 +4,15 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 1.8.0
+
+- **Deutsch und Englisch** in App, Widgets, Benachrichtigungen und Fehlermeldungen, umschaltbar unter **Einstellungen → Anzeige**.
+- **Benachrichtigungen** je Art abschaltbar, mit einstellbaren Uhrzeiten, Test aus dem Hintergrund und Verlauf, ob sie wirklich ankamen.
+- **Sicherung** als ZIP oder JSON, auf Wunsch mit Passwort verschlüsselt.
+- **Sync-Verlauf** und Gerätename, **helles Farbschema** und eine **Suche** über alles auf dem Handy.
+
+[Versionshinweise](release-notes/1.8.0.md)
+
 ## Neu in 1.7.0
 
 - **Echte Datenbank** statt einer einzigen Einstellungsdatei: Eine Änderung schreibt nur noch die betroffenen Einträge, ganz oder gar nicht.

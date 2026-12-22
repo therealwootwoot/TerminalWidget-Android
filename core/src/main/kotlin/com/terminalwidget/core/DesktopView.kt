@@ -39,13 +39,13 @@ data class DesktopView(val revision: Revision, val depots: List<DesktopDepot>, v
                 return DesktopDepot(id, name, if (text == null) emptyList() else StateCodec.decodePositions(text),
                     StateCodec.decodeTransactions(raw("${folder}transactions.json"))?.size ?: 0)
             }
-            val main = (settings["MainDepotName"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Hauptdepot"
+            val main = (settings["MainDepotName"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: tr("Hauptdepot")
             val depots = listOf(depot("main", main, "")) + settings.getValue("Depots").jsonArray.map {
                 val id = it.jsonObject.getValue("Id").jsonPrimitive.content
                 depot(id, it.jsonObject.text("Name").ifBlank { id }, "depots/$id/")
             }
             return DesktopView(revision, depots, listOf(
-                simulator("Tagesbot", "Bot", raw("bot/state.json"), settings),
+                simulator(tr("Tagesbot"), "Bot", raw("bot/state.json"), settings),
                 simulator("Intraday-Bot", "Id", raw("intraday/state.json"), settings),
             ))
         }
@@ -53,10 +53,10 @@ data class DesktopView(val revision: Revision, val depots: List<DesktopDepot>, v
         private fun simulator(label: String, prefix: String, text: String?, settings: JsonObject): DesktopSimulator {
             fun on(key: String) = (settings[prefix + key] as? JsonPrimitive)?.booleanOrNull == true
             val status = when {
-                on("Kill") -> "Not-Aus"
-                !on("Enabled") -> "Aus"
-                on("Paused") -> "Pausiert"
-                else -> "Läuft"
+                on("Kill") -> tr("Not-Aus")
+                !on("Enabled") -> tr("Aus")
+                on("Paused") -> tr("Pausiert")
+                else -> tr("Läuft")
             }
             if (text == null) return DesktopSimulator(label, status, emptyList())
             return DesktopSimulator(label, status, runCatching {

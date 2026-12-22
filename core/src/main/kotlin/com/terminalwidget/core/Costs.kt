@@ -25,7 +25,7 @@ object Costs {
         val turnover = trades.sumOf(value)
         val byTicker = trades.groupBy { it.ticker.uppercase() }
             .map { (s, l) -> Triple(s, l.size, l.sumOf(fee)) }.filter { it.third > 0 }.sortedByDescending { it.third }
-        val byBroker = trades.groupBy { it.broker.ifBlank { "ohne Broker" } }
+        val byBroker = trades.groupBy { it.broker.ifBlank { tr("ohne Broker") } }
             .map { (b, l) -> b to l.sumOf(fee) }.filter { it.second > 0 }.sortedByDescending { it.second }
         val expensive = trades.filter { value(it) > 0 && fee(it) / value(it) >= 0.01 }
             .map { Triple(it.ticker.uppercase(), it.date, fee(it) / value(it) * 100) }.sortedByDescending { it.third }

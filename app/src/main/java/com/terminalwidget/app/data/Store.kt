@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import com.terminalwidget.core.Dataset
 import com.terminalwidget.core.Alert
@@ -47,7 +48,7 @@ class Store(context: Context, val depot: String = HOME) : com.terminalwidget.cor
 
     /** Name of the main depot, as on the PC once synced. */
     var homeName: String
-        get() = prefs.getString("depot_home_name", null)?.takeIf { it.isNotBlank() } ?: "Hauptdepot"
+        get() = prefs.getString("depot_home_name", null)?.takeIf { it.isNotBlank() } ?: tr("Hauptdepot")
         set(v) = prefs.edit().putString("depot_home_name", v).apply()
 
     /** The depot the app shows. Widgets, reports and depot alerts always use the main depot. */
@@ -340,6 +341,27 @@ class Store(context: Context, val depot: String = HOME) : com.terminalwidget.cor
     var quietHours: String
         get() = prefs.getString("quiet_hours", "") ?: ""
         set(v) = prefs.edit().putString("quiet_hours", v).apply()
+    /** kinds of notifications switched off in the app */
+    var notesOff: Set<com.terminalwidget.core.NoteKind>
+        get() = prefs.getString("notes_off", "").orEmpty().split(',').mapNotNull { n -> com.terminalwidget.core.NoteKind.entries.firstOrNull { it.name == n } }.toSet()
+        set(v) = prefs.edit().putString("notes_off", v.joinToString(",") { it.name }).apply()
+    /** the last notifications and whether Android showed them */
+    var noteLog: List<com.terminalwidget.core.NoteEntry>
+        get() = com.terminalwidget.core.NoteCheck.decode(prefs.getString("note_log", null))
+        set(v) = prefs.edit().putString("note_log", com.terminalwidget.core.NoteCheck.encode(v)).apply()
+    /** report times in minutes of the day */
+    fun reportTime(evening: Boolean): Int = if (evening) prefs.getInt("report_evening_at", 22 * 60 + 15).coerceIn(com.terminalwidget.core.NoteCheck.EVENING)
+        else prefs.getInt("report_morning_at", 8 * 60 + 30).coerceIn(com.terminalwidget.core.NoteCheck.MORNING)
+    fun setReportTime(evening: Boolean, minutes: Int) = prefs.edit().putInt(if (evening) "report_evening_at" else "report_morning_at", minutes).apply()
+
+    /** What this phone is called in the sync history and in backups. */
+    var deviceName: String
+        get() = com.terminalwidget.core.SyncLog.deviceName(prefs.getString("device_name", "").orEmpty(), android.os.Build.MODEL.orEmpty())
+        set(v) = prefs.edit().putString("device_name", com.terminalwidget.core.SyncLog.deviceName(v, "").takeIf { v.isNotBlank() }.orEmpty()).apply()
+    var syncLog: List<com.terminalwidget.core.SyncEntry>
+        get() = com.terminalwidget.core.SyncLog.decode(prefs.getString("sync_log", null))
+        set(v) = prefs.edit().putString("sync_log", com.terminalwidget.core.SyncLog.encode(v)).apply()
+
     var reportEvening: Boolean
         get() = prefs.getBoolean("report_evening", true)
         set(v) = prefs.edit().putBoolean("report_evening", v).apply()

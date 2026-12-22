@@ -1,5 +1,6 @@
 package com.terminalwidget.app.widget
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -67,20 +68,20 @@ class AlertsWidget : GlanceAppWidget() {
         val details = room >= 44 * minOf(rows, ordered.size)
         Column(GlanceModifier.fillMaxSize().background(opts.background).cornerRadius(18.dp).padding(opts.inset.dp).clickable(open)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$active aktiv", maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                Text(tr("{0} aktiv", active), maxLines = 1, style = TextStyle(color = ColorProvider(TEXT), fontSize = 13.sp, fontWeight = FontWeight.Bold))
                 Spacer(GlanceModifier.defaultWeight())
-                Text("${hits.size} Treffer", maxLines = 1, style = TextStyle(color = ColorProvider(if (hits.isEmpty()) MUTED else WARN), fontSize = 13.sp))
+                Text(tr("{0} Treffer", hits.size), maxLines = 1, style = TextStyle(color = ColorProvider(if (hits.isEmpty()) MUTED else WARN), fontSize = 13.sp))
             }
             Spacer(GlanceModifier.height(4.dp))
             if (alerts.isEmpty()) {
-                Text("Keine passenden Alarme · zum Öffnen tippen", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                Text(tr("Keine passenden Alarme · zum Öffnen tippen"), style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
             ordered.take(rows).forEach { a ->
                 val state = status.getValue(a)
                 val label = if (hide) "••••" else Alerts.describe(a)
                 Row(GlanceModifier.fillMaxWidth().height(if (details) 23.dp else if (opts.compact) 21.dp else 25.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(a.ticker.ifBlank { "Depot" }, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+                    Text(a.ticker.ifBlank { tr("Depot") }, maxLines = 1, modifier = GlanceModifier.defaultWeight(),
                         style = TextStyle(color = ColorProvider(if (state == AlertStatus.Hit) WARN else TEXT), fontSize = 13.sp, fontWeight = FontWeight.Medium))
                     Text(if (details || state != AlertStatus.Active) state.label else label, maxLines = 1,
                         style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))

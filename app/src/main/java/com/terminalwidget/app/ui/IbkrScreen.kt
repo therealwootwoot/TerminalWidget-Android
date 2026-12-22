@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -56,10 +57,10 @@ fun IbkrSection(
 ) {
     var setup by remember { mutableStateOf(false) }
     var confirmOff by remember { mutableStateOf(false) }
-    val df = remember { java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY) }
+    val df = remember { java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern("dd.MM. HH:mm"), com.terminalwidget.core.I18n.locale) }
     if (!conn.connected) {
-        PrimaryButton("IBKR verbinden", { setup = true }, Modifier.fillMaxWidth())
-        SecondaryButton("Flex-Bericht als XML-Datei", onFile, Modifier.fillMaxWidth(), icon = TwIcons.Import)
+        PrimaryButton(tr("IBKR verbinden"), { setup = true }, Modifier.fillMaxWidth())
+        SecondaryButton(tr("Flex-Bericht als XML-Datei"), onFile, Modifier.fillMaxWidth(), icon = TwIcons.Import)
         if (ui.status.isNotEmpty() && ui.report == null) Text(ui.status, style = TwType.Caption, color = if (ui.problem) TwColors.Warn else TwColors.Muted)
     } else {
         // status line
@@ -70,7 +71,7 @@ fun IbkrSection(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    when { ui.busy -> "Abruf läuft …"; !ok -> "Letzter Abruf fehlgeschlagen"; else -> "Verbunden" } +
+                    when { ui.busy -> tr("Abruf läuft …"); !ok -> tr("Letzter Abruf fehlgeschlagen"); else -> tr("Verbunden") } +
                         (if (conn.account.isNotEmpty() && !ui.busy) " · ${conn.account}" else ""),
                     style = TwType.BodyStrong, color = TwColors.Text,
                 )
@@ -78,35 +79,35 @@ fun IbkrSection(
                     when {
                         ui.busy -> ui.status
                         !ok -> conn.error
-                        conn.lastSync > 0 -> "Zuletzt ${df.format(java.util.Date(conn.lastSync))}" + when (conn.lastNew) { 0 -> " · alles aktuell"; 1 -> " · 1 neue Buchung"; else -> " · ${conn.lastNew} neue Buchungen" }
-                        else -> "Noch nicht abgerufen · Query ${conn.query}"
+                        conn.lastSync > 0 -> tr("Zuletzt {0}", df.format(java.util.Date(conn.lastSync))) + when (conn.lastNew) { 0 -> tr(" · alles aktuell"); 1 -> tr(" · 1 neue Buchung"); else -> tr(" · {0} neue Buchungen", conn.lastNew) }
+                        else -> tr("Noch nicht abgerufen · Query {0}", conn.query)
                     },
                     style = TwType.Caption, color = if (!ok && !ui.busy) TwColors.Warn else TwColors.Muted,
                 )
             }
         }
         if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = TwColors.Elevated)
-        if (conn.pending) PrimaryButton("Neue Buchungen prüfen", onPending, Modifier.fillMaxWidth())
+        if (conn.pending) PrimaryButton(tr("Neue Buchungen prüfen"), onPending, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!conn.pending) PrimaryButton(if (ui.busy) "Abbrechen" else "Jetzt abrufen", { onFetch("", conn.query, true) }, Modifier.weight(1f))
-            SecondaryButton("XML-Datei", onFile, Modifier.weight(1f), icon = TwIcons.Import)
+            if (!conn.pending) PrimaryButton(if (ui.busy) tr("Abbrechen") else tr("Jetzt abrufen"), { onFetch("", conn.query, true) }, Modifier.weight(1f))
+            SecondaryButton(tr("XML-Datei"), onFile, Modifier.weight(1f), icon = TwIcons.Import)
         }
         Hairline()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Täglich automatisch abrufen", style = TwType.BodyStrong)
-                Text("Meldet neue Trades und Cash-Buchungen. Übernommen wird erst nach deiner Prüfung.", style = TwType.Caption, color = TwColors.Muted)
+                Text(tr("Täglich automatisch abrufen"), style = TwType.BodyStrong)
+                Text(tr("Meldet neue Trades und Cash-Buchungen. Übernommen wird erst nach deiner Prüfung."), style = TwType.Caption, color = TwColors.Muted)
             }
             Spacer(Modifier.width(8.dp))
             androidx.compose.material3.Switch(conn.auto, onAuto)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { setup = true }) { Text("Zugang ändern", color = TwColors.Accent) }
-            TextButton(onClick = { confirmOff = true }) { Text("Trennen", color = TwColors.Muted) }
+            TextButton(onClick = { setup = true }) { Text(tr("Zugang ändern"), color = TwColors.Accent) }
+            TextButton(onClick = { confirmOff = true }) { Text(tr("Trennen"), color = TwColors.Muted) }
         }
     }
     if (depots.isNotEmpty()) {
-        Text("Importe buchen in", style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("Importe buchen in"), style = TwType.Caption, color = TwColors.Muted)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             depots.forEach { (id, name) -> Chip(name, id == conn.depot) { onDepot(id) } }
         }
@@ -114,10 +115,10 @@ fun IbkrSection(
     if (setup) IbkrSetupSheet(conn.query, onDismiss = { setup = false }, onConnect = { t, q -> setup = false; onFetch(t, q, true) })
     if (confirmOff) TwSheet(
         onDismissRequest = { confirmOff = false },
-        title = { Text("IBKR trennen?") },
-        text = { Text("Token, Query-ID und automatischer Abruf werden auf diesem Gerät gelöscht. Deine Buchungen bleiben.") },
-        confirmButton = { TextButton(onClick = { confirmOff = false; onDisconnect() }) { Text("Trennen", color = TwColors.Down) } },
-        dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Abbrechen", color = TwColors.Muted) } },
+        title = { Text(tr("IBKR trennen?")) },
+        text = { Text(tr("Token, Query-ID und automatischer Abruf werden auf diesem Gerät gelöscht. Deine Buchungen bleiben.")) },
+        confirmButton = { TextButton(onClick = { confirmOff = false; onDisconnect() }) { Text(tr("Trennen"), color = TwColors.Down) } },
+        dismissButton = { TextButton(onClick = { confirmOff = false }) { Text(tr("Abbrechen"), color = TwColors.Muted) } },
     )
 }
 
@@ -130,13 +131,13 @@ private fun IbkrSetupSheet(savedQuery: String, onDismiss: () -> Unit, onConnect:
     val queryOk = com.terminalwidget.core.Ibkr.validQuery(query)
     TwSheet(
         onDismissRequest = onDismiss,
-        title = { Text("IBKR verbinden") },
+        title = { Text(tr("IBKR verbinden")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Nur lesend über den Flex Web Service. Mit diesem Zugang lässt sich nicht handeln.", style = TwType.Caption, color = TwColors.Muted)
-                Step(1, "Flex-Abfrage anlegen", "Client Portal › Performance & Berichte › Flex-Abfragen › Aktivitäts-Flex-Abfrage. Abschnitte Trades, Cash-Transaktionen und Offene Positionen, Format XML, Zeitraum z. B. 365 Tage.")
-                Step(2, "Query-ID kopieren", "Sie steht in der Liste der Flex-Abfragen neben dem Namen.")
-                Step(3, "Token erzeugen", "Flex-Abfragen › Flex Web Service Konfiguration › Token erzeugen (bis zu 1 Jahr gültig).")
+                Text(tr("Nur lesend über den Flex Web Service. Mit diesem Zugang lässt sich nicht handeln."), style = TwType.Caption, color = TwColors.Muted)
+                Step(1, tr("Flex-Abfrage anlegen"), tr("Client Portal › Performance & Berichte › Flex-Abfragen › Aktivitäts-Flex-Abfrage. Abschnitte Trades, Cash-Transaktionen und Offene Positionen, Format XML, Zeitraum z. B. 365 Tage."))
+                Step(2, tr("Query-ID kopieren"), tr("Sie steht in der Liste der Flex-Abfragen neben dem Namen."))
+                Step(3, tr("Token erzeugen"), tr("Flex-Abfragen › Flex Web Service Konfiguration › Token erzeugen (bis zu 1 Jahr gültig)."))
                 OutlinedTextField(
                     query, { query = it.filter(Char::isDigit) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text("Query-ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -144,15 +145,15 @@ private fun IbkrSetupSheet(savedQuery: String, onDismiss: () -> Unit, onConnect:
                 )
                 OutlinedTextField(
                     token, { token = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Flex-Token") }, visualTransformation = PasswordVisualTransformation(),
+                    label = { Text(tr("Flex-Token")) }, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     isError = token.isNotEmpty() && !tokenOk, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    supportingText = { Text("Wird mit einem Schlüssel des Geräts verschlüsselt gespeichert.", style = TwType.Caption) },
+                    supportingText = { Text(tr("Wird mit einem Schlüssel des Geräts verschlüsselt gespeichert."), style = TwType.Caption) },
                 )
             }
         },
-        confirmButton = { TextButton(enabled = tokenOk && queryOk, onClick = { onConnect(token, query) }) { Text("Verbinden und abrufen") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
+        confirmButton = { TextButton(enabled = tokenOk && queryOk, onClick = { onConnect(token, query) }) { Text(tr("Verbinden und abrufen")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Abbrechen"), color = TwColors.Muted) } },
     )
 }
 
@@ -184,7 +185,7 @@ fun IbkrDialog(
     var symFor by remember { mutableStateOf<Pair<String, String>?>(null) }
     TwSheet(
         onDismissRequest = onClose,
-        title = { Text(if (r != null) "IBKR-Bericht" else "IBKR-Import fertig") },
+        title = { Text(if (r != null) tr("IBKR-Bericht") else tr("IBKR-Import fertig")) },
         text = {
             Column {
                 Text(if (r != null) ui.status else ui.result, fontSize = 12.sp, color = if (ui.problem) TwColors.Warn else TwColors.Muted)
@@ -193,7 +194,7 @@ fun IbkrDialog(
                 if (r != null && (r.trades.isNotEmpty() || r.positions.isNotEmpty()) &&
                     r.trades.all { it.exchange.isBlank() } && r.positions.all { it.exchange.isBlank() }
                 ) {
-                    Text("Tipp: Ergänze in deiner Flex-Abfrage bei „Trades“ und „Open Positions“ das Feld „Listing Exchange“. Dann ordnet die App jedes Symbol sicher der richtigen Börse zu, besonders bei Euro-Werten.",
+                    Text(tr("Tipp: Ergänze in deiner Flex-Abfrage bei „Trades“ und „Open Positions“ das Feld „Listing Exchange“. Dann ordnet die App jedes Symbol sicher der richtigen Börse zu, besonders bei Euro-Werten."),
                         style = TwType.Caption, color = TwColors.Accent,
                         modifier = Modifier.fillMaxWidth().background(TwColors.Accent.copy(alpha = 0.08f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(10.dp))
                     Spacer(Modifier.padding(3.dp))
@@ -211,11 +212,11 @@ fun IbkrDialog(
                             ) {
                                 Checkbox(i in ui.use && enabled, { if (enabled) onToggle(i) }, enabled = enabled)
                                 Column(Modifier.weight(1f)) {
-                                    Text("${shortDate(t.date)}  ${t.type}  ${row.symbol.ifEmpty { t.ident + " ?" }}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
+                                    Text("${shortDate(t.date)}  ${tr(t.type)}  ${row.symbol.ifEmpty { t.ident + " ?" }}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                     Text(
-                                        (if (t.type == Transaction.DIVIDEND) pMoney(t.price, t.currency) + (if (t.fee > 0) " − Steuer ${Fmt.number(t.fee, 2)}" else "")
-                                        else "${Fmt.number(t.shares, 4).trimEnd('0').trimEnd(',')} × ${Fmt.price(t.price)} ${t.currency}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")) +
-                                            "  · " + row.state.label + (if (row.state == PlanState.NOSYM) " (antippen)" else ""),
+                                        (if (t.type == Transaction.DIVIDEND) pMoney(t.price, t.currency) + (if (t.fee > 0) tr(" − Steuer {0}", Fmt.number(t.fee, 2)) else "")
+                                        else "${Fmt.number(t.shares, 4).trimEnd('0').trimEnd(Fmt.decimalSeparator)} × ${Fmt.price(t.price)} ${t.currency}" + (if (t.fee > 0) " + ${Fmt.number(t.fee, 2)}" else "")) +
+                                            "  · " + row.state.label + (if (row.state == PlanState.NOSYM) tr(" (antippen)") else ""),
                                         color = if (row.state == PlanState.NOSYM || row.state == PlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp,
                                     )
                                 }
@@ -226,7 +227,7 @@ fun IbkrDialog(
                             item {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                                     Checkbox(ui.withCash, { onWithCash(it) })
-                                    Text("Cash-Bewegungen ins Cash-Konto" + if (!cashOn) " (schaltet es ein)" else "", fontSize = 13.sp)
+                                    Text(tr("Cash-Bewegungen ins Cash-Konto") + if (!cashOn) tr(" (schaltet es ein)") else "", fontSize = 13.sp)
                                 }
                             }
                             itemsIndexed(ui.cashPlan) { i, row ->
@@ -238,7 +239,7 @@ fun IbkrDialog(
                                 ) {
                                     Checkbox(i in ui.cashUse && enabled, { if (enabled) onToggleCash(i) }, enabled = enabled)
                                     Column(Modifier.weight(1f)) {
-                                        Text("${shortDate(c.date)}  ${c.kind}  ${pSignedMoney(c.amount, c.currency)}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
+                                        Text("${shortDate(c.date)}  ${tr(c.kind)}  ${pSignedMoney(c.amount, c.currency)}", fontFamily = TwFonts.Num, fontSize = 12.sp, maxLines = 1)
                                         Text((c.text.ifBlank { "" } + "  · " + row.state.label).trim(' ', '·'), color = if (row.state == CashPlanState.DUP) TwColors.Warn else TwColors.Muted, fontSize = 11.sp, maxLines = 2)
                                     }
                                 }
@@ -247,11 +248,11 @@ fun IbkrDialog(
                         }
                     }
                     if (r.hasPositions) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(applyPos, { applyPos = it }); Text("Stückzahl und Einstand wie bei IBKR setzen", fontSize = 13.sp)
+                        Checkbox(applyPos, { applyPos = it }); Text(tr("Stückzahl und Einstand wie bei IBKR setzen"), fontSize = 13.sp)
                     }
                 } else if (checks != null && checks.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth()) {
-                        listOf("Wert" to 1.4f, "IBKR" to 1f, "App" to 1f).forEach { (h, w) ->
+                        listOf(tr("Wert") to 1.4f, "IBKR" to 1f, "App" to 1f).forEach { (h, w) ->
                             Text(h, color = TwColors.Muted, fontSize = 11.sp, modifier = Modifier.weight(w))
                         }
                         Spacer(Modifier.width(24.dp))
@@ -273,24 +274,24 @@ fun IbkrDialog(
             if (r != null) {
                 val n = ui.use.count { ui.plan.getOrNull(it)?.let { p -> p.state != PlanState.KNOWN && p.symbol.isNotEmpty() } == true }
                 val nc = if (ui.withCash) ui.cashUse.count { ui.cashPlan.getOrNull(it)?.state == CashPlanState.NEW } else 0
-                TextButton(enabled = n + nc > 0 || (r.hasPositions && applyPos), onClick = { onImport(applyPos) }) { Text("${n + nc} übernehmen") }
-            } else TextButton(onClick = onClose) { Text("Schließen") }
+                TextButton(enabled = n + nc > 0 || (r.hasPositions && applyPos), onClick = { onImport(applyPos) }) { Text(tr("{0} übernehmen", n + nc)) }
+            } else TextButton(onClick = onClose) { Text(tr("Schließen")) }
         },
-        dismissButton = { if (r != null) TextButton(onClick = onClose) { Text("Abbrechen") } },
+        dismissButton = { if (r != null) TextButton(onClick = onClose) { Text(tr("Abbrechen")) } },
     )
     symFor?.let { (key, ident) ->
         var text by remember(key) { mutableStateOf(ui.symbols[key] ?: "") }
         TwSheet(
             onDismissRequest = { symFor = null },
-            title = { Text("Symbol für $ident") },
+            title = { Text(tr("Symbol für {0}", ident)) },
             text = {
                 Column {
-                    Text("Unbekannte Börse. Yahoo-Symbol eintragen, z. B. SAP.DE, VOW3.DE, NESN.SW.", fontSize = 12.sp, color = TwColors.Muted)
+                    Text(tr("Unbekannte Börse. Yahoo-Symbol eintragen, z. B. SAP.DE, VOW3.DE, NESN.SW."), fontSize = 12.sp, color = TwColors.Muted)
                     OutlinedTextField(text, { text = it.uppercase().trim() }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
             },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onSymbol(key, text); symFor = null }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { symFor = null }) { Text("Abbrechen") } },
+            dismissButton = { TextButton(onClick = { symFor = null }) { Text(tr("Abbrechen")) } },
         )
     }
 }

@@ -1,7 +1,7 @@
 package com.terminalwidget.core
 
 enum class ChartType(val label: String) {
-    LINE("Linie"), CANDLE("Kerzen"), HA("Heikin-Ashi");
+    LINE(tr("Linie")), CANDLE(tr("Kerzen")), HA("Heikin-Ashi");
 
     /** K key on the desktop: Linie -> Kerzen -> Heikin-Ashi -> Linie (Get-NextChartType). */
     fun next(): ChartType = when (this) { LINE -> CANDLE; CANDLE -> HA; HA -> LINE }

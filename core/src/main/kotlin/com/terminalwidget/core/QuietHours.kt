@@ -6,7 +6,7 @@ import java.time.ZoneId
 /** Quiet hours for alert notifications: the hit is still shown, but without sound or vibration. */
 object QuietHours {
     /** "22-7" = from 22:00 to 07:00 (may wrap past midnight); "" = off. */
-    val PRESETS = listOf("" to "Aus", "22-7" to "22–7 Uhr", "23-6" to "23–6 Uhr", "20-8" to "20–8 Uhr")
+    val PRESETS = listOf("" to tr("Aus"), "22-7" to tr("22–7 Uhr"), "23-6" to tr("23–6 Uhr"), "20-8" to tr("20–8 Uhr"))
 
     fun parse(spec: String): Pair<Int, Int>? {
         val p = spec.split('-')

@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import com.terminalwidget.core.*
 import java.net.URLEncoder
 import java.time.Instant
@@ -11,7 +12,7 @@ import kotlinx.coroutines.sync.withLock
 /** Loaded only on demand. The cache keeps no account data, URLs containing crumbs or order state. */
 internal object ResearchData {
     enum class Section(val label: String) {
-        PROFILE("Unternehmen"), NEWS("Nachrichten"), OPTIONS("Optionen"), RISK("Risiko"), ECONOMY("US-Konjunktur")
+        PROFILE(tr("Unternehmen")), NEWS(tr("Nachrichten")), OPTIONS(tr("Optionen")), RISK(tr("Risiko")), ECONOMY(tr("US-Konjunktur"))
     }
 
     data class Snapshot(

@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
@@ -411,5 +413,91 @@ class ScreensTest {
         org.junit.Assert.assertNull(open.value)
         compose.onAllNodesWithText("Position im Depot anpassen").onFirst().assertExists()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/31-buchung.png")
+    }
+
+    // ---- 1.8 ----
+    private fun look(theme: Int, auto: Boolean = false) =
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putInt("theme", theme).putBoolean("theme_auto", auto).commit()
+            .also { com.terminalwidget.app.ui.Display.load(ApplicationProvider.getApplicationContext()) }
+
+    /** The scheme lives in a singleton: put it back for the other tests. */
+    @org.junit.After fun dark() { look(0) }
+
+    @Test fun lightDashboard() { look(3); shell("32-hell-uebersicht") }
+    @Test fun lightDepot() { look(3); shell("33-hell-depot", "Depot") }
+    @Test fun lightChart() { look(3); chart("34-hell-chart", ChartOptions(type = ChartType.CANDLE, showBollinger = true)) }
+    @Test fun lightSettings() { look(3); shell("35-hell-einstellungen", "Einstellungen") }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-notnight-xhdpi")
+    fun followsAndroid() {
+        look(1, auto = true)
+        org.junit.Assert.assertTrue(com.terminalwidget.app.ui.Display.light)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun followsAndroidAtNight() {
+        look(1, auto = true)
+        org.junit.Assert.assertEquals(1, com.terminalwidget.app.ui.Display.shade)
+    }
+
+    @Test fun searchFindsAndOpens() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>(null)
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        compose.onAllNodesWithContentDescription("Suchen").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("search").performTextInput("sap")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("SAP SE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onRoot().captureRoboImage("build/screens/36-suche.png")
+        compose.onNodeWithTag("search").performTextClearance()
+        compose.onNodeWithTag("search").performTextInput("ruhezeit")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Ruhezeit für Alarme").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Ruhezeit für Alarme").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Was gemeldet wird").onFirst().assertExists()
+    }
+
+    @Test fun notificationCheck() {
+        val kinds = com.terminalwidget.core.NoteKind.entries
+        val rows = com.terminalwidget.core.NoteCheck.rows(com.terminalwidget.core.NoteInput(true, kinds.associateWith { com.terminalwidget.core.ChannelState.ON },
+            setOf(com.terminalwidget.core.NoteKind.BACKUP), false, true, false, true, false))
+        val at = 1_766_400_000_000L
+        val log = listOf(com.terminalwidget.core.NoteEntry(at, "alerts", "NVDA <= 125", com.terminalwidget.core.NoteResult.SHOWN),
+            com.terminalwidget.core.NoteEntry(at - 3_600_000, "backup", "Sicherung angehalten", com.terminalwidget.core.NoteResult.OFF))
+        card("37-benachrichtigungen") {
+            com.terminalwidget.app.ui.NoteCheckView(rows, log, false, {}, {}, {})
+            com.terminalwidget.app.ui.NoteKindsGroup()
+        }
+        compose.onAllNodesWithText("Benachrichtigungen kommen durch").onFirst().assertExists()
+    }
+
+    /** A sent notification has to be in the log with the result Android gave, one of a switched-off kind as well. */
+    @Test fun notificationLog() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val store = Store(app)
+        store.notesOff = setOf(com.terminalwidget.core.NoteKind.BACKUP)
+        com.terminalwidget.app.data.Notifier.info(app, com.terminalwidget.core.NoteKind.BACKUP, "Aus", "x")
+        org.junit.Assert.assertEquals(com.terminalwidget.core.NoteResult.OFF, store.noteLog.first().result)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        com.terminalwidget.app.data.Notifier.info(app, com.terminalwidget.core.NoteKind.IBKR, "An", "x")
+        val end = System.currentTimeMillis() + 5_000
+        while (store.noteLog.first().title != "An" && System.currentTimeMillis() < end) Thread.sleep(50)
+        org.junit.Assert.assertEquals("An" to com.terminalwidget.core.NoteResult.SHOWN, store.noteLog.first().let { it.title to it.result })
+    }
+
+    @Test fun syncHistory() {
+        val at = 1_766_400_000_000L
+        val log = listOf(
+            com.terminalwidget.core.SyncEntry(at, "Pixel", true, true, 42, times = 9),
+            com.terminalwidget.core.SyncEntry(at - 7_200_000, "Pixel", false, true, 42, up = listOf("ALERTS"), down = listOf("ACCOUNT")),
+            com.terminalwidget.core.SyncEntry(at - 9_200_000, "Pixel", true, false, 41, text = "Cloud nicht erreichbar."))
+        card("38-sync-verlauf") { com.terminalwidget.app.ui.SyncHistoryView(log, "Pixel") {} }
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test fun backupSheet() {
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.BackupSheet({}) { _, _ -> } } }
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/39-sicherung.png")
     }
 }

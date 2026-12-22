@@ -57,16 +57,16 @@ object DesktopSync {
 
     /** A German message for a folder or file that cannot be read. */
     fun errorText(e: Throwable): String = when (e) {
-        is SecurityException -> "Kein Zugriff mehr auf den Ordner – bitte unter Desktop-Sync neu wählen"
-        is java.io.FileNotFoundException -> "Ordner oder Datei nicht gefunden – ist OneDrive angemeldet?"
-        is java.util.zip.ZipException, is java.io.EOFException -> "Die Sicherung ist beschädigt oder noch nicht fertig synchronisiert"
-        is java.io.IOException -> "Ordner nicht lesbar (Verbindung?) – später erneut versuchen"
-        else -> e.message?.takeIf { it.isNotBlank() } ?: "Ordner nicht lesbar"
+        is SecurityException -> tr("Kein Zugriff mehr auf den Ordner – bitte unter Desktop-Sync neu wählen")
+        is java.io.FileNotFoundException -> tr("Ordner oder Datei nicht gefunden – ist OneDrive angemeldet?")
+        is java.util.zip.ZipException, is java.io.EOFException -> tr("Die Sicherung ist beschädigt oder noch nicht fertig synchronisiert")
+        is java.io.IOException -> tr("Ordner nicht lesbar (Verbindung?) – später erneut versuchen")
+        else -> e.message?.takeIf { it.isNotBlank() } ?: tr("Ordner nicht lesbar")
     }
 
     /** "09.12.2026 08:15" for a stamp. */
     fun stampLabel(stamp: String): String =
-        if (stamp.length >= 15) "${stamp.substring(6, 8)}.${stamp.substring(4, 6)}.${stamp.substring(0, 4)} ${stamp.substring(9, 11)}:${stamp.substring(11, 13)}" else stamp
+        if (stamp.length >= 15) I18n.date("${stamp.substring(0, 4)}-${stamp.substring(4, 6)}-${stamp.substring(6, 8)}") + " ${stamp.substring(9, 11)}:${stamp.substring(11, 13)}" else stamp
 
     /** The known data files at the root of the ZIP (Windows paths with backslashes included), as text. */
     fun unzip(bytes: ByteArray): Map<String, String> {
@@ -81,7 +81,7 @@ object DesktopSync {
                     var total = 0L
                     while (true) {
                         val n = z.read(b); if (n < 0) break
-                        total += n; if (total > MAX_ENTRY) error("$name ist zu groß")
+                        total += n; if (total > MAX_ENTRY) error(tr("{0} ist zu groß", name))
                         buf.write(b, 0, n)
                     }
                     out[name.lowercase()] = buf.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
@@ -155,34 +155,34 @@ object DesktopSync {
         b.positions?.let { p ->
             val add = p.count { x -> c.positions.none { it.ticker == x.ticker } }
             val gone = c.positions.count { x -> p.none { it.ticker == x.ticker } }
-            out += Part("positions", "Depot", n(p.size, "Position", "Positionen") + delta(add, gone),
+            out += Part("positions", tr("Depot"), n(p.size, "Position", tr("Positionen")) + delta(add, gone),
                 StateCodec.encodePositions(p.sortedBy { it.ticker }) != StateCodec.encodePositions(c.positions.sortedBy { it.ticker }))
         }
         b.transactions?.let { t ->
             val ids = c.transactions.map { it.id }.toSet()
             val add = t.count { it.id !in ids }
-            out += Part("transactions", "Buchungen", n(t.size, "Buchung", "Buchungen") + (if (add > 0) ", $add neu" else ""),
+            out += Part("transactions", tr("Buchungen"), n(t.size, tr("Buchung"), tr("Buchungen")) + (if (add > 0) tr(", {0} neu", add) else ""),
                 StateCodec.encodeTransactions(t.sortedBy { it.id }) != StateCodec.encodeTransactions(c.transactions.sortedBy { it.id }))
         }
         b.cash?.let { k ->
-            out += Part("cash", "Cash-Konto", n(k.entries.size, "Eintrag", "Einträge") + if (k.enabled) "" else " (aus)",
+            out += Part("cash", tr("Cash-Konto"), n(k.entries.size, tr("Eintrag"), tr("Einträge")) + if (k.enabled) "" else tr(" (aus)"),
                 StateCodec.encodeCash(k) != StateCodec.encodeCash(c.cash))
         }
-        b.plans?.let { p -> out += Part("plans", "Sparpläne", n(p.size, "Sparplan", "Sparpläne"), SavingsPlans.encode(p) != SavingsPlans.encode(c.plans)) }
+        b.plans?.let { p -> out += Part("plans", tr("Sparpläne"), n(p.size, tr("Sparplan"), tr("Sparpläne")), SavingsPlans.encode(p) != SavingsPlans.encode(c.plans)) }
         b.alerts?.let { a ->
-            out += Part("alerts", "Alarme", n(a.size, "Alarm", "Alarme"), sigAlerts(a) != sigAlerts(c.alerts))
+            out += Part("alerts", tr("Alarme"), n(a.size, tr("Alarm"), tr("Alarme")), sigAlerts(a) != sigAlerts(c.alerts))
         }
         b.watchlist?.let { w ->
             val add = w.count { it !in c.watchlist }; val gone = c.watchlist.count { it !in w }
-            out += Part("watchlist", "Watchlist", n(w.size, "Wert", "Werte") + delta(add, gone), w != c.watchlist)
+            out += Part("watchlist", "Watchlist", n(w.size, if (I18n.english) "symbol" else "Wert", tr("Werte")) + delta(add, gone), w != c.watchlist)
         }
-        b.targets?.let { t -> out += Part("targets", "Zielkurse", n(t.size, "Zielkurs", "Zielkurse"), TickerMeta.encodeTargets(t) != TickerMeta.encodeTargets(c.targets)) }
-        b.notes?.let { t -> out += Part("notes", "Notizen", n(t.size, "Notiz", "Notizen"), TickerMeta.encodeNotes(t) != TickerMeta.encodeNotes(c.notes)) }
+        b.targets?.let { t -> out += Part("targets", tr("Zielkurse"), n(t.size, tr("Zielkurs"), tr("Zielkurse")), TickerMeta.encodeTargets(t) != TickerMeta.encodeTargets(c.targets)) }
+        b.notes?.let { t -> out += Part("notes", tr("Notizen"), n(t.size, tr("Notiz"), tr("Notizen")), TickerMeta.encodeNotes(t) != TickerMeta.encodeNotes(c.notes)) }
         b.drawings?.let { d ->
-            out += Part("drawings", "Chart-Linien", n(d.values.sumOf { it.size }, "Zeichnung", "Zeichnungen") + " bei " + n(d.size, "Wert", "Werten"),
+            out += Part("drawings", tr("Chart-Linien"), n(d.values.sumOf { it.size }, tr("Zeichnung"), tr("Zeichnungen")) + tr(" bei ") + n(d.size, tr("Wert"), tr("Werten")),
                 Drawings.encode(d) != Drawings.encode(c.drawings))
         }
-        b.events?.let { e -> out += Part("events", "Termine", n(e.size, "Wert", "Werte") + " mit Zahlen- und Ex-Tagen", true) }
+        b.events?.let { e -> out += Part("events", tr("Termine"), n(e.size, if (I18n.english) "symbol" else "Wert", tr("Werte")) + tr(" mit Zahlen- und Ex-Tagen"), true) }
         return out
     }
 
@@ -190,8 +190,8 @@ object DesktopSync {
     private fun sigAlerts(a: List<Alert>) = a.map { "${it.ticker}|${it.condition}|${it.target}|${it.condition2}|${it.target2}|${it.note}|${it.expiresAt}" }.sorted()
 
     private fun delta(add: Int, gone: Int) = buildString {
-        if (add > 0) append(", $add neu")
-        if (gone > 0) append(", $gone entfallen")
+        if (add > 0) append(tr(", {0} neu", add))
+        if (gone > 0) append(tr(", {0} entfallen", gone))
     }
 
     /** The parts that are checked at first: everything that differs. */

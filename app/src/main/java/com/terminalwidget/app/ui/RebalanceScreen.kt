@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,7 @@ fun RebalanceView(state: AppState, onTarget: (String, Double) -> Unit, modifier:
     var moneyText by rememberSaveable { mutableStateOf("") }
     var buyOnly by rememberSaveable { mutableStateOf(false) }
     var editSym by remember { mutableStateOf<String?>(null) }
-    val money = Fmt.parseDecimal(moneyText) ?: 0.0
+    val money = Fmt.input(moneyText) ?: 0.0
     val holdings = remember(sum) {
         sum.positions.mapNotNull { p ->
             val v = p.marketValue ?: return@mapNotNull null
@@ -54,28 +55,28 @@ fun RebalanceView(state: AppState, onTarget: (String, Double) -> Unit, modifier:
         val text = csv
         if (uri != null && text != null) {
             val ok = runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
-            android.widget.Toast.makeText(context, if (ok) "Plan gespeichert" else "Speichern fehlgeschlagen", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, if (ok) tr("Plan gespeichert") else tr("Speichern fehlgeschlagen"), android.widget.Toast.LENGTH_LONG).show()
         }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         if (holdings.isEmpty()) {
-            EmptyState(TwIcons.Depot, "Noch keine Positionen mit Kurs", "Sobald das Depot Kurse hat, legst du hier Zielgewichte fest.", Modifier.padding(top = 40.dp))
+            EmptyState(TwIcons.Depot, tr("Noch keine Positionen mit Kurs"), tr("Sobald das Depot Kurse hat, legst du hier Zielgewichte fest."), Modifier.padding(top = 40.dp))
             return@Column
         }
         TwCard {
-            Text("Zielgewichte", style = TwType.Caption, color = TwColors.Muted)
+            Text(tr("Zielgewichte"), style = TwType.Caption, color = TwColors.Muted)
             Text(
-                if (state.rebalance.isEmpty()) "Tippe eine Position an und gib ihr Ziel in %."
-                else "Summe " + Fmt.number(plan.targetSum, 1) + " %" + if (kotlin.math.abs(plan.targetSum - 100) > 0.05) " – das Depot hat dann " + Fmt.number(100 - plan.targetSum, 1) + " % ohne Ziel" else "",
+                if (state.rebalance.isEmpty()) tr("Tippe eine Position an und gib ihr Ziel in %.")
+                else tr("Summe ") + Fmt.number(plan.targetSum, 1) + " %" + if (kotlin.math.abs(plan.targetSum - 100) > 0.05) tr(" – das Depot hat dann ") + Fmt.number(100 - plan.targetSum, 1) + tr(" % ohne Ziel") else "",
                 style = TwType.Body, color = if (state.rebalance.isNotEmpty() && kotlin.math.abs(plan.targetSum - 100) > 0.05) TwColors.Warn else TwColors.Text,
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(moneyText, { moneyText = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Neues Geld in ${sum.base} (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                label = { Text(tr("Neues Geld in {0} (optional)", sum.base)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(buyOnly, { buyOnly = it })
-                Text("Nur kaufen, nichts verkaufen")
+                Text(tr("Nur kaufen, nichts verkaufen"))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -91,15 +92,15 @@ fun RebalanceView(state: AppState, onTarget: (String, Double) -> Unit, modifier:
                         Text(h.symbol, style = TwType.BodyStrong, maxLines = 1)
                         val pct = if (plan.lines.isNotEmpty() && line != null) line.pct else null
                         Text(
-                            (if (target != null) "Ziel ${Fmt.number(target, 1)} %" else "kein Ziel") + (pct?.let { " · jetzt ${Fmt.number(it, 1)} %" } ?: "") + " · " + pMoney(h.value, sum.base),
+                            (if (target != null) tr("Ziel {0} %", Fmt.number(target, 1)) else tr("kein Ziel")) + (pct?.let { tr(" · jetzt {0} %", Fmt.number(it, 1)) } ?: "") + " · " + pMoney(h.value, sum.base),
                             style = TwType.Caption, color = TwColors.Muted, maxLines = 2,
                         )
                     }
                     if (line != null && line.trade != 0.0) Column(horizontalAlignment = Alignment.End) {
-                        Text((if (line.trade > 0) "Kaufen " else "Verkaufen ") + pMoney(kotlin.math.abs(line.trade), sum.base),
+                        Text((if (line.trade > 0) tr("Kaufen ") else tr("Verkaufen ")) + pMoney(kotlin.math.abs(line.trade), sum.base),
                             style = TwType.Label, color = if (line.trade > 0) TwColors.Up else TwColors.Down)
-                        if (line.shares != 0.0) Text("≈ " + Fmt.number(kotlin.math.abs(line.shares), 2) + " Stück", style = TwType.Caption, color = TwColors.Faint)
-                    } else if (line != null) Text("im Ziel", style = TwType.Caption, color = TwColors.Faint)
+                        if (line.shares != 0.0) Text("≈ " + Fmt.number(kotlin.math.abs(line.shares), 2) + tr(" Stück"), style = TwType.Caption, color = TwColors.Faint)
+                    } else if (line != null) Text(tr("im Ziel"), style = TwType.Caption, color = TwColors.Faint)
                 }
             }
         }
@@ -107,35 +108,35 @@ fun RebalanceView(state: AppState, onTarget: (String, Double) -> Unit, modifier:
             Spacer(Modifier.height(12.dp))
             TwCard {
                 StatGrid(listOf(
-                    Triple("Gesamt nach Plan", pMoney(plan.base, sum.base), TwColors.Text),
-                    Triple(if (plan.invest >= 0) "Netto investieren" else "Netto freigesetzt", pMoney(kotlin.math.abs(plan.invest), sum.base), TwColors.Text),
-                    Triple("Von neuem Geld übrig", pMoney(maxOf(0.0, plan.left), sum.base), TwColors.Text),
+                    Triple(tr("Gesamt nach Plan"), pMoney(plan.base, sum.base), TwColors.Text),
+                    Triple(if (plan.invest >= 0) tr("Netto investieren") else tr("Netto freigesetzt"), pMoney(kotlin.math.abs(plan.invest), sum.base), TwColors.Text),
+                    Triple(tr("Von neuem Geld übrig"), pMoney(maxOf(0.0, plan.left), sum.base), TwColors.Text),
                 ))
                 Spacer(Modifier.height(10.dp))
-                SecondaryButton("Plan als CSV speichern", { csv = Planner.planCsv(plan, sum.base); saver.launch("Rebalancing.csv") }, Modifier.fillMaxWidth())
+                SecondaryButton(tr("Plan als CSV speichern"), { csv = Planner.planCsv(plan, sum.base); saver.launch("Rebalancing.csv") }, Modifier.fillMaxWidth())
             }
         }
-        Text("Nur eine Rechenhilfe, die Käufe und Verkäufe führst du selbst aus. Gebühren und Steuern sind nicht berücksichtigt.", style = TwType.Caption, color = TwColors.Faint,
+        Text(tr("Nur eine Rechenhilfe, die Käufe und Verkäufe führst du selbst aus. Gebühren und Steuern sind nicht berücksichtigt."), style = TwType.Caption, color = TwColors.Faint,
             modifier = Modifier.padding(vertical = 16.dp))
         Spacer(Modifier.height(80.dp))
     }
     editSym?.let { sym ->
-        var text by remember(sym) { mutableStateOf(state.rebalance[sym]?.let { Fmt.number(it, 1).replace(".", "") } ?: "") }
-        val v = Fmt.parseDecimal(text)
+        var text by remember(sym) { mutableStateOf(state.rebalance[sym]?.let { Fmt.editable(it, 1) } ?: "") }
+        val v = Fmt.input(text)
         TwSheet(
             onDismissRequest = { editSym = null },
-            title = { Text("Ziel für $sym") },
+            title = { Text(tr("Ziel für {0}", sym)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Anteil am Depot in %, z. B. 25. Leer lassen oder 0 entfernt das Ziel.", style = TwType.Caption, color = TwColors.Muted)
-                    OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Ziel in %") },
+                    Text(tr("Anteil am Depot in %, z. B. 25. Leer lassen oder 0 entfernt das Ziel."), style = TwType.Caption, color = TwColors.Muted)
+                    OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Ziel in %")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(enabled = text.isBlank() || (v != null && v in 0.0..100.0), onClick = { onTarget(sym, if (text.isBlank()) 0.0 else v ?: 0.0); editSym = null }) { Text("Speichern") }
+                androidx.compose.material3.TextButton(enabled = text.isBlank() || (v != null && v in 0.0..100.0), onClick = { onTarget(sym, if (text.isBlank()) 0.0 else v ?: 0.0); editSym = null }) { Text(tr("Speichern")) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { editSym = null }) { Text("Abbrechen") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { editSym = null }) { Text(tr("Abbrechen")) } },
         )
     }
 }

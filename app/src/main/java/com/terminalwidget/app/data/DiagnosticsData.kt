@@ -46,7 +46,7 @@ internal object DiagnosticsData {
         return manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
-    private suspend fun scheduled(context: Context, name: String): Boolean = runCatching {
+    internal suspend fun scheduled(context: Context, name: String): Boolean = runCatching {
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(name).first()
             .any { it.state in setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED) }
     }.getOrDefault(false)

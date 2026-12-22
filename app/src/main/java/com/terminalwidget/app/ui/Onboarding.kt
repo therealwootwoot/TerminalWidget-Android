@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -51,7 +52,9 @@ fun Onboarding(onSample: () -> Unit, onImport: () -> Unit, onEmpty: () -> Unit) 
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         ) {
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(24.dp))
+            LanguageChoice()
+            Spacer(Modifier.height(24.dp))
             AnimatedVisibility(shown, enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 4 }) {
                 Column {
                     Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(TwColors.Card), contentAlignment = Alignment.Center) {
@@ -59,30 +62,30 @@ fun Onboarding(onSample: () -> Unit, onImport: () -> Unit, onEmpty: () -> Unit) 
                         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(64.dp))
                     }
                     Spacer(Modifier.height(24.dp))
-                    Text("Dein Markt.\nAuf einen Blick.", style = TwType.Hero.copy(lineHeight = TwType.Hero.fontSize * 1.15f), color = TwColors.Text)
+                    Text(tr("Dein Markt.\nAuf einen Blick."), style = TwType.Hero.copy(lineHeight = TwType.Hero.fontSize * 1.15f), color = TwColors.Text)
                     Spacer(Modifier.height(10.dp))
-                    Text("TerminalWidget bringt Watchlist, Charts, Depot und Alarme vom Desktop auf dein Handy.",
+                    Text(tr("TerminalWidget bringt Watchlist, Charts, Depot und Alarme vom Desktop auf dein Handy."),
                         style = TwType.Body, color = TwColors.Muted)
                 }
             }
             Spacer(Modifier.height(32.dp))
             AnimatedVisibility(shown, enter = fadeIn(tween(500, delayMillis = 200)) + slideInVertically(tween(500, delayMillis = 200)) { it / 4 }) {
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Feature(TwIcons.Watchlist, "Live-Watchlist", "Kurse, Vor- und Nachbörse, RSI und 52-Wochen-Abstand wie am Desktop.")
-                    Feature(TwIcons.Chart, "Profi-Charts", "Linie oder Kerzen, SMA, VWAP, Bollinger, RSI und Volumen.")
-                    Feature(TwIcons.Depot, "Depot und Analyse", "Wert, Gewinn, Rendite, Dividenden und Cash-Konto.")
-                    Feature(TwIcons.Bell, "Alarme", "Benachrichtigung bei Kursmarken, Tagesänderung oder Depotwert.")
+                    Feature(TwIcons.Watchlist, tr("Live-Watchlist"), tr("Kurse, Vor- und Nachbörse, RSI und 52-Wochen-Abstand wie am Desktop."))
+                    Feature(TwIcons.Chart, tr("Profi-Charts"), tr("Linie oder Kerzen, SMA, VWAP, Bollinger, RSI und Volumen."))
+                    Feature(TwIcons.Depot, tr("Depot und Analyse"), tr("Wert, Gewinn, Rendite, Dividenden und Cash-Konto."))
+                    Feature(TwIcons.Bell, tr("Alarme"), tr("Benachrichtigung bei Kursmarken, Tagesänderung oder Depotwert."))
                 }
             }
             Spacer(Modifier.weight(1f, fill = true))
             Spacer(Modifier.height(32.dp))
-            PrimaryButton("Mit Beispiel-Watchlist starten", onSample, Modifier.fillMaxWidth())
+            PrimaryButton(tr("Mit Beispiel-Watchlist starten"), onSample, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            SecondaryButton("Daten vom Desktop übernehmen", onImport, Modifier.fillMaxWidth(), icon = TwIcons.Import)
+            SecondaryButton(tr("Daten vom Desktop übernehmen"), onImport, Modifier.fillMaxWidth(), icon = TwIcons.Import)
             Spacer(Modifier.height(6.dp))
-            Text("Leer beginnen", style = TwType.Label, color = TwColors.Muted, textAlign = TextAlign.Center,
+            Text(tr("Leer beginnen"), style = TwType.Label, color = TwColors.Muted, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onEmpty).padding(vertical = 14.dp))
-            Text("Kurse von Yahoo Finance, teils verzögert. Keine Anlageberatung.", style = TwType.Caption, color = TwColors.Faint,
+            Text(tr("Kurse von Yahoo Finance, teils verzögert. Keine Anlageberatung."), style = TwType.Caption, color = TwColors.Faint,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
         }
     }
@@ -112,7 +115,7 @@ fun OfflineBanner(updated: String, onRetry: () -> Unit) {
     ) {
         Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(TwColors.Warn))
         Spacer(Modifier.width(10.dp))
-        Text("Keine Verbindung" + if (updated.isNotEmpty()) " · $updated" else "", style = TwType.Label, color = TwColors.Warn, modifier = Modifier.weight(1f))
-        Text("Erneut", style = TwType.Label, color = TwColors.Text, modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(onRetry).padding(horizontal = 8.dp, vertical = 4.dp))
+        Text(tr("Keine Verbindung") + if (updated.isNotEmpty()) " · $updated" else "", style = TwType.Label, color = TwColors.Warn, modifier = Modifier.weight(1f))
+        Text(tr("Erneut"), style = TwType.Label, color = TwColors.Text, modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(onRetry).padding(horizontal = 8.dp, vertical = 4.dp))
     }
 }

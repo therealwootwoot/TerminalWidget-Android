@@ -25,7 +25,7 @@ object BackupCrypto {
     }
 
     fun encrypt(plain: String, pass: String, rounds: Int = ROUNDS): String {
-        require(pass.isNotEmpty()) { "Passwort fehlt" }
+        require(pass.isNotEmpty()) { tr("Passwort fehlt") }
         val salt = ByteArray(16).also(rnd::nextBytes)
         val iv = ByteArray(12).also(rnd::nextBytes)
         val c = Cipher.getInstance("AES/GCM/NoPadding")

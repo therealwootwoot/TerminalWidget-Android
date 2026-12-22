@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import com.terminalwidget.core.FlexAction
 import com.terminalwidget.core.Ibkr
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +40,11 @@ object IbkrClient {
                 when (step.action) {
                     FlexAction.GET -> {
                         send = false; ref = step.reference; attempt = 0
-                        status("IBKR erstellt den Bericht …")
+                        status(tr("IBKR erstellt den Bericht …"))
                         delay(step.waitSec * 1000L)
                     }
                     FlexAction.RETRY -> {
-                        status("Noch nicht fertig, neuer Versuch in ${step.waitSec} s … ${step.message}")
+                        status(tr("Noch nicht fertig, neuer Versuch in {0} s … {1}", step.waitSec, step.message))
                         delay(step.waitSec * 1000L)
                     }
                     FlexAction.DONE -> return text
@@ -55,7 +56,7 @@ object IbkrClient {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            throw FlexException("keine Verbindung zu IBKR (Zeitüberschreitung oder kein Netz)")
+            throw FlexException(tr("keine Verbindung zu IBKR (Zeitüberschreitung oder kein Netz)"))
         }
     }
 }

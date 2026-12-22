@@ -29,13 +29,13 @@ interface RevisionStore {
 }
 
 enum class Dataset(val label: String, vararg val keys: String) {
-    ACCOUNT("Depot, Buchungen, Cash, Sparpläne", "positions", "transactions", "cash", "plans"),
-    WATCH("Watchlist und Gruppen", "Watchlist", "WatchGroups"),
-    ALERTS("Alarme", "alerts"),
-    DRAWINGS("Zeichnungen", "drawings"),
-    NOTES("Notizen", "notes"),
-    TARGETS("Kursziele", "targets"),
-    WEIGHTS("Zielgewichte", "rebalance");
+    ACCOUNT(tr("Depot, Buchungen, Cash, Sparpläne"), "positions", "transactions", "cash", "plans"),
+    WATCH(tr("Watchlist und Gruppen"), "Watchlist", "WatchGroups"),
+    ALERTS(tr("Alarme"), "alerts"),
+    DRAWINGS(tr("Zeichnungen"), "drawings"),
+    NOTES(tr("Notizen"), "notes"),
+    TARGETS(tr("Kursziele"), "targets"),
+    WEIGHTS(tr("Zielgewichte"), "rebalance");
 
     fun slice(data: JsonObject) = JsonObject(keys.associateWith { data.getValue(it) })
     fun hash(data: JsonObject) = cloudHash(slice(data).toString())
@@ -101,12 +101,12 @@ object Reconcile {
             Difference(d, direction, l.size, r.size, (l-r).size, (r-l).size,
                 d.keys.filter { left[it] != right[it] }.joinToString { key ->
                     val label = when (key) {
-                        "positions" -> "Positionen"
-                        "transactions" -> "Buchungen"
-                        "plans" -> "Sparpläne"
+                        "positions" -> tr("Positionen")
+                        "transactions" -> tr("Buchungen")
+                        "plans" -> tr("Sparpläne")
                         "cash" -> "Cash"
-                        "WatchGroups" -> "Gruppen"
-                        else -> d.label.substringBefore(" und ")
+                        "WatchGroups" -> tr("Gruppen")
+                        else -> d.label.substringBefore(tr(" und "))
                     }
                     val a = left[key]
                     val b = right[key]
@@ -175,17 +175,19 @@ class CachedRevisions(private val server: RevisionStore) : RevisionStore {
  * With a smaller [scope] the replica only holds those datasets, the rest of the document stays as it is.
  */
 class CloudCycle(private val server: RevisionStore, private val local: LocalReplica, private val depot: String,
-                 private val scope: Collection<Dataset> = Dataset.entries) {
+                 private val scope: Collection<Dataset> = Dataset.entries,
+                 /** called after a finished cycle with what went up, what came down and the revision both sides have now */
+                 private val report: (List<Dataset>, List<Dataset>, Long) -> Unit = { _, _, _ -> }) {
     fun run(base: Checkpoint?, preview: Boolean = false, approval: Approval? = null): SyncPlan? {
-        val head = server.head() ?: throw SyncFailure("Kein Cloud-Stand. Erstimport am PC erforderlich.")
+        val head = server.head() ?: throw SyncFailure(tr("Kein Cloud-Stand. Erstimport am PC erforderlich."))
         if (base != null && head.number <= base.revision.number && head != base.revision)
-            throw SyncFailure("Revision rückläufig oder Prüfsumme geändert.")
+            throw SyncFailure(tr("Revision rückläufig oder Prüfsumme geändert."))
         val current = local.snapshot()
         val unchanged = base != null && base.revision == head && scope.all { base.hashes[it] == it.hash(current) }
         val document = if (unchanged) null else WidgetDocument.read(server.read(head), head, depot)
         val remote = document?.data?.let(scope::only) ?: current
         val plan = Reconcile.plan(base?.revision, base?.hashes.orEmpty(), head, current, remote, base?.alerts, scope)
-        if (approval != null && approval.fingerprint != plan.fingerprint) throw SyncFailure("Vorschau veraltet. Erneut prüfen.")
+        if (approval != null && approval.fingerprint != plan.fingerprint) throw SyncFailure(tr("Vorschau veraltet. Erneut prüfen."))
         if (preview || (plan.requiresReview && approval == null)) return plan
         val next = Reconcile.resolve(plan, approval?.choices.orEmpty(), current, remote)
         val upload = if (next != remote) requireNotNull(document).let { it.patch(JsonObject(it.data + next)) } else null
@@ -195,10 +197,11 @@ class CloudCycle(private val server: RevisionStore, private val local: LocalRepl
             require(number == head.number + 1)
             Revision(number, cloudHash(upload))
         } else {
-            if (next != current && server.head() != head) throw SyncFailure("Cloud geändert. Erneut prüfen.")
+            if (next != current && server.head() != head) throw SyncFailure(tr("Cloud geändert. Erneut prüfen."))
             head
         }
         local.install(current, next, Checkpoint(revision, scope.associateWith { it.hash(next) }, next["alerts"]?.jsonArray))
+        report(scope.filter { it.slice(next) != it.slice(remote) }, scope.filter { it.slice(next) != it.slice(current) }, revision.number)
         return null
     }
 }

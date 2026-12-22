@@ -1,5 +1,6 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import android.util.AtomicFile
 import com.terminalwidget.core.*
@@ -70,13 +71,13 @@ internal class CloudReplica(private val context: Context, private val account: S
             for (key in ownKeys) edit.putString(own(key), data.getValue(key).toString())
             for (d in DEPOT_DATASETS) edit.putString("${mark}hash.$d", d.hash(data))
             edit.putLong("${mark}revision", revision.number).putString("${mark}checksum", revision.checksum)
-            if (!edit.commit()) throw SyncFailure("Lokales Speichern fehlgeschlagen.")
+            if (!edit.commit()) throw SyncFailure(tr("Lokales Speichern fehlgeschlagen."))
             changed = true
         }
     }
 
     private fun verify(expected: JsonObject) {
-        if (snapshot() != expected) throw SyncFailure("Lokale Änderungen. Erneut prüfen.")
+        if (snapshot() != expected) throw SyncFailure(tr("Lokale Änderungen. Erneut prüfen."))
     }
 
     override fun prepare(expected: JsonObject) {
@@ -93,7 +94,7 @@ internal class CloudReplica(private val context: Context, private val account: S
             file.failWrite(stream)
             throw e
         }
-        if (!file.readFully().contentEquals(backup.toByteArray())) throw SyncFailure("Sicherheitskopie fehlgeschlagen.")
+        if (!file.readFully().contentEquals(backup.toByteArray())) throw SyncFailure(tr("Sicherheitskopie fehlgeschlagen."))
     }
 
     override fun install(expected: JsonObject, next: JsonObject, checkpoint: Checkpoint) {
@@ -129,7 +130,7 @@ internal class CloudReplica(private val context: Context, private val account: S
             edit.putLong("${mark}revision", checkpoint.revision.number)
                 .putString("${mark}checksum", checkpoint.revision.checksum)
                 .putLong("cloud.last", System.currentTimeMillis())
-            if (!edit.commit()) throw SyncFailure("Lokales Speichern fehlgeschlagen.")
+            if (!edit.commit()) throw SyncFailure(tr("Lokales Speichern fehlgeschlagen."))
             changed = expected != next
         }
     }

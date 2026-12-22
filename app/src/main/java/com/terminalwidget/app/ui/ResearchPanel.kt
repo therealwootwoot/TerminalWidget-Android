@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,20 +24,20 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 
-private val stampFormat = DateTimeFormatter.ofPattern("dd.MM.yy HH:mm")
+private val stampFormat = com.terminalwidget.core.I18n.dates("dd.MM.yy HH:mm")
 internal fun marketStamp(seconds: Long): String =
-    if (seconds <= 0) "Zeit unbekannt" else Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).format(stampFormat)
+    if (seconds <= 0) tr("Zeit unbekannt") else Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).format(stampFormat)
 
 @Composable
 internal fun SourceSettings() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences(MarketGateway.PREFS, 0) }
     Spacer(Modifier.height(12.dp))
-    Group(TwIcons.Globe, "Marktdaten", "Yahoo Finance liefert die Primärdaten. Weitere Dienste erhalten nur die jeweils fehlenden Symbole. Referenzkurse lösen keine Alarme aus.") {
+    Group(TwIcons.Globe, tr("Marktdaten"), tr("Yahoo Finance liefert die Primärdaten. Weitere Dienste erhalten nur die jeweils fehlenden Symbole. Referenzkurse lösen keine Alarme aus.")) {
         for ((key, label) in listOf(
-            MarketGateway.MIRROR to "Yahoo · zweiter Server",
-            MarketGateway.FX to "Frankfurter · tägliche Devisenreferenz",
-            MarketGateway.CRYPTO to "Coinbase · BTC, ETH und SOL",
+            MarketGateway.MIRROR to tr("Yahoo · zweiter Server"),
+            MarketGateway.FX to tr("Frankfurter · tägliche Devisenreferenz"),
+            MarketGateway.CRYPTO to tr("Coinbase · BTC, ETH und SOL"),
         )) {
             var on by remember(key) { mutableStateOf(prefs.getBoolean(key, key == MarketGateway.MIRROR)) }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -45,7 +46,7 @@ internal fun SourceSettings() {
                     Modifier.semantics { contentDescription = label })
             }
         }
-        Text("Gilt ab dem nächsten Abruf. Bereits gespeicherte Kurse behalten ihre Quellenangabe.", style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("Gilt ab dem nächsten Abruf. Bereits gespeicherte Kurse behalten ihre Quellenangabe."), style = TwType.Caption, color = TwColors.Muted)
     }
 }
 
@@ -53,13 +54,13 @@ internal fun SourceSettings() {
 internal fun QuoteStamp(q: Quote?, modifier: Modifier = Modifier) {
     val state = q?.age(Instant.now().epochSecond)
     val age = when (state) {
-        QuoteAge.RECENT -> "≤ 15 Min."
-        QuoteAge.DELAYED -> "verzögert"
-        QuoteAge.OLD -> "älter als 24 h"
-        QuoteAge.REFERENCE -> "Referenz"
-        else -> "Zeit unbekannt"
+        QuoteAge.RECENT -> tr("≤ 15 Min.")
+        QuoteAge.DELAYED -> tr("verzögert")
+        QuoteAge.OLD -> tr("älter als 24 h")
+        QuoteAge.REFERENCE -> tr("Referenz")
+        else -> tr("Zeit unbekannt")
     }
-    val text = if (q == null) "Kurs nicht verfügbar" else {
+    val text = if (q == null) tr("Kurs nicht verfügbar") else {
         val time = if (q.source == "Frankfurter") Instant.ofEpochSecond(q.time).atZone(ZoneOffset.UTC).toLocalDate().toString()
             else marketStamp(q.time)
         listOfNotNull(q.source, time.takeIf { q.time > 0 }, age).joinToString(" · ")
@@ -78,7 +79,7 @@ internal fun ResearchChips(symbol: String, price: Double?) {
     section?.let { kind ->
         TwSheet(onDismissRequest = { section = null }, title = { Text("$symbol · ${kind.label}") },
             text = { ResearchContent(symbol, kind, price) },
-            confirmButton = { TextButton(onClick = { section = null }) { Text("Schließen") } })
+            confirmButton = { TextButton(onClick = { section = null }) { Text(tr("Schließen")) } })
     }
 }
 
@@ -107,55 +108,55 @@ private fun ResearchContent(symbol: String, section: Section, price: Double?) {
             throw e
         } catch (e: Exception) {
             error = when {
-                e is YahooClient.HttpException && e.code == 429 -> "Abruf pausiert · später erneut versuchen."
-                section != Section.ECONOMY && RateLimits.blocked("query1.finance.yahoo.com") -> "Yahoo begrenzt Anfragen. Bitte warten."
-                else -> "Quelle nicht erreichbar oder Daten nicht freigegeben."
+                e is YahooClient.HttpException && e.code == 429 -> tr("Abruf pausiert · später erneut versuchen.")
+                section != Section.ECONOMY && RateLimits.blocked("query1.finance.yahoo.com") -> tr("Yahoo begrenzt Anfragen. Bitte warten.")
+                else -> tr("Quelle nicht erreichbar oder Daten nicht freigegeben.")
             }
         } finally { loading = false }
     }
-    val source = if (section == Section.ECONOMY) "US Bureau of Labor Statistics · Ortszeit des Geräts" else "Yahoo Finance"
+    val source = if (section == Section.ECONOMY) tr("US Bureau of Labor Statistics · Ortszeit des Geräts") else "Yahoo Finance"
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(source + (data?.at?.let { " · Abruf " + marketStamp(it.epochSecond) } ?: ""), style = TwType.Caption, color = TwColors.Muted)
+        Text(source + (data?.at?.let { tr(" · Abruf ") + marketStamp(it.epochSecond) } ?: ""), style = TwType.Caption, color = TwColors.Muted)
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = TwColors.Warn, style = TwType.Label) }
         val snapshot = data
         if (snapshot != null) {
             when (section) {
                 Section.NEWS -> {
-                    Text("Ton der Überschrift · lokale Wortanalyse, geschätzt. Keine Prognose.", style = TwType.Caption, color = TwColors.Muted)
-                    if (snapshot.news.isEmpty()) Text("Keine zugeordneten Meldungen verfügbar.")
+                    Text(tr("Ton der Überschrift · lokale Wortanalyse, geschätzt. Keine Prognose."), style = TwType.Caption, color = TwColors.Muted)
+                    if (snapshot.news.isEmpty()) Text(tr("Keine zugeordneten Meldungen verfügbar."))
                     snapshot.news.forEach { news ->
                         val tone = Research.tone(news.title)
                         TwCard(onClick = { runCatching { uri.openUri(news.url) } }) {
                             Text(news.publisher + " · " + marketStamp(news.time), color = TwColors.Accent, style = TwType.Caption)
                             Text(news.title, Modifier.padding(vertical = 5.dp), style = TwType.BodyStrong)
-                            Text(tone?.let { it.label + " · " + it.words.joinToString() } ?: "Ton nicht bestimmbar",
+                            Text(tone?.let { it.label + " · " + it.words.joinToString() } ?: tr("Ton nicht bestimmbar"),
                                 color = TwColors.Muted, style = TwType.Caption)
                         }
                     }
                 }
                 Section.PROFILE -> {
                     val p = snapshot.profile
-                    if (p == null || p.name == null && p.metrics.isEmpty() && p.description == null) Text("Keine Unternehmensdaten verfügbar.")
+                    if (p == null || p.name == null && p.metrics.isEmpty() && p.description == null) Text(tr("Keine Unternehmensdaten verfügbar."))
                     if (p != null) {
                         Text(listOfNotNull(p.name, p.sector, p.industry, p.country).joinToString(" · "), style = TwType.BodyStrong)
                         p.metrics.forEach { (name, value) ->
-                            val cap = name == "Marktkapitalisierung"
-                            Stat(name, if (cap) Fmt.compact(value) + " " + (p.currency ?: "Währung unbekannt") else Fmt.number(value))
+                            val cap = name == tr("Marktkapitalisierung")
+                            Stat(name, if (cap) Fmt.compact(value) + " " + (p.currency ?: tr("Währung unbekannt")) else Fmt.number(value))
                         }
                         p.description?.let { Text(it, style = TwType.Body, color = TwColors.Muted) }
                     }
                 }
                 Section.OPTIONS -> {
                     val chain = snapshot.chain
-                    if (chain == null || chain.contracts.isEmpty()) Text("Keine Optionskette verfügbar.")
+                    if (chain == null || chain.contracts.isEmpty()) Text(tr("Keine Optionskette verfügbar."))
                     else OptionAnalysis(chain, price, snapshot.at) { expiry = it }
                 }
-                Section.RISK -> snapshot.risk?.let { AssetRiskView(it) } ?: Text("Zu wenige Tageskurse für eine Auswertung.")
+                Section.RISK -> snapshot.risk?.let { AssetRiskView(it) } ?: Text(tr("Zu wenige Tageskurse für eine Auswertung."))
                 Section.ECONOMY -> {
                     val dates = snapshot.dates.filter { it.instant >= Instant.now() }.take(30)
-                    if (dates.isEmpty()) Text("Keine kommenden US-Termine veröffentlicht.")
+                    if (dates.isEmpty()) Text(tr("Keine kommenden US-Termine veröffentlicht."))
                     dates.forEach { event ->
                         TwCard {
                             Text(marketStamp(event.instant.epochSecond), color = TwColors.Accent, style = TwType.Label)
@@ -165,6 +166,6 @@ private fun ResearchContent(symbol: String, section: Section, price: Double?) {
                 }
             }
         }
-        TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Neu laden") }
+        TextButton(onClick = { refresh++ }, enabled = !loading) { Text(tr("Neu laden")) }
     }
 }

@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -23,7 +24,7 @@ internal fun DiagnosticsPage() {
     LaunchedEffect(run) { rows = Diagnostics.check(DiagnosticsData.collect(context)) }
     DiagnosticsList(rows ?: return, onCheck = { run++ }, onCopy = {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-            ClipData.newPlainText("Diagnose", Diagnostics.report(BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, rows.orEmpty())))
+            ClipData.newPlainText(tr("Diagnose"), Diagnostics.report(BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, rows.orEmpty())))
     })
 }
 
@@ -31,8 +32,8 @@ internal fun DiagnosticsPage() {
 internal fun DiagnosticsList(rows: List<HealthRow>, onCheck: () -> Unit, onCopy: () -> Unit) {
     val problems = rows.count { it.health == Health.PROBLEM }
     var copied by remember(rows) { mutableStateOf(false) }
-    Group(TwIcons.Shield, if (problems == 0) "Keine Probleme gefunden" else if (problems == 1) "1 Punkt prüfen" else "$problems Punkte prüfen",
-        "Prüft den Zustand auf diesem Handy. Es wird nichts gesendet.", tint = if (problems == 0) TwColors.Up else TwColors.Warn) {
+    Group(TwIcons.Shield, if (problems == 0) tr("Keine Probleme gefunden") else if (problems == 1) tr("1 Punkt prüfen") else tr("{0} Punkte prüfen", problems),
+        tr("Prüft den Zustand auf diesem Handy. Es wird nichts gesendet."), tint = if (problems == 0) TwColors.Up else TwColors.Warn) {
         rows.forEach { r ->
             Hairline()
             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -48,9 +49,9 @@ internal fun DiagnosticsList(rows: List<HealthRow>, onCheck: () -> Unit, onCopy:
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("Neu prüfen", onCheck, Modifier.weight(1f))
-            SecondaryButton(if (copied) "Kopiert" else "Kopieren", { onCopy(); copied = true }, Modifier.weight(1f))
+            PrimaryButton(tr("Neu prüfen"), onCheck, Modifier.weight(1f))
+            SecondaryButton(if (copied) tr("Kopiert") else tr("Kopieren"), { onCopy(); copied = true }, Modifier.weight(1f))
         }
-        Text("Der kopierte Text enthält keine Symbole, Beträge oder Zugangsdaten.", Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Muted)
+        Text(tr("Der kopierte Text enthält keine Symbole, Beträge oder Zugangsdaten."), Modifier.padding(top = 8.dp), style = TwType.Caption, color = TwColors.Muted)
     }
 }

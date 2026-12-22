@@ -85,13 +85,13 @@ data class Position(
  * (Get-WarmupParams); [days] is how far back the shown window reaches (0 = trading days).
  */
 enum class Timeframe(val label: String, val range: String, val interval: String, val warmup: String, val days: Int) {
-    D1("1T", "1d", "2m", "5d", 0),
-    D5("5T", "5d", "15m", "1mo", 0),
+    D1(tr("1T"), "1d", "2m", "5d", 0),
+    D5(tr("5T"), "5d", "15m", "1mo", 0),
     M1("1M", "1mo", "1h", "3mo", 31),
     M3("3M", "3mo", "1d", "1y", 92),
     M6("6M", "6mo", "1d", "2y", 183),
-    Y1("1J", "1y", "1d", "2y", 365),
-    Y5("5J", "5y", "1wk", "10y", 1826);
+    Y1(tr("1J"), "1y", "1d", "2y", 365),
+    Y5(tr("5J"), "5y", "1wk", "10y", 1826);
 
     val intraday: Boolean get() = this == D1 || this == D5 || this == M1
     /** trading days shown for the intraday ranges */
