@@ -39,27 +39,26 @@ internal fun WeekCard(state: AppState, modifier: Modifier = Modifier) {
         day = LocalDate.now()
     }
     val sunday = storySunday(day)
-    key(sunday, state.activeDepot, state.activeList) {
-        var seen by remember { mutableStateOf(prefs.getString("week_seen", null)) }
-        var open by rememberSaveable { mutableStateOf(false) }
-        if (!open && !storyAvailable(day, seen, style.weekStory)) return@key
-        val story by produceState<WeekStory?>(null, state.lastUpdate, state.positions, state.watchlist) {
-            value = withContext(Dispatchers.IO) {
-                WeekStory(sunday, state.positions.map { it.ticker }, state.watchlist, WeekPrices.load(app))
-            }
+    var seen by remember(sunday) { mutableStateOf(prefs.getString("week_seen", null)) }
+    var open by rememberSaveable(sunday.toString(), state.activeDepot, state.activeList) { mutableStateOf(false) }
+    if (!open && !storyAvailable(day, seen, style.weekStory)) return
+    var story by remember(sunday, state.activeDepot, state.activeList) { mutableStateOf<WeekStory?>(null) }
+    LaunchedEffect(sunday, state.lastUpdate, state.positions, state.watchlist, state.activeDepot, state.activeList) {
+        story = withContext(Dispatchers.IO) {
+            WeekStory(sunday, state.positions.map { it.ticker }, state.watchlist, WeekPrices.load(app))
         }
-        val week = story?.takeIf { it.available } ?: return@key
-        val dates = I18n.dates("d.M.")
-        val period = week.monday.format(dates) + " – " + week.friday.format(dates)
-        TwCard(modifier, onClick = { open = true }) {
-            Text(tr("Wochenstory · {0}", period), style = TwType.BodyStrong, color = TwColors.Text)
-            Text(tr("Depot und Watchlist auf drei Seiten ansehen ›"), style = TwType.Label, color = TwColors.Accent)
-        }
-        if (open) WeekPages(week, onClose = { open = false }, onRead = {
-            seen = sunday.toString()
-            prefs.edit().putString("week_seen", seen).apply()
-        })
     }
+    val week = story?.takeIf { it.available } ?: return
+    val dates = I18n.dates("d.M.")
+    val period = week.monday.format(dates) + " – " + week.friday.format(dates)
+    TwCard(modifier, onClick = { open = true }) {
+        Text(tr("Wochenstory · {0}", period), style = TwType.BodyStrong, color = TwColors.Text)
+        Text(tr("Depot und Watchlist auf drei Seiten ansehen ›"), style = TwType.Label, color = TwColors.Accent)
+    }
+    if (open) WeekPages(week, onClose = { open = false }, onRead = {
+        seen = sunday.toString()
+        prefs.edit().putString("week_seen", seen).apply()
+    })
 }
 
 @Composable
@@ -70,9 +69,6 @@ internal fun WeekPages(week: WeekStory, onClose: () -> Unit, onRead: () -> Unit)
     val scope = rememberCoroutineScope()
     val last = pager.settledPage == pages.lastIndex
     LaunchedEffect(last) { if (last) onRead() }
-    fun go(page: Int) {
-        scope.launch { pager.scrollToPage(page.coerceIn(pages.indices)) }
-    }
     TwSheet(
         onDismissRequest = onClose,
         title = { Text(tr("Wochenstory") + "  ·  ${pager.currentPage + 1} / ${pages.size}", color = TwColors.Text) },
@@ -91,11 +87,11 @@ internal fun WeekPages(week: WeekStory, onClose: () -> Unit, onRead: () -> Unit)
             }
         },
         dismissButton = {
-            if (pager.currentPage > 0) TextButton(onClick = { go(pager.currentPage - 1) }) { Text(tr("Zurück")) }
+            if (pager.currentPage > 0) TextButton(onClick = { scope.launch { pager.scrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }) { Text(tr("Zurück")) }
             else TextButton(onClick = onClose) { Text(tr("Später")) }
         },
         confirmButton = {
-            TextButton(onClick = { if (last) onClose() else go(pager.currentPage + 1) }) {
+            TextButton(onClick = { if (last) onClose() else scope.launch { pager.scrollToPage((pager.currentPage + 1).coerceAtMost(pages.lastIndex)) } }) {
                 Text(if (last) tr("Fertig") else tr("Weiter"))
             }
         },
