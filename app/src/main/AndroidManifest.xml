@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".TwApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -24,8 +25,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
+        <receiver
+            android:name=".data.AlertActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.MarketWidgetReceiver"
+            android:exported="true"
+            android:label="@string/market_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/market_widget_info" />
+        </receiver>
         <receiver
             android:name=".widget.TickerWidgetReceiver"
             android:exported="true"
@@ -36,6 +55,39 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/ticker_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ReportWidgetReceiver"
+            android:exported="true"
+            android:label="@string/report_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/report_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.MiniChartWidgetReceiver"
+            android:exported="true"
+            android:label="@string/minichart_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/minichart_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.AlertsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/alerts_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/alerts_widget_info" />
         </receiver>
         <receiver
             android:name=".widget.DepotWidgetReceiver"

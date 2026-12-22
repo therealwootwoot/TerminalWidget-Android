@@ -7,12 +7,23 @@ import androidx.compose.ui.unit.dp
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -108,17 +119,46 @@ class ScreensTest {
         compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
         clicks.forEach {
             if (it == "<scroll>") compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.2f) }
-            else compose.onAllNodesWithText(it).onFirst().performClick()
+            else if (it == "Einstellungen") compose.onAllNodesWithContentDescription(it).onFirst().performClick()
+            else {
+                if (it == "Bearbeiten") compose.onNodeWithTag("watchlist").performScrollToNode(hasText(it))
+                val node = if (it in listOf("Depot", "Alarme", "Listen")) {
+                    compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(it))
+                } else compose.onAllNodesWithText(it).onFirst()
+                if (it in listOf("Cash", "Jahre & Steuer", "Sparpläne")) node.performScrollTo()
+                node.assertIsDisplayed().performClick()
+            }
             compose.waitForIdle()
+        }
+        when (clicks.lastOrNull()) {
+            "Cash" -> compose.onAllNodesWithText("KONTOSTAND").onFirst().assertIsDisplayed()
+            "Jahre & Steuer" -> compose.onAllNodesWithText("Ergebnis").onFirst().assertExists()
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
-    @Test fun watchlist() = shell("01-watchlist")
-    @Test fun watchlistList() = shell("01b-watchlist-liste", "<scroll>")
+    @Test fun accessibleTabNavigation() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>(null)
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        for (label in listOf("Depot", "Markt", "Alarme", "Listen", "Start")) {
+            val node = compose.onNode(tab and hasText(label))
+            node.assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            node.assertIsSelected()
+        }
+    }
+
+    @Test fun dashboard() = shell("23-uebersicht")
+    @Test @Config(qualifiers = "w960dp-h600dp-land-xhdpi")
+    fun dashboardWide() = shell("24-uebersicht-breit")
+    @Test fun cloudSetup() = shell("25-cloud", "Einstellungen", "Sync")
+    @Test fun watchlist() = shell("01-watchlist", "Listen")
+    @Test fun watchlistList() = shell("01b-watchlist-liste", "Listen", "<scroll>")
 
     @Test fun onboarding() {
-        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("terminalwidget", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        com.terminalwidget.app.data.Store(ApplicationProvider.getApplicationContext()).prefs.edit().clear().commit()
         shell("00-erster-start")
     }
 
@@ -131,16 +171,16 @@ class ScreensTest {
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun addSheet() {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        compose.setContent { TerminalTheme { App(vm, MutableStateFlow(null)) } }
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("watchlist")) } }
         compose.onAllNodesWithContentDescription("Hinzufügen", useUnmergedTree = true).onFirst().performClick()
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/11-hinzufuegen.png")
     }
     @Test fun heatmap() {
         ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
-        shell("16-heatmap", "<scroll>")
+        shell("16-heatmap", "Listen", "<scroll>")
     }
-    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "<scroll>", "Bearbeiten")
+    @Test fun watchlistEdit() = shell("12-watchlist-bearbeiten", "Listen", "Bearbeiten")
 
     @Test fun lockScreen() {
         compose.setContent { TerminalTheme { com.terminalwidget.app.ui.LockScreen(onUnlock = {}) } }
@@ -161,7 +201,7 @@ class ScreensTest {
     @Test fun bookings() = shell("04-buchungen", "Depot", "Buchungen")
     @Test fun cash() = shell("05-cash", "Depot", "Cash")
     @Test fun alerts() = shell("06-alarme", "Alarme")
-    @Test fun settings() = shell("07-einstellungen", "Mehr")
+    @Test fun settings() = shell("07-einstellungen", "Einstellungen")
     @Test fun analysis() = shell("08-analyse", "Depot", "Analyse")
     @Test fun years() = shell("09-jahre", "Depot", "Jahre & Steuer")
 
@@ -179,7 +219,9 @@ class ScreensTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         val chart = ChartState("NVDA", Timeframe.M1, series(), options = options)
         compose.setContent {
-            TerminalTheme { ChartScreen(chart, vm.state.collectAsState().value, {}, {}, {}, {}, {}) }
+            TerminalTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.terminalwidget.app.ui.TwColors.Bg)) {
+                ChartScreen(chart, vm.state.collectAsState().value, {}, {}, {}, {}, {})
+            } }
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
@@ -215,7 +257,7 @@ class ScreensTest {
             "SAP.DE" to h("EUR", d(7) to 2.35),
         )
         val c = com.terminalwidget.core.Dividends.build(store.positions, hist, store.quotes, store.fx, "EUR", store.transactions, t)
-        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.collectAsState().value, AppViewModel.DividendState(false, c, 1), {}) } }
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.DividendsView(vm.state.collectAsState().value, AnalysisFeature.DividendState(false, c, 1), {}) } }
         compose.onRoot().captureRoboImage("build/screens/19-dividenden.png")
     }
 
@@ -234,7 +276,7 @@ class ScreensTest {
         return com.terminalwidget.core.DailyHistory(d, c, "USD")
     }
 
-    private fun riskData() = AppViewModel.RiskData(false, 3, "URTH",
+    private fun riskData() = AnalysisFeature.RiskData(false, 3, "URTH",
         mapOf("NVDA" to dailyHist(1, 0.028), "MSFT" to dailyHist(2, 0.015), "SAP.DE" to dailyHist(3, 0.014), "AMD" to dailyHist(4, 0.03)),
         dailyHist(5, 0.009), 1, listOf("AMD", "MSFT", "NVDA", "SAP.DE"))
 
@@ -285,9 +327,184 @@ class ScreensTest {
             store.cash, emptyList(), null, mapOf("NVDA" to com.terminalwidget.core.OwnTarget(160.0, "USD")), null)
         val parts = com.terminalwidget.core.DesktopSync.parts(b, com.terminalwidget.core.DesktopSync.Current(store.watchlist, store.positions,
             store.transactions, store.alerts, store.cash, emptyList(), emptyMap(), emptyMap()))
-        val r = AppViewModel.SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
+        val r = DesktopSyncFeature.SyncReview(b, parts, com.terminalwidget.core.DesktopSync.defaultSelection(parts))
         compose.setContent { TerminalTheme { com.terminalwidget.app.ui.SyncReviewSheet(r, {}, {}) } }
         compose.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/25-desktop-sync.png")
+    }
+
+    private fun card(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent { TerminalTheme {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(com.terminalwidget.app.ui.TwColors.Bg).padding(16.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { content() }
+        } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    @Test fun optionAnalysis() {
+        val at = java.time.Instant.now()
+        val expiry = at.epochSecond / 86_400 * 86_400 + 30 * 86_400
+        val contracts = listOf("Call", "Put").flatMap { side -> listOf(120.0, 125.0, 130.0, 135.0, 140.0).map { k ->
+            val p = com.terminalwidget.core.PaperEngine.modelLeg(129.54, k, 0.42, 30, side == "Put")!!.price
+            com.terminalwidget.core.Contract("NVDA$side$k", side, k, expiry, p, p * 0.98, p * 1.02, at.epochSecond, 1200.0, 5400.0)
+        } }
+        card("26-optionen") {
+            com.terminalwidget.app.ui.OptionAnalysis(com.terminalwidget.core.OptionChain(contracts, listOf(expiry, expiry + 7 * 86_400), 129.54, "USD"), null, at) {}
+        }
+        compose.onAllNodesWithText("Max Pain").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun assetRisk() {
+        val r = com.terminalwidget.core.AssetRisks.of("NVDA", dailyHist(3, 0.03), "SPY", dailyHist(4, 0.01))!!
+        card("27-risiko-wert") { com.terminalwidget.app.ui.AssetRiskView(r) }
+        compose.onAllNodesWithText("Beta zu SPY").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun desktopOverview() {
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        val book = com.terminalwidget.core.PaperEngine.Book(10_000.0, 6_110.0, listOf(com.terminalwidget.core.PaperEngine.Position("NVDA", 30.0, 120.0)), 12.4)
+        val fill = com.terminalwidget.core.DesktopFill("2026-12-18", "NVDA", "BUY", 30.0, 120.0, null)
+        val view = com.terminalwidget.core.DesktopView(com.terminalwidget.core.Revision(42, "a".repeat(64)),
+            listOf(com.terminalwidget.core.DesktopDepot("main", "Hauptdepot", store.positions, 5), com.terminalwidget.core.DesktopDepot("langfrist", "Langfrist", null, 0)),
+            listOf(com.terminalwidget.core.DesktopSimulator("Tagesbot", "Läuft", listOf(com.terminalwidget.core.DesktopVariant("A", "Trendfolge", true, book, 1, listOf(fill)))),
+                com.terminalwidget.core.DesktopSimulator("Intraday-Bot", "Aus", emptyList())))
+        card("28-desktop-ueberblick") {
+            com.terminalwidget.app.ui.DesktopContent(view, System.currentTimeMillis(), "EUR", store.fx, store.quotes)
+        }
+        compose.onAllNodesWithText("Depot nicht lesbar").onFirst().assertIsDisplayed()
+    }
+
+    @Test fun diagnostics() {
+        val rows = com.terminalwidget.core.Diagnostics.check(com.terminalwidget.core.HealthInput(60_000, 1, 8, true, listOf("yahoo"), false, 2, true,
+            true, true, false, 600_000, 1, 0, true, 7_200_000, false, true, true, true, 1, true, false))
+        card("29-diagnose") { com.terminalwidget.app.ui.DiagnosticsList(rows, {}, {}) }
+        compose.onAllNodesWithText("1 Punkt prüfen").onFirst().assertIsDisplayed()
+    }
+
+    private fun secondDepot() {
+        val store = Store(ApplicationProvider.getApplicationContext<Application>())
+        store.depots = listOf(com.terminalwidget.app.data.DepotRef("d1", "Zweitbroker"))
+        store.of("d1").positions = listOf(Position("AAPL", 10.0, 210.0, "USD"), Position("AMZN", 5.0, 180.0, "USD"))
+    }
+
+    @Test fun switchDepot() {
+        secondDepot()
+        shell("30-depot-zweitbroker", "Depot", "Zweitbroker")
+        compose.onAllNodesWithText("Hauptdepot").onFirst().assertIsDisplayed()
+        org.junit.Assert.assertEquals("d1", Store(ApplicationProvider.getApplicationContext<Application>()).activeDepot)
+    }
+
+    @Test fun manageDepots() {
+        secondDepot()
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        compose.setContent { TerminalTheme { App(vm, MutableStateFlow("depot:d1")) } }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Verwalten").onFirst().performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Neues Depot").onFirst().assertExists()
+        compose.onAllNodesWithText("Nur auf diesem Handy.").onFirst().assertExists()
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test fun bookingShortcut() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>("booking")
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        compose.waitForIdle()
+        org.junit.Assert.assertNull(open.value)
+        compose.onAllNodesWithText("Position im Depot anpassen").onFirst().assertExists()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/31-buchung.png")
+    }
+
+    // ---- 1.8 ----
+    private fun look(theme: Int, auto: Boolean = false) =
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putInt("theme", theme).putBoolean("theme_auto", auto).commit()
+            .also { com.terminalwidget.app.ui.Display.load(ApplicationProvider.getApplicationContext()) }
+
+    /** The scheme lives in a singleton: put it back for the other tests. */
+    @org.junit.After fun dark() { look(0) }
+
+    @Test fun lightDashboard() { look(3); shell("32-hell-uebersicht") }
+    @Test fun lightDepot() { look(3); shell("33-hell-depot", "Depot") }
+    @Test fun lightChart() { look(3); chart("34-hell-chart", ChartOptions(type = ChartType.CANDLE, showBollinger = true)) }
+    @Test fun lightTiles() {
+        look(3)
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("tw_ui", 0).edit().putBoolean("wl_tiles", true).commit()
+        shell("34b-hell-heatmap", "Listen", "<scroll>")
+    }
+    @Test fun lightSettings() { look(3); shell("35-hell-einstellungen", "Einstellungen") }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-notnight-xhdpi")
+    fun followsAndroid() {
+        look(1, auto = true)
+        org.junit.Assert.assertTrue(com.terminalwidget.app.ui.Display.light)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xhdpi")
+    fun followsAndroidAtNight() {
+        look(1, auto = true)
+        org.junit.Assert.assertEquals(1, com.terminalwidget.app.ui.Display.shade)
+    }
+
+    @Test fun searchFindsAndOpens() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val open = MutableStateFlow<String?>(null)
+        compose.setContent { TerminalTheme { App(vm, open) } }
+        compose.onAllNodesWithContentDescription("Suchen").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("search").performTextInput("sap")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("SAP SE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onRoot().captureRoboImage("build/screens/36-suche.png")
+        compose.onNodeWithTag("search").performTextClearance()
+        compose.onNodeWithTag("search").performTextInput("ruhezeit")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Ruhezeit für Alarme").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Ruhezeit für Alarme").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Was gemeldet wird").onFirst().assertExists()
+    }
+
+    @Test fun notificationCheck() {
+        val kinds = com.terminalwidget.core.NoteKind.entries
+        val rows = com.terminalwidget.core.NoteCheck.rows(com.terminalwidget.core.NoteInput(true, kinds.associateWith { com.terminalwidget.core.ChannelState.ON },
+            setOf(com.terminalwidget.core.NoteKind.BACKUP), false, true, false, true, false))
+        val at = 1_766_400_000_000L
+        val log = listOf(com.terminalwidget.core.NoteEntry(at, "alerts", "NVDA <= 125", com.terminalwidget.core.NoteResult.SHOWN),
+            com.terminalwidget.core.NoteEntry(at - 3_600_000, "backup", "Sicherung angehalten", com.terminalwidget.core.NoteResult.OFF))
+        card("37-benachrichtigungen") {
+            com.terminalwidget.app.ui.NoteCheckView(rows, log, false, {}, {}, {})
+            com.terminalwidget.app.ui.NoteKindsGroup()
+        }
+        compose.onAllNodesWithText("Benachrichtigungen kommen durch").onFirst().assertExists()
+    }
+
+    /** A sent notification has to be in the log with the result Android gave, one of a switched-off kind as well. */
+    @Test fun notificationLog() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val store = Store(app)
+        store.notesOff = setOf(com.terminalwidget.core.NoteKind.BACKUP)
+        com.terminalwidget.app.data.Notifier.info(app, com.terminalwidget.core.NoteKind.BACKUP, "Aus", "x")
+        org.junit.Assert.assertEquals(com.terminalwidget.core.NoteResult.OFF, store.noteLog.first().result)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        com.terminalwidget.app.data.Notifier.info(app, com.terminalwidget.core.NoteKind.IBKR, "An", "x")
+        val end = System.currentTimeMillis() + 5_000
+        while (store.noteLog.first().title != "An" && System.currentTimeMillis() < end) Thread.sleep(50)
+        org.junit.Assert.assertEquals("An" to com.terminalwidget.core.NoteResult.SHOWN, store.noteLog.first().let { it.title to it.result })
+    }
+
+    @Test fun syncHistory() {
+        val at = 1_766_400_000_000L
+        val log = listOf(
+            com.terminalwidget.core.SyncEntry(at, "Pixel", true, true, 42, times = 9),
+            com.terminalwidget.core.SyncEntry(at - 7_200_000, "Pixel", false, true, 42, up = listOf("ALERTS"), down = listOf("ACCOUNT")),
+            com.terminalwidget.core.SyncEntry(at - 9_200_000, "Pixel", true, false, 41, text = "Cloud nicht erreichbar."))
+        card("38-sync-verlauf") { com.terminalwidget.app.ui.SyncHistoryView(log, "Pixel") {} }
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test fun backupSheet() {
+        compose.setContent { TerminalTheme { com.terminalwidget.app.ui.BackupSheet({}) { _, _ -> } } }
+        compose.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/screens/39-sicherung.png")
     }
 }

@@ -3,6 +3,22 @@
     <string name="app_name">TerminalWidget</string>
     <string name="widget_name">Terminal Ticker</string>
     <string name="widget_description">Kurse deiner Watchlist mit Tagesänderung</string>
+    <string name="report_widget_name">Terminal Bericht</string>
+    <string name="report_widget_description">Depotergebnis, bester und schwächster Wert, nächste Termine und offene Börsen</string>
+    <string name="minichart_widget_name">Terminal Mini-Charts</string>
+    <string name="minichart_widget_description">Kleine Kursverläufe der Widget-Watchlist</string>
+    <string name="alerts_widget_name">Terminal Alarme</string>
+    <string name="alerts_widget_description">Aktive und ausgelöste Alarme</string>
     <string name="depot_widget_name">Terminal Depot</string>
     <string name="depot_widget_description">Depotwert, Tagesänderung, G/V und größte Bewegungen</string>
+    <string name="market_widget_name">Terminal Märkte</string>
+    <string name="market_widget_description">Indizes, Wechselkurse und eigene Symbole</string>
+    <string name="shortcut_watchlist">Watchlist</string>
+    <string name="shortcut_watchlist_long">Watchlist öffnen</string>
+    <string name="shortcut_depot">Depot</string>
+    <string name="shortcut_depot_long">Depot öffnen</string>
+    <string name="shortcut_alerts">Alarme</string>
+    <string name="shortcut_alerts_long">Alarme öffnen</string>
+    <string name="shortcut_booking">Buchung</string>
+    <string name="shortcut_booking_long">Buchung erfassen</string>
 </resources>

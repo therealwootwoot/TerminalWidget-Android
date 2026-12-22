@@ -51,10 +51,10 @@ data class FlexReport(
 enum class FlexAction { GET, RETRY, DONE, FAIL }
 data class FlexStep(val action: FlexAction, val reference: String = "", val waitSec: Int = 0, val message: String = "")
 
-enum class PlanState(val label: String) { NEW("neu"), KNOWN("schon importiert"), DUP("ähnliche Buchung vorhanden"), NOSYM("Symbol fehlt") }
+enum class PlanState(val label: String) { NEW(tr("neu")), KNOWN(tr("schon importiert")), DUP(tr("ähnliche Buchung vorhanden")), NOSYM(tr("Symbol fehlt")) }
 data class PlanRow(val item: FlexTrade, val symbol: String, val state: PlanState) { val use get() = state == PlanState.NEW }
 
-enum class CashPlanState(val label: String) { NEW("neu"), KNOWN("schon importiert"), DUP("ähnlicher Eintrag vorhanden"), OFF("Cash-Konto nicht gewählt") }
+enum class CashPlanState(val label: String) { NEW(tr("neu")), KNOWN(tr("schon importiert")), DUP(tr("ähnlicher Eintrag vorhanden")), OFF(tr("Cash-Konto nicht gewählt")) }
 data class CashPlanRow(val item: FlexCash, val state: CashPlanState) { val use get() = state == CashPlanState.NEW }
 
 data class TargetPositions(val map: Map<String, Position>, val skipped: List<String>)
@@ -95,25 +95,25 @@ object Ibkr {
 
     fun errorText(code: String, message: String = ""): String {
         val t = when (code) {
-            "1012" -> "Der Token ist abgelaufen. Im Client Portal einen neuen erzeugen (Gültigkeit bis 1 Jahr wählbar)."
-            "1013" -> "IBKR lehnt diese Internet-Adresse ab (IP-Beschränkung des Tokens)."
-            "1014" -> "Die Query-ID ist ungültig."
-            "1015" -> "Der Token ist ungültig."
-            "1018" -> "Zu viele Abrufe. Bitte eine Minute warten."
-            else -> "IBKR meldet: $message"
+            "1012" -> tr("Der Token ist abgelaufen. Im Client Portal einen neuen erzeugen (Gültigkeit bis 1 Jahr wählbar).")
+            "1013" -> tr("IBKR lehnt diese Internet-Adresse ab (IP-Beschränkung des Tokens).")
+            "1014" -> tr("Die Query-ID ist ungültig.")
+            "1015" -> tr("Der Token ist ungültig.")
+            "1018" -> tr("Zu viele Abrufe. Bitte eine Minute warten.")
+            else -> tr("IBKR meldet: {0}", message)
         }
-        return if (code.isNotEmpty()) "$t (Code $code)" else t
+        return if (code.isNotEmpty()) tr("{0} (Code {1})", t, code) else t
     }
 
     private val RETRY_CODES = setOf("1001", "1004", "1005", "1006", "1007", "1008", "1009", "1018", "1019", "1021")
 
     /** What to do with an answer of the Send or Get phase (Get-FlexStep). */
     fun step(text: String?, send: Boolean, attempt: Int = 1, maxAttempts: Int = 8): FlexStep {
-        val fail = FlexStep(FlexAction.FAIL, message = "Unerwartete Antwort von IBKR (kein XML).")
+        val fail = FlexStep(FlexAction.FAIL, message = tr("Unerwartete Antwort von IBKR (kein XML)."))
         val doc = document(text) ?: return fail
         val root = doc.documentElement
         if (root.tagName == "FlexQueryResponse") return if (!send) FlexStep(FlexAction.DONE) else fail
-        if (root.tagName != "FlexStatementResponse") return FlexStep(FlexAction.FAIL, message = "Unerwartete Antwort von IBKR.")
+        if (root.tagName != "FlexStatementResponse") return FlexStep(FlexAction.FAIL, message = tr("Unerwartete Antwort von IBKR."))
         fun v(n: String) = child(root, n)?.textContent?.trim().orEmpty()
         if (v("Status") == "Success" && send) {
             val ref = v("ReferenceCode")
@@ -207,6 +207,17 @@ object Ibkr {
         return out
     }
 
+    /** Recheck a preview against persisted IDs and earlier rows of this same import. */
+    class ImportIds(transactions: List<Transaction>, cash: List<CashEntry>) {
+        private val seen = knownIds(transactions, cash).toMutableSet()
+
+        fun accept(ids: List<String>): Boolean {
+            if (ids.isEmpty() || ids.any { it.isBlank() || it in seen }) return false
+            seen.addAll(ids)
+            return true
+        }
+    }
+
     fun note(c: FlexCash): String = "IBKR #" + c.ids.joinToString(",") + if (c.text.isNotBlank()) " - ${c.text.trim()}" else ""
 
     /** Cash rows of the preview (Get-IbkrImportPlan). Look-alike check only against entries without an IBKR id. */
@@ -258,10 +269,10 @@ object Ibkr {
         val doc = document(text)
         val order = slashOrder(text.orEmpty())
         fun dt(v: String?) = date(v, order)
-        if (doc == null || doc.documentElement.tagName != "FlexQueryResponse") return FlexReport(false, "Das ist kein IBKR-Flex-Bericht im XML-Format.")
+        if (doc == null || doc.documentElement.tagName != "FlexQueryResponse") return FlexReport(false, tr("Das ist kein IBKR-Flex-Bericht im XML-Format."))
         val nodes = doc.getElementsByTagName("FlexStatement")
         val statements = (0 until nodes.length).map { nodes.item(it) as Element }
-        if (statements.isEmpty()) return FlexReport(false, "Der Bericht enthält keinen Kontoauszug.")
+        if (statements.isEmpty()) return FlexReport(false, tr("Der Bericht enthält keinen Kontoauszug."))
         val accounts = ArrayList<String>()
         var from = ""; var to = ""
         var hasTrades = false; var hasCash = false; var hasPositions = false
@@ -307,14 +318,14 @@ object Ibkr {
             for (el in rows) {
                 if (el.a("levelOfDetail").uppercase() != use) continue
                 val cat = el.a("assetCategory").uppercase()
-                if (cat != "STK" && cat != "FUND") { skip(if (cat == "CASH") "Devisen (nur Umrechnung)" else cat.ifEmpty { "?" }); continue }
+                if (cat != "STK" && cat != "FUND") { skip(if (cat == "CASH") tr("Devisen (nur Umrechnung)") else cat.ifEmpty { "?" }); continue }
                 val d = dt(el.first("tradeDate", "dateTime"))
                 if (d.isEmpty()) { badDates++; continue }
                 val side = el.a("buySell").uppercase()
                 val qty = abs(el.num("quantity"))
                 val price = el.num("tradePrice")
                 val sym = el.a("symbol").trim()
-                if (sym.isEmpty() || qty <= 0 || price <= 0 || !Regex("^(BUY|SELL)").containsMatchIn(side)) { skip("unvollständig"); continue }
+                if (sym.isEmpty() || qty <= 0 || price <= 0 || !Regex("^(BUY|SELL)").containsMatchIn(side)) { skip(tr("unvollständig")); continue }
                 val cur = el.a("currency").uppercase()
                 var com = -el.num("ibCommission")
                 val comCur = el.a("ibCommissionCurrency").uppercase()
@@ -322,7 +333,7 @@ object Ibkr {
                 if (com != 0.0 && comCur.isNotEmpty() && comCur != cur) {
                     val rate = el.num("fxRateToBase")
                     if (rate > 0 && baseCur.isNotEmpty() && comCur == baseCur) com /= rate
-                    else { feeNote = String.format(java.util.Locale.ROOT, "Gebühr %.2f %s nicht umgerechnet - bitte nachtragen", com, comCur); com = 0.0 }
+                    else { feeNote = String.format(java.util.Locale.ROOT, tr("Gebühr %.2f %s nicht umgerechnet - bitte nachtragen"), com, comCur); com = 0.0 }
                 }
                 val fee = max(0.0, com) + abs(el.num("taxes"))
                 val raw = el.first("tradeID", "transactionID", "ibExecID", "ibOrderID")
@@ -385,7 +396,7 @@ object Ibkr {
         for (c in cancels) {
             val hit = trades.firstOrNull { !it.cancelled && it.ident == c.ident && it.type == c.type && abs(it.shares - c.shares) < 1e-9 && abs(it.price - c.price) < 1e-9 }
             if (hit != null) hit.cancelled = true
-            else warnings.add("Stornierung ohne passende Order: ${c.date} ${c.type} ${c.ident} - bitte in IBKR prüfen.")
+            else warnings.add(tr("Stornierung ohne passende Order: {0} {1} {2} - bitte in IBKR prüfen.", c.date, c.type, c.ident))
         }
         val out = trades.filter { !it.cancelled }.map { FlexTrade(it.ids, it.date, it.ident, it.exchange, it.isin, it.type, it.shares, it.price, it.fee, it.currency, it.note, it.known) }.toMutableList()
 
@@ -398,12 +409,12 @@ object Ibkr {
             val a = list[0]
             val ids = list.map { it.id }
             if (gross > 0.0000001) out.add(FlexTrade(ids, a.date, a.ident, a.exchange, a.isin, Transaction.DIVIDEND, 0.0, r6(gross), r6(tax), a.currency))
-            else if (abs(gross - tax) > 0.0000001) cash.add(FlexCash(ids, a.date, "Gebühr", r6(gross - tax), a.currency, "Steuer-/Dividendenkorrektur ${a.ident}", false))
+            else if (abs(gross - tax) > 0.0000001) cash.add(FlexCash(ids, a.date, "Gebühr", r6(gross - tax), a.currency, tr("Steuer-/Dividendenkorrektur {0}", a.ident), false))
         }
         val sortedTrades = out.sortedWith(compareBy({ it.date }, { it.ids[0] }))
         val sortedCash = cash.sortedBy { it.date }
-        if (badDates > 0) warnings.add("$badDates Zeilen ohne lesbares Datum. In der Flex Query als Datumsformat yyyyMMdd einstellen.")
-        if (!hasTrades) warnings.add("Der Bericht hat keinen Abschnitt 'Trades'.")
+        if (badDates > 0) warnings.add(tr("{0} Zeilen ohne lesbares Datum. In der Flex Query als Datumsformat yyyyMMdd einstellen.", badDates))
+        if (!hasTrades) warnings.add(tr("Der Bericht hat keinen Abschnitt 'Trades'."))
         return FlexReport(
             true, "", accounts, from, to, sortedTrades, sortedCash, positions, skipped, warnings, hasTrades, hasCash, hasPositions,
             knownDiv.size + sortedTrades.count { it.known } + sortedCash.count { it.known },
@@ -436,10 +447,10 @@ object Ibkr {
         for (p in positions) {
             if (abs(p.shares) < 1e-9) continue
             val sym = (symbols[key(p)]?.takeIf { it.isNotBlank() } ?: symbol(p.ident, p.exchange, p.currency)).uppercase()
-            if (sym.isEmpty()) { skipped.add("${p.ident}: kein Symbol"); continue }
+            if (sym.isEmpty()) { skipped.add(tr("{0}: kein Symbol", p.ident)); continue }
             val e = sum.getOrPut(sym) { Acc(p.currency) }
-            if (e.currency != p.currency) e.bad = "zwei Währungen"
-            if (p.shares < 0) e.bad = "Short-Position" else if (p.costBasis <= 0) e.bad = "kein Einstandswert im Bericht"
+            if (e.currency != p.currency) e.bad = tr("zwei Währungen")
+            if (p.shares < 0) e.bad = tr("Short-Position") else if (p.costBasis <= 0) e.bad = tr("kein Einstandswert im Bericht")
             e.shares += p.shares; e.cost += p.costBasis
         }
         val map = LinkedHashMap<String, Position>()
@@ -451,7 +462,7 @@ object Ibkr {
     }
 
     /** IBKR's open positions against the shares the bookings add up to (Compare-IbkrPositions). */
-    fun compare(positions: List<FlexPosition>, transactions: List<Transaction>, symbolOf: (FlexPosition) -> String): List<PositionCheck> {
+    fun compare(positions: List<FlexPosition>, transactions: List<Transaction>, splits: Map<String, List<Pair<String, Double>>> = emptyMap(), symbolOf: (FlexPosition) -> String): List<PositionCheck> {
         val ibkr = LinkedHashMap<String, Double>()
         for (p in positions) {
             val sym = symbolOf(p).uppercase().ifEmpty { p.ident.uppercase() }
@@ -460,7 +471,7 @@ object Ibkr {
         val names = LinkedHashSet(ibkr.keys)
         transactions.filter { it.isTrade }.forEach { names.add(it.ticker.uppercase()) }
         return names.mapNotNull { sym ->
-            val mine = Bookings.position(transactions, sym)
+            val mine = Bookings.position(transactions, sym, splits[sym].orEmpty())
             val have = mine?.shares ?: 0.0
             val their = ibkr[sym] ?: 0.0
             val clamped = mine?.clamped == true

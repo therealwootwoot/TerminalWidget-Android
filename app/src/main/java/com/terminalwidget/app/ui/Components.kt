@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -56,6 +57,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,7 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.terminalwidget.core.Fmt
 import kotlin.math.abs
 
-val CardShape = RoundedCornerShape(16.dp)
+val CardShape = RoundedCornerShape(14.dp)
 val PillShape = RoundedCornerShape(50)
 
 /** Click with a small press scale and a light haptic tick, the feel used on every tappable surface. */
@@ -82,13 +86,16 @@ fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, e
     )
 }
 
+/** Name of a switch or checkbox for the screen reader, whose label is a text of its own beside it. */
+fun Modifier.named(label: String): Modifier = semantics { contentDescription = label }
+
 /** Surface card: rounded, a hairline border, optional tap. */
 @Composable
 fun TwCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    padding: Dp = 16.dp,
+    padding: Dp = Display.style.inset,
     color: Color = TwColors.Card,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -107,7 +114,7 @@ fun TwCard(
 /** Small caps heading above a group, with an optional action on the right. */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().semantics { heading() }.padding(start = 4.dp, end = 4.dp, top = Display.style.inset, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title.uppercase(), style = TwType.Overline, color = TwColors.Muted, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
             Text(action, style = TwType.Label, color = TwColors.Accent, modifier = Modifier.clip(PillShape).pressable(onAction).padding(horizontal = 8.dp, vertical = 4.dp))
@@ -141,7 +148,39 @@ fun LiveText(text: String, value: Double?, style: TextStyle, modifier: Modifier 
             flash.animateTo(Color.Transparent, tween(900))
         }
     }
-    Text(text, style = style, color = color, maxLines = 1, modifier = modifier.clip(RoundedCornerShape(6.dp)).background(flash.value).padding(horizontal = 2.dp))
+    val shown = remember { DoubleHolder(value) }
+    val up = remember(value) { (value ?: 0.0) >= (shown.v ?: 0.0) }.also { shown.v = value }
+    // one text that rolls as a whole: cheap enough for long lists, and a screen reader still finds one number
+    androidx.compose.animation.AnimatedContent(text, modifier.clip(RoundedCornerShape(6.dp)).drawBehind { drawRect(flash.value) }.padding(horizontal = 2.dp),
+        transitionSpec = { roll(up) }, contentAlignment = Alignment.CenterEnd, label = "live") { t -> Text(t, style = style, color = color, maxLines = 1) }
+}
+
+/** A new figure pushes the old one out, upwards when it rose. */
+private fun roll(up: Boolean): androidx.compose.animation.ContentTransform {
+    val dir = if (up) 1 else -1
+    return (androidx.compose.animation.slideInVertically(tween(260)) { it * dir } + androidx.compose.animation.fadeIn(tween(260))) togetherWith
+        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + androidx.compose.animation.fadeOut(tween(200)))
+}
+
+/** Pages and tabs slide in from the side they lie on. */
+internal fun glide(forward: Boolean): androidx.compose.animation.ContentTransform {
+    val dir = if (forward) 1 else -1
+    return (androidx.compose.animation.slideInHorizontally(tween(280)) { it / 5 * dir } + androidx.compose.animation.fadeIn(tween(240))) togetherWith
+        (androidx.compose.animation.slideOutHorizontally(tween(240)) { -it / 5 * dir } + androidx.compose.animation.fadeOut(tween(140)))
+}
+
+/** Draws a chart from left to right the first time it is shown for this [key]. */
+@Composable
+internal fun Modifier.drawIn(key: Any?, millis: Int = 700): Modifier {
+    // saveable: a row that scrolls out and back in does not start again
+    var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val id = key.toString()
+    val progress = remember(id) { androidx.compose.animation.core.Animatable(if (done == id) 1f else 0f) }
+    LaunchedEffect(id) { if (done != id) { progress.animateTo(1f, tween(millis)); done = id } }
+    return drawWithContent {
+        if (progress.value >= 1f) drawContent()
+        else clipRect(right = size.width * progress.value) { this@drawWithContent.drawContent() }
+    }
 }
 
 private class DoubleHolder(var v: Double?)
@@ -151,7 +190,7 @@ private class DoubleHolder(var v: Double?)
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
-    BoxWithConstraints(modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(12.dp)).background(TwColors.Card).border(1.dp, TwColors.Stroke, RoundedCornerShape(12.dp)).padding(3.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(TwColors.Card).border(1.dp, TwColors.Stroke, RoundedCornerShape(12.dp)).padding(3.dp)) {
         val w = maxWidth / options.size
         val x by animateDpAsState(w * selected, spring(dampingRatio = 0.8f, stiffness = 500f), label = "seg")
         Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(TwColors.Elevated).border(1.dp, TwColors.Stroke, RoundedCornerShape(9.dp)))
@@ -161,7 +200,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                 val c by animateColorAsState(if (on) TwColors.Text else TwColors.Muted, label = "segc")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp))
-                        .combinedClickable(onClick = { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) } }),
+                        .semantics { this.selected = on; role = Role.Tab }.combinedClickable(onClick = { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) } }),
                     contentAlignment = Alignment.Center,
                 ) { Text(label, style = TwType.Label, color = c, maxLines = 1) }
             }
@@ -176,7 +215,7 @@ fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, color:
     val fg by animateColorAsState(if (selected) color else TwColors.Muted, label = "chipfg")
     val br by animateColorAsState(if (selected) color.copy(alpha = 0.45f) else TwColors.Stroke, label = "chipbr")
     Box(
-        modifier.clip(PillShape).background(bg).border(1.dp, br, PillShape).pressable(onClick).padding(horizontal = 14.dp, vertical = 7.dp),
+        modifier.semantics { this.selected = selected }.clip(PillShape).background(bg).border(1.dp, br, PillShape).pressable(onClick).padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = TwType.Label, color = fg, maxLines = 1) }
 }
@@ -248,11 +287,7 @@ fun RollingText(text: String, style: TextStyle, color: Color = TwColors.Text, mo
         text.forEachIndexed { i, ch ->
             androidx.compose.animation.AnimatedContent(
                 targetState = ch,
-                transitionSpec = {
-                    val dir = if (up) 1 else -1
-                    (androidx.compose.animation.slideInVertically(tween(260)) { it * dir } + androidx.compose.animation.fadeIn(tween(260))) togetherWith
-                        (androidx.compose.animation.slideOutVertically(tween(260)) { -it * dir } + androidx.compose.animation.fadeOut(tween(200)))
-                },
+                transitionSpec = { roll(up) },
                 label = "roll$i",
             ) { c -> Text(c.toString(), style = style, color = color, maxLines = 1) }
         }
@@ -260,19 +295,18 @@ fun RollingText(text: String, style: TextStyle, color: Color = TwColors.Text, mo
 }
 
 private fun compareNumbers(a: String, b: String): Boolean {
-    fun n(s: String) = s.filter { it.isDigit() || it == ',' || it == '-' || it == '−' }.replace("−", "-").replace(",", ".").toDoubleOrNull()
-    val x = n(a); val y = n(b)
+    val x = com.terminalwidget.core.Fmt.formatted(a); val y = com.terminalwidget.core.Fmt.formatted(b)
     return x == null || y == null || x >= y
 }
 
 /** Centered message for empty lists: icon, title, text, optional action. */
 @Composable
 fun EmptyState(icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = Display.style.inset * 2), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(64.dp).clip(CircleShape).background(TwColors.Accent.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = TwColors.Accent, modifier = Modifier.size(28.dp))
         }
-        Text(title, style = TwType.Headline, color = TwColors.Text, textAlign = TextAlign.Center)
+        Text(title, Modifier.semantics { heading() }, style = TwType.Headline, color = TwColors.Text, textAlign = TextAlign.Center)
         Text(text, style = TwType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp), color = TwColors.Muted, textAlign = TextAlign.Center)
         if (action != null && onAction != null) {
             Spacer(Modifier.height(4.dp))
@@ -288,7 +322,7 @@ fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             .background(if (enabled) Brush.verticalGradient(listOf(TwColors.Accent, TwColors.AccentDeep)) else Brush.verticalGradient(listOf(TwColors.Elevated, TwColors.Elevated)))
             .pressable(onClick, enabled = enabled).padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = TwType.BodyStrong, color = if (enabled) TwColors.Header else TwColors.Faint, maxLines = 1) }
+    ) { Text(label, style = TwType.BodyStrong, color = if (enabled) TwColors.Header else TwColors.Faint, maxLines = 2, textAlign = TextAlign.Center) }
 }
 
 @Composable
@@ -299,7 +333,7 @@ fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(label, style = TwType.BodyStrong, color = color, maxLines = 1)
+        Text(label, style = TwType.BodyStrong, color = color, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
@@ -370,7 +404,7 @@ fun TabStrip(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
                         Modifier
                             .onGloballyPositioned { xs[i] = it.positionInParent().x to it.size.width.toFloat() }
                             .clip(RoundedCornerShape(10.dp))
-                            .combinedClickable(onClick = { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) } })
+                            .semantics { this.selected = on; role = Role.Tab }.combinedClickable(onClick = { if (!on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) } })
                             .padding(horizontal = 10.dp, vertical = 12.dp),
                     ) { Text(l, style = TwType.Label.copy(fontSize = 14.sp), color = c, maxLines = 1) }
                 }

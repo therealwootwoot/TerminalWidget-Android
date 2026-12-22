@@ -31,7 +31,7 @@ object Risk {
             common = common?.apply { retainAll(rm.keys) } ?: rm.keys.toMutableSet()
         }
         val c = common
-        if (per.isEmpty() || c == null || c.size < minDays) return Matrix(false, "Zu wenige gemeinsame Kurstage (${c?.size ?: 0}, nötig $minDays)", emptyList(), emptyMap())
+        if (per.isEmpty() || c == null || c.size < minDays) return Matrix(false, tr("Zu wenige gemeinsame Kurstage ({0}, nötig {1})", c?.size ?: 0, minDays), emptyList(), emptyMap())
         val dates = c.sorted().takeLast(maxDays)
         return Matrix(true, "", dates, per.mapValues { (_, m) -> DoubleArray(dates.size) { m.getValue(dates[it]) } })
     }
@@ -84,7 +84,7 @@ object Risk {
     fun stats(m: Matrix, weights: Map<String, Double>, bench: String = ""): Stats {
         if (!m.ok) return Stats(false, m.error)
         val syms = weights.keys.filter { it in m.r && (weights[it] ?: 0.0) > 0 }.sorted()
-        if (syms.isEmpty()) return Stats(false, "Für die Positionen fehlen Kurse")
+        if (syms.isEmpty()) return Stats(false, tr("Für die Positionen fehlen Kurse"))
         val wsum = syms.sumOf { weights.getValue(it) }
         val tot = weights.values.filter { it > 0 }.sum()
         val k = syms.size
@@ -162,17 +162,17 @@ object Risk {
         for (sh in listOf(-10.0, -20.0, -30.0)) {
             var assumed = 0
             val loss = pos.sumOf { (sym, v, _) -> val b = betas[sym] ?: run { assumed++; 1.0 }; v * b * sh / 100 }
-            out += StressRow("Markt ${Fmt.number(sh, 0)} %", loss / total * 100, loss,
-                if (assumed > 0) "$assumed Positionen ohne Beta zählen mit 1,0" else "über das Beta jeder Position")
+            out += StressRow(tr("Markt {0} %", Fmt.number(sh, 0)), loss / total * 100, loss,
+                if (assumed > 0) tr("{0} Positionen ohne Beta zählen mit 1,0", assumed) else tr("über das Beta jeder Position"))
         }
         if (s.ok) {
-            out += StressRow("Schlechtester Tag", s.worstDay, s.worstDay / 100 * total, "am ${s.worstDayDate}, mit den Gewichten von heute")
-            if (s.worstMonth < 0) out += StressRow("Schlechtester Monat (21 Tage)", s.worstMonth, s.worstMonth / 100 * total, "schlechtestes Fenster im Zeitraum")
-            out += StressRow("Größter Rückgang", s.maxDd, s.maxDd / 100 * total, "vom Höchststand zum Tiefpunkt")
+            out += StressRow(tr("Schlechtester Tag"), s.worstDay, s.worstDay / 100 * total, tr("am {0}, mit den Gewichten von heute", s.worstDayDate))
+            if (s.worstMonth < 0) out += StressRow(tr("Schlechtester Monat (21 Tage)"), s.worstMonth, s.worstMonth / 100 * total, tr("schlechtestes Fenster im Zeitraum"))
+            out += StressRow(tr("Größter Rückgang"), s.maxDd, s.maxDd / 100 * total, tr("vom Höchststand zum Tiefpunkt"))
         }
         val foreign = pos.filter { it.third.isNotEmpty() && it.third != base }.sumOf { it.second }
-        if (foreign > 0) out += StressRow("Fremdwährungen −10 % gegen $base", -foreign * 0.1 / total * 100, -foreign * 0.1,
-            "${Fmt.number(foreign / total * 100, 0)} % des Depots liegen nicht in $base")
+        if (foreign > 0) out += StressRow(tr("Fremdwährungen −10 % gegen {0}", base), -foreign * 0.1 / total * 100, -foreign * 0.1,
+            tr("{0} % des Depots liegen nicht in {1}", Fmt.number(foreign / total * 100, 0), base))
         return out
     }
 
@@ -181,22 +181,22 @@ object Risk {
         val out = ArrayList<Pair<String, String>>()
         val pos = values.filter { it.second > 0 }.sortedByDescending { it.second }
         val total = pos.sumOf { it.second }
-        if (pos.isEmpty() || total <= 0) return listOf("INFO" to "Keine Positionen mit Kurs.")
+        if (pos.isEmpty() || total <= 0) return listOf("INFO" to tr("Keine Positionen mit Kurs."))
         val top = pos.first()
-        if (top.second / total * 100 > 25) out += "WARN" to "Klumpenrisiko: ${top.first} macht ${Fmt.number(top.second / total * 100, 0)} % des Depots aus (Grenze 25 %)."
+        if (top.second / total * 100 > 25) out += "WARN" to tr("Klumpenrisiko: {0} macht {1} % des Depots aus (Grenze 25 %).", top.first, Fmt.number(top.second / total * 100, 0))
         val eff = 1 / pos.sumOf { (it.second / total) * (it.second / total) }
-        if (pos.size >= 2 && eff < 4) out += "WARN" to "Nur etwa ${Fmt.number(eff, 1)} gleich große Positionen wirksam (bei ${pos.size} Werten): das Depot ist weniger gestreut, als es aussieht."
+        if (pos.size >= 2 && eff < 4) out += "WARN" to tr("Nur etwa {0} gleich große Positionen wirksam (bei {1} Werten): das Depot ist weniger gestreut, als es aussieht.", Fmt.number(eff, 1), pos.size)
         val foreign = currencies.filterKeys { it != base }.values.sum() / max(1e-9, currencies.values.sum()) * 100
-        if (foreign > 60) out += "INFO" to "${Fmt.number(foreign, 0)} % des Depots liegen in Fremdwährungen: Wechselkurse bewegen das Ergebnis mit."
+        if (foreign > 60) out += "INFO" to tr("{0} % des Depots liegen in Fremdwährungen: Wechselkurse bewegen das Ergebnis mit.", Fmt.number(foreign, 0))
         if (s != null && s.ok) {
-            if (!s.var95.isNaN() && s.var95 > 3) out += "WARN" to "Ein schlechter Tag (1 von 20) kostet etwa ${Fmt.number(s.var95, 1)} % des Depots oder mehr."
-            if (s.maxDd < -30) out += "WARN" to "Mit den Gewichten von heute gab es im Zeitraum einen Rückgang von ${Fmt.number(s.maxDd, 0)} %."
-            if (!s.avgCorr.isNaN() && s.avgCorr > 0.7 && s.rows.size >= 3) out += "WARN" to "Die Positionen laufen sehr gleich (mittlere Korrelation ${Fmt.number(s.avgCorr, 2)}): Streuung hilft wenig."
+            if (!s.var95.isNaN() && s.var95 > 3) out += "WARN" to tr("Ein schlechter Tag (1 von 20) kostet etwa {0} % des Depots oder mehr.", Fmt.number(s.var95, 1))
+            if (s.maxDd < -30) out += "WARN" to tr("Mit den Gewichten von heute gab es im Zeitraum einen Rückgang von {0} %.", Fmt.number(s.maxDd, 0))
+            if (!s.avgCorr.isNaN() && s.avgCorr > 0.7 && s.rows.size >= 3) out += "WARN" to tr("Die Positionen laufen sehr gleich (mittlere Korrelation {0}): Streuung hilft wenig.", Fmt.number(s.avgCorr, 2))
             val t = s.rows.firstOrNull()
-            if (t != null && s.rows.size >= 3 && t.riskShare > 40) out += "WARN" to "${t.symbol} trägt ${Fmt.number(t.riskShare, 0)} % des Risikos (bei ${Fmt.number(t.weight, 0)} % Anteil): das Risiko hängt an dieser Position."
-            if (s.covered < 90) out += "INFO" to "Für ${Fmt.number(s.covered, 0)} % des Depots lagen Kurse vor; der Rest ist in den Risikozahlen nicht enthalten."
+            if (t != null && s.rows.size >= 3 && t.riskShare > 40) out += "WARN" to tr("{0} trägt {1} % des Risikos (bei {2} % Anteil): das Risiko hängt an dieser Position.", t.symbol, Fmt.number(t.riskShare, 0), Fmt.number(t.weight, 0))
+            if (s.covered < 90) out += "INFO" to tr("Für {0} % des Depots lagen Kurse vor; der Rest ist in den Risikozahlen nicht enthalten.", Fmt.number(s.covered, 0))
         }
-        if (out.isEmpty()) out += "OK" to "Nichts Auffälliges: keine Klumpen, vernünftige Streuung, Risiko im üblichen Rahmen."
+        if (out.isEmpty()) out += "OK" to tr("Nichts Auffälliges: keine Klumpen, vernünftige Streuung, Risiko im üblichen Rahmen.")
         return out
     }
 
@@ -210,7 +210,7 @@ object Risk {
     /** Month table from daily returns (Get-MonthlyReturnTable); a first month starting after the 5th is left out. */
     fun monthlyTable(dates: List<String>, returns: DoubleArray): MonthTable {
         val n = minOf(dates.size, returns.size)
-        if (n < 40) return MonthTable(false, "Zu wenig Kurstage für eine Monatstabelle (mindestens 40).", emptyList(), DoubleArray(12) { Double.NaN }, DoubleArray(12) { Double.NaN }, null, null)
+        if (n < 40) return MonthTable(false, tr("Zu wenig Kurstage für eine Monatstabelle (mindestens 40)."), emptyList(), DoubleArray(12) { Double.NaN }, DoubleArray(12) { Double.NaN }, null, null)
         val mon = LinkedHashMap<String, Double>()
         val yr = sortedMapOf<Int, Double>()
         for (i in 0 until n) {
@@ -281,28 +281,28 @@ object Risk {
         return Triple((eq / peak - 1) * 100, pd, daysBetween(pd, dates[n - 1]))
     }
 
-    private val MONTHS = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
+    private val MONTHS = listOf(tr("Januar"), tr("Februar"), tr("März"), "April", tr("Mai"), tr("Juni"), tr("Juli"), "August", "September", tr("Oktober"), "November", tr("Dezember"))
 
     /** German sentences: best / worst month, strongest and weakest calendar month on average, deepest fall, now (Format-HistorySummary). */
     fun summary(t: MonthTable, eps: List<Episode>, now: Triple<Double, String, Long>?): List<String> {
         val l = ArrayList<String>()
         fun sp(v: Double) = (if (v >= 0) "+" else "−") + Fmt.number(abs(v), 1) + " %"
         if (t.ok) {
-            t.best?.let { l += "Bester Monat: ${MONTHS[it.second - 1]} ${it.first}  ${sp(it.third)}" }
-            t.worst?.let { l += "Schlechtester Monat: ${MONTHS[it.second - 1]} ${it.first}  ${sp(it.third)}" }
+            t.best?.let { l += tr("Bester Monat: {0} {1}  {2}", MONTHS[it.second - 1], it.first, sp(it.third)) }
+            t.worst?.let { l += tr("Schlechtester Monat: {0} {1}  {2}", MONTHS[it.second - 1], it.first, sp(it.third)) }
             val valid = (0 until 12).filter { !t.avgByMonth[it].isNaN() }
             if (valid.isNotEmpty()) {
                 val bi = valid.maxBy { t.avgByMonth[it] }; val wi = valid.minBy { t.avgByMonth[it] }
-                l += "Im Schnitt stärkster Monat: ${MONTHS[bi]} (${sp(t.avgByMonth[bi])}), schwächster: ${MONTHS[wi]} (${sp(t.avgByMonth[wi])})."
-                l += "Mit wenigen Jahren sind solche Muster Zufall: nicht daraus handeln."
+                l += tr("Im Schnitt stärkster Monat: {0} ({1}), schwächster: {2} ({3}).", MONTHS[bi], sp(t.avgByMonth[bi]), MONTHS[wi], sp(t.avgByMonth[wi]))
+                l += tr("Mit wenigen Jahren sind solche Muster Zufall: nicht daraus handeln.")
             }
         }
         eps.firstOrNull()?.let { e ->
-            l += "Tiefster Rückgang: ${Fmt.number(e.depth, 1)} %, von ${e.peakDate} bis ${e.troughDate}, " +
-                (if (e.open) "bis heute nicht aufgeholt." else "${e.daysRecover} Tage bis zur Erholung.")
+            l += tr("Tiefster Rückgang: {0} %, von {1} bis {2}, ", Fmt.number(e.depth, 1), e.peakDate, e.troughDate) +
+                (if (e.open) tr("bis heute nicht aufgeholt.") else tr("{0} Tage bis zur Erholung.", e.daysRecover))
         }
-        if (now != null) l += if (now.first >= -1e-9) "Jetzt: auf dem Höchststand der gewählten Zeit."
-        else "Jetzt: ${Fmt.number(abs(now.first), 1)} % unter dem Höchststand vom ${now.second} (${now.third} Tage)."
+        if (now != null) l += if (now.first >= -1e-9) tr("Jetzt: auf dem Höchststand der gewählten Zeit.")
+        else tr("Jetzt: {0} % unter dem Höchststand vom {1} ({2} Tage).", Fmt.number(abs(now.first), 1), now.second, now.third)
         return l
     }
 }

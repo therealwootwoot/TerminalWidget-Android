@@ -31,4 +31,19 @@ class DailyReportTest {
     @Test fun nothingToSay() {
         assertNull(DailyReport.build(Portfolio.summarize(emptyList(), quotes, FxRates(), "EUR"), emptyList(), true, null, false))
     }
+
+    @Test fun reportTimesSkipTheWeekendAndDropLateRuns() {
+        val at = java.time.LocalTime.of(8, 30)
+        fun t(s: String) = java.time.LocalDateTime.parse(s)
+        // Thursday before / after 8:30, Friday after 8:30 -> Monday
+        kotlin.test.assertEquals(t("2026-12-17T08:30"), DailyReport.nextRun(t("2026-12-17T07:00"), at))
+        kotlin.test.assertEquals(t("2026-12-18T08:30"), DailyReport.nextRun(t("2026-12-17T08:30"), at))
+        kotlin.test.assertEquals(t("2026-12-21T08:30"), DailyReport.nextRun(t("2026-12-18T09:00"), at))
+        kotlin.test.assertEquals(t("2026-12-21T08:30"), DailyReport.nextRun(t("2026-12-19T12:00"), at))
+        kotlin.test.assertFalse(DailyReport.tooLate(t("2026-12-17T08:31"), at))
+        kotlin.test.assertFalse(DailyReport.tooLate(t("2026-12-17T11:30"), at))
+        kotlin.test.assertTrue(DailyReport.tooLate(t("2026-12-17T11:31"), at))
+        // the evening report shortly after midnight still counts
+        kotlin.test.assertFalse(DailyReport.tooLate(t("2026-12-18T00:10"), java.time.LocalTime.of(22, 15)))
+    }
 }

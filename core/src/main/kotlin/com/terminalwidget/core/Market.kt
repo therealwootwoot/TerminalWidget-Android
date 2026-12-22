@@ -56,4 +56,4 @@ data class TradingPeriod(
     }
 }
 
-enum class MarketState(val short: String) { REGULAR("Offen"), PRE("Pre"), POST("Post"), CLOSED("Zu"), OPEN24("24/7") }
+enum class MarketState(val short: String) { REGULAR(tr("Offen")), PRE("Pre"), POST("Post"), CLOSED(tr("Zu")), OPEN24("24/7") }

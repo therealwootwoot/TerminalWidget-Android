@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,11 +39,11 @@ fun LockScreen(onUnlock: () -> Unit) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(84.dp))
             }
             Spacer(Modifier.height(24.dp))
-            Text("TerminalWidget ist gesperrt", style = TwType.Title, color = TwColors.Text)
+            Text(tr("TerminalWidget ist gesperrt"), style = TwType.Title, color = TwColors.Text)
             Spacer(Modifier.height(6.dp))
-            Text("Mit Fingerabdruck, Gesicht oder Displaysperre entsperren.", style = TwType.Caption, color = TwColors.Muted)
+            Text(tr("Mit Fingerabdruck, Gesicht oder Displaysperre entsperren."), style = TwType.Caption, color = TwColors.Muted)
             Spacer(Modifier.height(28.dp))
-            PrimaryButton("Entsperren", onUnlock)
+            PrimaryButton(tr("Entsperren"), onUnlock)
         }
     }
 }

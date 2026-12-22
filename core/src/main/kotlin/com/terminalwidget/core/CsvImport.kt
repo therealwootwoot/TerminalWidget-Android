@@ -144,7 +144,7 @@ object CsvImport {
             val c = amCur ?: get("Currency").trim().uppercase().takeIf { it.length == 3 && it.all(Char::isLetter) } ?: defaultCurrency
             val a = number(get("Amount")); val p = number(get("Price"))
             val v = if (!a.isNaN()) kotlin.math.abs(a) else if (!p.isNaN()) kotlin.math.abs(p) else 0.0
-            val why = listOfNotNull("Datum fehlt".takeIf { d.isEmpty() }, "Betrag fehlt".takeIf { v <= 0 })
+            val why = listOfNotNull(tr("Datum fehlt").takeIf { d.isEmpty() }, tr("Betrag fehlt").takeIf { v <= 0 })
             return@mapNotNull Row(d, ck, "", get("Name").trim(), 0.0, 0.0, 0.0, c, why.isEmpty(), why.joinToString(", "), get("Broker").trim(),
                 cash = true, amount = if (ck == CashAccount.WITHDRAWAL) -v else v)
         }
@@ -178,11 +178,11 @@ object CsvImport {
             price = gross / shares
         }
         val why = buildList {
-            if (typ.isEmpty()) add("Art unbekannt")
-            if (date.isEmpty()) add("Datum fehlt")
-            if (ident.isEmpty()) add("Ticker/ISIN fehlt")
-            if (typ != Transaction.DIVIDEND && shares <= 0) add("Stück fehlen")
-            if (price <= 0) add("Kurs/Betrag fehlt")
+            if (typ.isEmpty()) add(tr("Art unbekannt"))
+            if (date.isEmpty()) add(tr("Datum fehlt"))
+            if (ident.isEmpty()) add(tr("Ticker/ISIN fehlt"))
+            if (typ != Transaction.DIVIDEND && shares <= 0) add(tr("Stück fehlen"))
+            if (price <= 0) add(tr("Kurs/Betrag fehlt"))
         }
         Row(date, typ, ident, get("Name").trim(), shares, price, fee, cur, why.isEmpty(), why.joinToString(", "), get("Broker").trim())
     }

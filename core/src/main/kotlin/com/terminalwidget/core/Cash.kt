@@ -75,7 +75,7 @@ data class CashAccount(
     /** Switches the account on; bookings that exist now never move the balance (BaselineIds). */
     fun switchOn(transactions: List<Transaction>, startBalance: Double, date: String, newId: () -> String): CashAccount {
         val base = transactions.map { it.id }
-        val start = if (kotlin.math.abs(startBalance) >= 0.005) listOf(CashEntry(newId(), date, START, startBalance, currency, "Kontostand beim Einschalten")) else emptyList()
+        val start = if (kotlin.math.abs(startBalance) >= 0.005) listOf(CashEntry(newId(), date, START, startBalance, currency, tr("Kontostand beim Einschalten"))) else emptyList()
         return copy(enabled = true, baselineIds = (baselineIds + base).distinct(), entries = entries + start)
     }
 

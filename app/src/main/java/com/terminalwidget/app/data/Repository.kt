@@ -4,11 +4,9 @@ import android.content.Context
 import com.terminalwidget.core.AlertContext
 import com.terminalwidget.core.AlertHit
 import com.terminalwidget.core.AlertKind
-import com.terminalwidget.core.Alerts
 import com.terminalwidget.core.FxRates
 import com.terminalwidget.core.Portfolio
 import com.terminalwidget.core.Quote
-import com.terminalwidget.core.StateCodec
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,45 +24,48 @@ object Repository {
     private val parallel = Semaphore(6)
     const val RSI_PERIOD = 14
     const val SMA_PERIOD = 20
-    /** quotes per ticker are kept for the widget and the next start */
 
     data class Result(val loaded: Int, val failed: List<String>, val hits: List<AlertHit>)
 
     suspend fun refresh(context: Context): Result = mutex.withLock {
         val store = Store(context)
         // savings plans: due buys once a day, before the quotes so the new shares count
-        if (store.plansChecked != java.time.LocalDate.now().toString() && store.savingsPlans.any { it.active }) {
-            runCatching { SavingsData.run(context) }
-        }
-        val positions = store.positions
+        runCatching { SavingsData.run(context, onlyUnchecked = true) }
+        val positions = store.everyDepot().flatMap { it.positions }
         val alerts = store.alerts
         val alertTickers = alerts.filterNot { it.kind.portfolio }.map { it.ticker }
         val symbols = (store.allWatchlistSymbols() + positions.map { it.ticker } + alertTickers).distinct()
+        // Extra widget tickers use the same bounded quote batch, never the events or ledger inputs.
+        val widgets = com.terminalwidget.app.widget.WidgetOptions.requests(context)
+        val requested = (symbols + widgets.map { it.first }).distinct()
+        val full = symbols.toSet() + widgets.filter { it.second }.map { it.first }
         val old = store.quotes
         val failed = ArrayList<String>()
 
-        val fresh: List<Pair<String, Quote?>> = coroutineScope {
-            symbols.map { s ->
-                async { parallel.withPermit { s to runCatching { YahooClient.quote(s) }.getOrNull() } }
-            }.awaitAll()
-        }
+        // Preserve full OHLCV for watchlists, positions and alert checks. Widget-only rows use spark batches.
+        val fresh = MarketGateway.load(context, requested, full, force = true)
         val quotes = HashMap(old)
-        fresh.forEach { (s, q) -> if (q != null) quotes[s] = q.copy(symbol = s) else failed.add(s) }
-        quotes.keys.retainAll(symbols.toSet())
-        val live = fresh.filter { it.second != null }.map { it.first }.toSet()
+        for (symbol in requested) {
+            val q = fresh[symbol]
+            if (q != null) quotes[symbol] = q else failed.add(symbol)
+        }
+        quotes.keys.retainAll(requested.toSet())
+        val live = fresh.filterValues { !it.reference }.keys
 
-        var fx = store.fx
+        val priorFx = store.fx
+        var fx = priorFx
         val needed = Portfolio.neededCurrencies(positions, quotes, store.baseCurrency) +
             quotes.values.map { it.currency }.filter { it != "EUR" } +
+            store.targets.filterKeys { it in quotes }.values.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 } +
             alerts.map { it.currency.uppercase() }.filter { it != "EUR" && it.length == 3 }
-        coroutineScope {
-            needed.map { c -> async { parallel.withPermit { c to runCatching { YahooClient.fxPerEur(c) }.getOrNull() } } }
-                .awaitAll()
-        }.forEach { (c, r) -> if (r != null && r > 0) fx = fx.withRate(c, r) }
-
-        store.quotes = quotes
-        store.fx = fx
-        if (live.isNotEmpty()) store.lastUpdate = System.currentTimeMillis()
+        val pairs = needed.distinct().associateBy { FxRates.yahooSymbol(it) }
+        val rates = fresh + MarketGateway.load(context, pairs.keys - fresh.keys)
+        pairs.forEach { (symbol, currency) ->
+            rates[symbol]?.takeUnless { it.reference }?.let { fx = fx.withRate(currency, it.price) }
+        }
+        if (quotes != old) store.quotes = quotes
+        if (priorFx.asMap() != fx.asMap()) store.fx = fx
+        if (fresh.isNotEmpty()) store.lastUpdate = System.currentTimeMillis()
 
         // earnings and dividend dates, about once a day (needs the Yahoo crumb)
         runCatching { EventsData.refresh(store, symbols) }
@@ -88,21 +89,21 @@ object Repository {
             }.awaitAll()
         }.forEach { (s, v) -> if (v != null) crossNew[s] = v }
         if (crossNew != crossOld) store.crossCache = crossNew
-        val cross = crossMap(crossNew)
+        val cross = crossMap(crossNew.filterValues { it.startsWith("$today|") })
 
         // alerts: never fire on a cached quote from an earlier round
         val now = System.currentTimeMillis()
-        val summary = Portfolio.summarize(positions, quotes, fx, store.baseCurrency)
-        val pfLive = positions.isNotEmpty() && positions.all { it.ticker in live } && summary.incomplete == 0
-        val (updated, hits) = Alerts.check(alerts, now) { a ->
-            alertContext(a, quotes, live, fx, positions, if (pfLive) summary else null, cross)
+        val current = store.positions // depot alerts follow the main depot, whatever the app shows
+        val others = store.depots.flatMap { store.of(it.id).positions }
+        val targets = store.targets
+        val summary = Portfolio.summarize(current, quotes, fx, store.baseCurrency)
+            .takeIf { it.incomplete == 0 && current.isNotEmpty() && current.all { p -> p.ticker in live } }
+        // Read rules again after network I/O. Serialize the short read/check/write with UI edits.
+        val hits = store.checkAlerts(now) { a ->
+            alertContext(a, quotes, live, fx, current, summary, cross, targets, others)
         }
-        if (updated != alerts) store.alerts = updated
-        if (hits.isNotEmpty()) {
-            store.alertLog = store.alertLog + hits.map { StateCodec.LogEntry(now, it.alert.ticker, it.text) }
-            hits.forEach { Notifier.alert(context, it) }
-        }
-        Result(live.size, failed, hits)
+        hits.forEach { Notifier.alert(context, it) }
+        Result(fresh.size, failed, hits)
     }
 
     fun alertContext(
@@ -113,6 +114,9 @@ object Repository {
         positions: List<com.terminalwidget.core.Position>,
         summary: com.terminalwidget.core.PortfolioSummary?,
         cross: Map<String, com.terminalwidget.core.Indicators.Cross> = emptyMap(),
+        targets: Map<String, com.terminalwidget.core.OwnTarget> = emptyMap(),
+        /** positions of the further depots: the average price of a stock only held there */
+        others: List<com.terminalwidget.core.Position> = emptyList(),
     ): AlertContext? {
         val cur = a.currency.uppercase()
         if (a.kind.portfolio) {
@@ -130,13 +134,17 @@ object Repository {
             low52 = q.low52,
             rsi = q.rsi,
             sma = q.sma,
-            avgCost = pos?.let { fx.convert(it.avgPrice, it.currency, cur) },
+            avgCost = (pos ?: others.firstOrNull { it.ticker == a.ticker })?.let { fx.convert(it.avgPrice, it.currency, cur) },
             rsiPeriod = RSI_PERIOD,
             smaPeriod = SMA_PERIOD,
             gapPct = q.gapPct,
             crossSpread = cross[a.ticker]?.spread,
             crossGoldenDays = cross[a.ticker]?.goldenDays,
             crossDeathDays = cross[a.ticker]?.deathDays,
+            relVol = q.relVol,
+            targetPct = targets[a.ticker]?.let { com.terminalwidget.core.TickerMeta.targetDistPct(it, q, fx) },
+            weightPct = summary?.let { s -> pos?.let { p -> s.positions.firstOrNull { it.position.ticker == p.ticker }?.marketValue?.takeIf { s.marketValue > 0 }?.let { it / s.marketValue * 100 } } },
+            nowMs = System.currentTimeMillis(),
         )
     }
 

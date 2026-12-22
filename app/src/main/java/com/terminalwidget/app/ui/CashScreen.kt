@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -78,23 +79,23 @@ fun CashView(
                             Icon(TwIcons.Wallet, null, tint = TwColors.Accent, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text("Cash-Konto führen", style = TwType.BodyStrong, modifier = Modifier.weight(1f))
-                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
+                        Text(tr("Cash-Konto führen"), style = TwType.BodyStrong, modifier = Modifier.weight(1f))
+                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) }, Modifier.named(tr("Cash-Konto führen")))
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("Führt den Kontostand aus Ein- und Auszahlungen, Zinsen, Gebühren und auf Wunsch aus deinen Käufen und Verkäufen mit.",
+                    Text(tr("Führt den Kontostand aus Ein- und Auszahlungen, Zinsen, Gebühren und auf Wunsch aus deinen Käufen und Verkäufen mit."),
                         style = TwType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp), color = TwColors.Muted)
                 } else {
                     Row(verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
-                            Text("KONTOSTAND", style = TwType.Overline, color = TwColors.Muted)
+                            Text(tr("KONTOSTAND"), style = TwType.Overline, color = TwColors.Muted)
                             Spacer(Modifier.height(4.dp))
                             Text(pMoney(info.balance, info.currency), style = TwType.Hero.copy(fontSize = 30.sp),
                                 color = if (info.balance < 0) TwColors.Down else TwColors.Text)
                         }
-                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) })
+                        Switch(cash.enabled, { on -> if (on) ask = CashAsk("on") else onSwitch(false, 0.0) }, Modifier.named(tr("Cash-Konto führen")))
                     }
-                    if (info.missing.isNotEmpty()) Text("Ohne ${info.missing.joinToString(", ")} (kein Wechselkurs)", style = TwType.Caption, color = TwColors.Warn)
+                    if (info.missing.isNotEmpty()) Text(tr("Ohne {0} (kein Wechselkurs)", info.missing.joinToString(", ")), style = TwType.Caption, color = TwColors.Warn)
                     Spacer(Modifier.height(14.dp))
                     Segmented(Currency.BASE_CHOICES, Currency.BASE_CHOICES.indexOf(cash.currency).coerceAtLeast(0), { onCurrency(Currency.BASE_CHOICES[it]) })
                     Spacer(Modifier.height(14.dp))
@@ -102,11 +103,11 @@ fun CashView(
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Käufe und Verkäufe abbuchen", style = TwType.BodyStrong)
-                            Text("Neue Käufe, Verkäufe und Dividenden verändern den Kontostand", style = TwType.Caption, color = TwColors.Muted)
+                            Text(tr("Käufe und Verkäufe abbuchen"), style = TwType.BodyStrong)
+                            Text(tr("Neue Käufe, Verkäufe und Dividenden verändern den Kontostand"), style = TwType.Caption, color = TwColors.Muted)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(cash.fromTrades, onFromTrades)
+                        Switch(cash.fromTrades, onFromTrades, Modifier.named(tr("Käufe und Verkäufe abbuchen")))
                     }
                 }
             }
@@ -114,13 +115,13 @@ fun CashView(
         if (info != null) {
             item {
                 androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CashAccount.MANUAL.forEach { (k, _) -> Chip("+ $k", false) { ask = CashAsk(k) } }
-                    Chip("Stand setzen", false) { ask = CashAsk("set") }
+                    CashAccount.MANUAL.forEach { (k, _) -> Chip("+ ${tr(k)}", false) { ask = CashAsk(k) } }
+                    Chip(tr("Stand setzen"), false) { ask = CashAsk("set") }
                 }
             }
-            item { SectionHeader("Bewegungen") }
+            item { SectionHeader(tr("Bewegungen")) }
             if (info.movements.isEmpty()) item {
-                Text("Noch keine Bewegungen.", style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(8.dp))
+                Text(tr("Noch keine Bewegungen."), style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.padding(8.dp))
             } else item {
                 TwCard(padding = 0.dp) {
                     info.movements.reversed().forEachIndexed { i, m ->
@@ -130,7 +131,7 @@ fun CashView(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(m.kind + if (m.ticker.isNotEmpty()) "  ·  ${m.ticker}" else "",
+                                Text(tr(m.kind) + if (m.ticker.isNotEmpty()) "  ·  ${m.ticker}" else "",
                                     style = TwType.BodyStrong.copy(fontSize = 14.sp), color = if (m.fromTrade) TwColors.Muted else TwColors.Text)
                                 val n = notes[m.id].orEmpty()
                                 Text(shortDate(m.date) + if (!m.fromTrade && n.isNotBlank()) "  ·  $n" else "", style = TwType.Caption, color = TwColors.Faint, maxLines = 1)
@@ -142,7 +143,7 @@ fun CashView(
             }
             item {
                 Text(
-                    "Lange drücken löscht einen Kassen-Eintrag. Käufe und Verkäufe werden unter Buchungen geändert. Fremdwährungen zum aktuellen Kurs umgerechnet.",
+                    tr("Lange drücken löscht einen Kassen-Eintrag. Käufe und Verkäufe werden unter Buchungen geändert. Fremdwährungen zum aktuellen Kurs umgerechnet."),
                     style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(vertical = 14.dp),
                 )
             }
@@ -150,26 +151,26 @@ fun CashView(
     }
 
     ask?.let { a ->
-        var amount by remember(a) { mutableStateOf(if (a.kind == "set") info?.balance?.let { Fmt.number(it, 2) } ?: "" else "") }
+        var amount by remember(a) { mutableStateOf(if (a.kind == "set") info?.balance?.let { Fmt.editable(it, 2) } ?: "" else "") }
         var note by remember(a) { mutableStateOf("") }
         var date by remember(a) { mutableStateOf(java.time.LocalDate.now().toString()) }
-        val v = Fmt.parseDecimal(amount)
-        val title = when (a.kind) { "on" -> "Cash-Konto einschalten"; "set" -> "Kontostand setzen"; else -> a.kind }
+        val v = Fmt.input(amount)
+        val title = when (a.kind) { "on" -> tr("Cash-Konto einschalten"); "set" -> tr("Kontostand setzen"); else -> tr(a.kind) }
         TwSheet(
             onDismissRequest = { ask = null },
             title = { Text(title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when (a.kind) {
-                        "on" -> Text("Aktueller Kontostand in ${cash.currency} (leer = 0). Bisherige Buchungen zählen nicht mit.", fontSize = 12.sp, color = TwColors.Muted)
-                        "set" -> Text("Kontostand laut Bank in ${cash.currency}. Die Differenz wird als Korrektur gebucht.", fontSize = 12.sp, color = TwColors.Muted)
-                        else -> Text("Betrag in ${cash.currency}", fontSize = 12.sp, color = TwColors.Muted)
+                        "on" -> Text(tr("Aktueller Kontostand in {0} (leer = 0). Bisherige Buchungen zählen nicht mit.", cash.currency), fontSize = 12.sp, color = TwColors.Muted)
+                        "set" -> Text(tr("Kontostand laut Bank in {0}. Die Differenz wird als Korrektur gebucht.", cash.currency), fontSize = 12.sp, color = TwColors.Muted)
+                        else -> Text(tr("Betrag in {0}", cash.currency), fontSize = 12.sp, color = TwColors.Muted)
                     }
-                    OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Betrag") },
+                    OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Betrag")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (a.kind != "on" && a.kind != "set") {
-                        OutlinedTextField(date, { date = it.take(10) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Datum (JJJJ-MM-TT)") })
-                        OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Notiz") })
+                        OutlinedTextField(date, { date = it.take(10) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Datum (JJJJ-MM-TT)")) })
+                        OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Notiz")) })
                     }
                 }
             },
@@ -185,16 +186,16 @@ fun CashView(
                     ask = null
                 }) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { ask = null }) { Text("Abbrechen") } },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text(tr("Abbrechen")) } },
         )
     }
     delete?.let { m ->
         TwSheet(
             onDismissRequest = { delete = null },
-            title = { Text("Eintrag löschen?") },
-            text = { Text("${shortDate(m.date)} ${m.kind} ${pSignedMoney(m.amount, m.currency)}") },
-            confirmButton = { TextButton(onClick = { onDelete(m.id); delete = null }) { Text("Löschen", color = TwColors.Down) } },
-            dismissButton = { TextButton(onClick = { delete = null }) { Text("Abbrechen") } },
+            title = { Text(tr("Eintrag löschen?")) },
+            text = { Text("${shortDate(m.date)} ${tr(m.kind)} ${pSignedMoney(m.amount, m.currency)}") },
+            confirmButton = { TextButton(onClick = { onDelete(m.id); delete = null }) { Text(tr("Löschen"), color = TwColors.Down) } },
+            dismissButton = { TextButton(onClick = { delete = null }) { Text(tr("Abbrechen")) } },
         )
     }
 }

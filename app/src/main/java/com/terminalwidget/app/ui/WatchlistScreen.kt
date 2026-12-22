@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -47,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -58,7 +60,7 @@ import com.terminalwidget.app.AppViewModel
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Quote
 
-private val SORTS = listOf("" to "Eigene Reihenfolge", "Tag %" to "Tagesänderung", "Ticker" to "Name A–Z", "Kurs" to "Kurs", "Ext %" to "Vor-/Nachbörse", "RSI" to "RSI", "52W-H" to "Abstand 52W-Hoch", "Markt" to "Marktstatus", "Ziel" to "Abstand Zielkurs", "Gap" to "Eröffnungslücke")
+private val SORTS = listOf("" to tr("Eigene Reihenfolge"), "Tag %" to tr("Tagesänderung"), "Ticker" to "Name A–Z", "Kurs" to tr("Kurs"), "Ext %" to tr("Vor-/Nachbörse"), "RSI" to "RSI", "52W-H" to tr("Abstand 52W-Hoch"), "Markt" to tr("Marktstatus"), "Ziel" to tr("Abstand Zielkurs"), "Gap" to tr("Eröffnungslücke"))
 
 /**
  * The desktop watchlist (Ticker | 5D | Kurs | Tag % | Ext % | RSI | 52W-H | Markt) for a phone:
@@ -83,7 +85,7 @@ fun WatchlistScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     val uiPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("tw_ui", 0)
     var tiles by remember { mutableStateOf(uiPrefs.getBoolean("wl_tiles", false)) }
-    var order by remember(state.watchlist) { mutableStateOf(state.watchlist) }
+    var order by remember(state.activeList, state.watchlist) { mutableStateOf(state.watchlist) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
@@ -96,7 +98,8 @@ fun WatchlistScreen(
     var sortCol by rememberSaveable { mutableStateOf("") }
     var desc by rememberSaveable { mutableStateOf(true) }
     var sortMenu by remember { mutableStateOf(false) }
-    val list = remember(state.watchlist, state.quotes, sortCol, desc) {
+    var screen by rememberSaveable { mutableStateOf("") }
+    val list0 = remember(state.watchlist, state.quotes, state.targets, state.fx, sortCol, desc, if (sortCol == "Markt") now / 60 else 0L) {
         if (sortCol.isEmpty()) state.watchlist else {
             val key: (String) -> Comparable<*>? = { s ->
                 val q = state.quotes[s]
@@ -126,34 +129,54 @@ fun WatchlistScreen(
             state.watchlist.sortedWith(cmp)
         }
     }
+    var custom by rememberSaveable { mutableStateOf("") }
+    var options by rememberSaveable { mutableStateOf(false) }
+    val filter = remember(custom) { com.terminalwidget.core.CustomScreen.decode(custom) }
+    if (options) FilterSheet((filter ?: com.terminalwidget.core.CustomScreen()).copy(sort = sortCol, descending = desc), {
+        custom = it.encode()
+        screen = "custom"
+        sortCol = it.sort
+        desc = it.descending
+        editing = false
+    }, { options = false })
+    val list = remember(list0, screen, state.quotes, filter) {
+        if (screen == "custom" && filter != null) list0.filter { filter.matches(state.quotes[it]) }
+        else com.terminalwidget.core.Screener.filter(screen, list0, state.quotes)
+    }
     if (state.watchlist.isEmpty()) {
         Column(modifier.fillMaxSize()) {
             if (lists != null) ListBar(state, lists, Modifier.padding(top = 4.dp))
             val name = state.lists.firstOrNull { it.id == state.activeList }?.name ?: "Watchlist"
-            EmptyState(TwIcons.Watchlist, "„$name“ ist leer", "Füge Aktien, ETFs, Indizes oder Kryptowährungen hinzu und verfolge sie live.",
-                Modifier.padding(top = 40.dp), "Wert hinzufügen", onAdd)
+            EmptyState(TwIcons.Watchlist, tr("„{0}“ ist leer", name), tr("Füge Aktien, ETFs, Indizes oder Kryptowährungen hinzu und verfolge sie live."),
+                Modifier.padding(top = 40.dp), tr("Wert hinzufügen"), onAdd)
         }
         return
     }
-    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(modifier.fillMaxSize().testTag("watchlist"), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
         if (state.positions.isNotEmpty() && onDepot != null) item(key = "hero") {
             DepotHeroCard(state, onDepot, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
         }
         item(key = "movers") { MoversRow(state, onOpen) }
         if (lists != null) item(key = "lists") { ListBar(state, lists, Modifier.padding(top = 18.dp)) }
+        item(key = "screener") {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(tr("Eigene Filter"), screen == "custom") { options = true }
+                com.terminalwidget.core.Screener.PRESETS.forEach { (key, label) -> Chip(label, key == screen) { screen = key } }
+            }
+        }
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = if (lists != null) 6.dp else 22.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (lists != null) "${state.watchlist.size} WERTE" else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                Text(if (lists != null) tr("{0} WERTE", state.watchlist.size) else "WATCHLIST · ${state.watchlist.size}", style = TwType.Overline, color = TwColors.Muted, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
                 if (onReorder != null && (sortCol.isEmpty() || editing)) {
-                    Text(if (editing) "Fertig" else "Bearbeiten", style = TwType.Label, color = if (editing) TwColors.Accent else TwColors.Muted, maxLines = 1, softWrap = false,
+                    Text(if (editing) tr("Fertig") else tr("Bearbeiten"), style = TwType.Label, color = if (editing) TwColors.Accent else TwColors.Muted, maxLines = 1, softWrap = false,
                         modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ editing = !editing; sortCol = "" }).padding(horizontal = 10.dp, vertical = 6.dp))
                 }
                 if (!editing) {
-                    Icon(if (tiles) TwIcons.More else TwIcons.Widget, if (tiles) "Als Liste" else "Als Kacheln", tint = TwColors.Muted,
+                    Icon(if (tiles) TwIcons.More else TwIcons.Widget, if (tiles) tr("Als Liste") else tr("Als Kacheln"), tint = TwColors.Muted,
                         modifier = Modifier.clip(CircleShape).pressable({ tiles = !tiles; uiPrefs.edit().putBoolean("wl_tiles", tiles).apply() }).padding(8.dp).size(18.dp))
                 }
                 if (!editing) Box {
-                    val label = if (sortCol.isEmpty()) "Sortieren" else SORTS.first { it.first == sortCol }.second + (if (desc) "  ↓" else "  ↑")
+                    val label = if (sortCol.isEmpty()) tr("Sortieren") else SORTS.first { it.first == sortCol }.second + (if (desc) "  ↓" else "  ↑")
                     Text(label, style = TwType.Label, color = TwColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clip(RoundedCornerShape(50)).pressable({ sortMenu = true }).padding(horizontal = 10.dp, vertical = 6.dp))
                     DropdownMenu(sortMenu, { sortMenu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
@@ -169,6 +192,9 @@ fun WatchlistScreen(
                     }
                 }
             }
+        }
+        if (!editing && list.isEmpty()) item {
+            EmptyState(TwIcons.Search, tr("Keine Treffer"), tr("Filter ändern oder Kurse aktualisieren."), action = tr("Alle anzeigen"), onAction = { screen = "" })
         }
         if (editing) items(order, key = { it }) { s ->
             ReorderableItem(reorder, key = s) { dragging ->
@@ -246,10 +272,10 @@ private fun WatchRow(
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / androidx.compose.ui.platform.LocalDensity.current.fontScale < 360
     val desc = buildString {
         append(symbol); quote?.let { append(", ").append(it.name).append(", ").append(Fmt.price(it.price)).append(" ").append(it.currency) }
-        day?.let { append(", ").append(if (it >= 0) "plus " else "minus ").append(Fmt.number(kotlin.math.abs(it), 2)).append(" Prozent") }
+        day?.let { append(", ").append(if (it >= 0) "plus " else "minus ").append(Fmt.number(kotlin.math.abs(it), 2)).append(tr(" Prozent")) }
     }
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = 12.dp).animateContentSize()) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = desc }.pressable(onClick, { menu = true }).padding(horizontal = 20.dp, vertical = Display.style.gap).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TickerAvatar(symbol)
                 Spacer(Modifier.width(12.dp))
@@ -262,7 +288,7 @@ private fun WatchRow(
                         }
                     }
                     if (quote != null) Text(quote.name, style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    else Skeleton(Modifier.padding(top = 4.dp).width(90.dp).height(10.dp))
+                    else Text(tr("Kein Kurs"), style = TwType.Caption, color = TwColors.Muted)
                 }
                 if (!compact) {
                     Box(Modifier.width(64.dp).height(30.dp)) {
@@ -276,9 +302,7 @@ private fun WatchRow(
                         Spacer(Modifier.height(4.dp))
                         ChangePill(day)
                     } else {
-                        Skeleton(Modifier.width(64.dp).height(14.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Skeleton(Modifier.width(52.dp).height(18.dp))
+                        Text("–", style = TwType.Num, color = TwColors.Muted)
                     }
                 }
             }
@@ -288,7 +312,7 @@ private fun WatchRow(
                   // scrolls sideways instead of clipping when the line is too long (large font, many values)
                   Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     val ext = quote.extPct
-                    if (ext != null) Metric(if (quote.extSession == "PRE") "Vorb." else "Nachb.", signedPct(ext), TwColors.forChange(ext))
+                    if (ext != null) Metric(if (quote.extSession == "PRE") tr("Vorb.") else tr("Nachb."), signedPct(ext), TwColors.forChange(ext))
                     val rsi = quote.rsi
                     if (rsi != null) Metric("RSI", Fmt.number(rsi, 0), when {
                         rsi >= 70 -> TwColors.Down
@@ -296,13 +320,14 @@ private fun WatchRow(
                         else -> TwColors.Muted
                     })
                     // distance only: the price itself is in the chart and the editor
-                    if (target != null) Metric("Ziel", targetPct?.let { signedPct(it, 1) } ?: Fmt.price(target.price),
+                    if (target != null) Metric(tr("Ziel"), targetPct?.let { signedPct(it, 1) } ?: Fmt.price(target.price),
                         if (targetPct != null && kotlin.math.abs(targetPct) <= 2) TwColors.Warn else TwColors.Accent)
                     else if (!compact) quote.high52DistPct()?.let { Metric("52W", signedPct(it, 1), TwColors.Muted) }
                   }
                     quote.tp?.state(nowSec)?.takeIf { it != com.terminalwidget.core.MarketState.REGULAR }?.let { MarketDot(it) }
                 }
             }
+            if (quote != null && (!Display.style.compact || quote.reference)) QuoteStamp(quote, Modifier.padding(start = 52.dp, top = 4.dp))
             if (!note.isNullOrBlank()) {
                 Text("✎ " + com.terminalwidget.core.TickerMeta.snippet(note, 70), style = TwType.Caption, color = TwColors.Muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 52.dp, top = 4.dp))
@@ -310,19 +335,19 @@ private fun WatchRow(
         }
         Hairline(Modifier.align(Alignment.BottomStart), start = 72.dp)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
-            DropdownMenuItem(text = { Text("Chart öffnen", style = TwType.Body) }, onClick = { menu = false; onClick() })
-            if (onAlert != null) DropdownMenuItem(text = { Text("Alarm anlegen", style = TwType.Body) }, onClick = { menu = false; onAlert() })
-            if (onPosition != null) DropdownMenuItem(text = { Text(if (held) "Position bearbeiten" else "Position anlegen", style = TwType.Body) }, onClick = { menu = false; onPosition() })
-            if (onMeta != null) DropdownMenuItem(text = { Text("Zielkurs und Notiz", style = TwType.Body) }, onClick = { menu = false; onMeta() })
+            DropdownMenuItem(text = { Text(tr("Chart öffnen"), style = TwType.Body) }, onClick = { menu = false; onClick() })
+            if (onAlert != null) DropdownMenuItem(text = { Text(tr("Alarm anlegen"), style = TwType.Body) }, onClick = { menu = false; onAlert() })
+            if (onPosition != null) DropdownMenuItem(text = { Text(if (held) tr("Position bearbeiten") else tr("Position anlegen"), style = TwType.Body) }, onClick = { menu = false; onPosition() })
+            if (onMeta != null) DropdownMenuItem(text = { Text(tr("Zielkurs und Notiz"), style = TwType.Body) }, onClick = { menu = false; onMeta() })
             if (onMove != null) {
-                DropdownMenuItem(text = { Text("Nach oben", style = TwType.Body) }, onClick = { menu = false; onMove(-1) })
-                DropdownMenuItem(text = { Text("Nach unten", style = TwType.Body) }, onClick = { menu = false; onMove(1) })
+                DropdownMenuItem(text = { Text(tr("Nach oben"), style = TwType.Body) }, onClick = { menu = false; onMove(-1) })
+                DropdownMenuItem(text = { Text(tr("Nach unten"), style = TwType.Body) }, onClick = { menu = false; onMove(1) })
             }
             others.forEach { o ->
-                DropdownMenuItem(text = { Text("Nach „${o.name}“ verschieben", style = TwType.Body) }, onClick = { menu = false; onCopy(o.id, true) })
-                DropdownMenuItem(text = { Text("In „${o.name}“ kopieren", style = TwType.Body) }, onClick = { menu = false; onCopy(o.id, false) })
+                DropdownMenuItem(text = { Text(tr("Nach „{0}“ verschieben", o.name), style = TwType.Body) }, onClick = { menu = false; onCopy(o.id, true) })
+                DropdownMenuItem(text = { Text(tr("In „{0}“ kopieren", o.name), style = TwType.Body) }, onClick = { menu = false; onCopy(o.id, false) })
             }
-            DropdownMenuItem(text = { Text("Entfernen", style = TwType.Body, color = TwColors.Down) }, onClick = { menu = false; onRemove() })
+            DropdownMenuItem(text = { Text(tr("Entfernen"), style = TwType.Body, color = TwColors.Down) }, onClick = { menu = false; onRemove() })
         }
     }
 }
@@ -354,11 +379,11 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
         onDismissRequest = onDismiss,
         containerColor = TwColors.Elevated,
         shape = RoundedCornerShape(24.dp),
-        title = { Text("Wert hinzufügen", style = TwType.Title) },
+        title = { Text(tr("Wert hinzufügen"), style = TwType.Title) },
         text = {
             Column {
                 OutlinedTextField(
-                    q, { q = it }, singleLine = true, placeholder = { Text("Symbol, Name oder ISIN", color = TwColors.Faint) },
+                    q, { q = it }, singleLine = true, placeholder = { Text(tr("Symbol, Name oder ISIN"), color = TwColors.Faint) },
                     leadingIcon = { Icon(TwIcons.Search, null, tint = TwColors.Muted) },
                     shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = TwColors.Border, focusedBorderColor = TwColors.Accent, unfocusedContainerColor = TwColors.Card, focusedContainerColor = TwColors.Card),
@@ -389,14 +414,14 @@ fun AddSymbolDialog(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                                 Text(h.symbol, style = TwType.BodyStrong)
                                 Text("${h.name} · ${h.exchange}", style = TwType.Caption, color = TwColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (h.symbol in have) Text("in Liste", style = TwType.Caption, color = TwColors.Faint)
+                            if (h.symbol in have) Text(tr("in Liste"), style = TwType.Caption, color = TwColors.Faint)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { if (q.isNotBlank()) onPick(q) }, enabled = q.isNotBlank()) { Text(if (q.isBlank()) "Übernehmen" else "„${q.trim().uppercase().take(12)}“ übernehmen") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen", color = TwColors.Muted) } },
+        confirmButton = { TextButton(onClick = { if (q.isNotBlank()) onPick(q) }, enabled = q.isNotBlank()) { Text(if (q.isBlank()) tr("Übernehmen") else tr("„{0}“ übernehmen", q.trim().uppercase().take(12))) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Abbrechen"), color = TwColors.Muted) } },
     )
 }
 
@@ -419,8 +444,8 @@ private fun HeatTile(symbol: String, q: Quote?, modifier: Modifier, onClick: () 
 }
 
 private val SUGGESTIONS = listOf(
-    "Beliebt" to listOf("NVDA" to "NVDA", "AAPL" to "AAPL", "MSFT" to "MSFT", "AMZN" to "AMZN", "GOOGL" to "GOOGL", "TSLA" to "TSLA", "SAP.DE" to "SAP", "ASML.AS" to "ASML"),
-    "Indizes, Krypto, Rohstoffe" to listOf("^GDAXI" to "DAX", "^GSPC" to "S&P 500", "^NDX" to "Nasdaq 100", "^ATX" to "ATX", "BTC-USD" to "Bitcoin", "EURUSD=X" to "EUR/USD", "GC=F" to "Gold"),
+    tr("Beliebt") to listOf("NVDA" to "NVDA", "AAPL" to "AAPL", "MSFT" to "MSFT", "AMZN" to "AMZN", "GOOGL" to "GOOGL", "TSLA" to "TSLA", "SAP.DE" to "SAP", "ASML.AS" to "ASML"),
+    tr("Indizes, Krypto, Rohstoffe") to listOf("^GDAXI" to "DAX", "^GSPC" to "S&P 500", "^NDX" to "Nasdaq 100", "^ATX" to "ATX", "BTC-USD" to "Bitcoin", "EURUSD=X" to "EUR/USD", "GC=F" to "Gold"),
 )
 
 /** Swipe a row to the left to remove it (undo comes from the snackbar). */
@@ -442,7 +467,7 @@ fun SwipeToRemove(onRemove: () -> Unit, modifier: Modifier = Modifier, content: 
         backgroundContent = {
             val p = st.progress.coerceIn(0f, 1f)
             Box(Modifier.fillMaxSize().background(TwColors.Down.copy(alpha = 0.15f + 0.6f * p)).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
-                Text("Entfernen", style = TwType.Label, color = TwColors.Text)
+                Text(tr("Entfernen"), style = TwType.Label, color = TwColors.Text)
             }
         },
     ) { content() }
@@ -485,16 +510,16 @@ fun ListBar(state: AppState, a: ListActions, modifier: Modifier = Modifier) {
                     Text(n.toString(), style = TwType.Caption, color = fg.copy(alpha = 0.6f))
                     if (w.id == state.widgetList && state.lists.size > 1) {
                         Spacer(Modifier.width(6.dp))
-                        Icon(TwIcons.Widget, "im Widget", tint = fg.copy(alpha = 0.6f), modifier = Modifier.size(12.dp))
+                        Icon(TwIcons.Widget, tr("im Widget"), tint = fg.copy(alpha = 0.6f), modifier = Modifier.size(12.dp))
                     }
                 }
                 DropdownMenu(menuFor == w.id, { menuFor = null }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
-                    DropdownMenuItem(text = { Text("Umbenennen", style = TwType.Body) }, onClick = { menuFor = null; nameAsk = w.id to w.name })
+                    DropdownMenuItem(text = { Text(tr("Umbenennen"), style = TwType.Body) }, onClick = { menuFor = null; nameAsk = w.id to w.name })
                     if (state.lists.size > 1) {
-                        DropdownMenuItem(text = { Text("Im Widget zeigen", style = TwType.Body) }, onClick = { menuFor = null; a.widget(w.id) })
-                        DropdownMenuItem(text = { Text("Nach links", style = TwType.Body) }, onClick = { menuFor = null; a.move(w.id, -1) })
-                        DropdownMenuItem(text = { Text("Nach rechts", style = TwType.Body) }, onClick = { menuFor = null; a.move(w.id, 1) })
-                        DropdownMenuItem(text = { Text("Löschen", style = TwType.Body, color = TwColors.Down) }, onClick = { menuFor = null; confirmDelete = w.id })
+                        DropdownMenuItem(text = { Text(tr("Im Widget zeigen"), style = TwType.Body) }, onClick = { menuFor = null; a.widget(w.id) })
+                        DropdownMenuItem(text = { Text(tr("Nach links"), style = TwType.Body) }, onClick = { menuFor = null; a.move(w.id, -1) })
+                        DropdownMenuItem(text = { Text(tr("Nach rechts"), style = TwType.Body) }, onClick = { menuFor = null; a.move(w.id, 1) })
+                        DropdownMenuItem(text = { Text(tr("Löschen"), style = TwType.Body, color = TwColors.Down) }, onClick = { menuFor = null; confirmDelete = w.id })
                     }
                 }
             }
@@ -510,27 +535,27 @@ fun ListBar(state: AppState, a: ListActions, modifier: Modifier = Modifier) {
         var t by remember(id) { mutableStateOf(current) }
         TwSheet(
             onDismissRequest = { nameAsk = null },
-            title = { Text(if (id == null) "Neue Watchlist" else "Watchlist umbenennen") },
+            title = { Text(if (id == null) tr("Neue Watchlist") else tr("Watchlist umbenennen")) },
             text = {
-                OutlinedTextField(t, { t = it.take(30) }, singleLine = true, placeholder = { Text("z. B. Tech, Dividenden, Krypto", color = TwColors.Faint) },
+                OutlinedTextField(t, { t = it.take(30) }, singleLine = true, placeholder = { Text(tr("z. B. Tech, Dividenden, Krypto"), color = TwColors.Faint) },
                     shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
                 TextButton(enabled = t.isNotBlank(), onClick = { if (id == null) a.create(t) else a.rename(id, t); nameAsk = null }) {
-                    Text(if (id == null) "Anlegen" else "Speichern")
+                    Text(if (id == null) tr("Anlegen") else tr("Speichern"))
                 }
             },
-            dismissButton = { TextButton(onClick = { nameAsk = null }) { Text("Abbrechen", color = TwColors.Muted) } },
+            dismissButton = { TextButton(onClick = { nameAsk = null }) { Text(tr("Abbrechen"), color = TwColors.Muted) } },
         )
     }
     confirmDelete?.let { id ->
         val w = state.lists.firstOrNull { it.id == id }
         TwSheet(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("„${w?.name}“ löschen?") },
-            text = { Text("Die Watchlist mit ${state.listSymbols[id]?.size ?: 0} Werten wird gelöscht. Positionen und Alarme bleiben.") },
-            confirmButton = { TextButton(onClick = { a.delete(id); confirmDelete = null }) { Text("Löschen", color = TwColors.Down) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Abbrechen", color = TwColors.Muted) } },
+            title = { Text(tr("„{0}“ löschen?", w?.name)) },
+            text = { Text(tr("Die Watchlist mit {0} Werten wird gelöscht. Positionen und Alarme bleiben.", state.listSymbols[id]?.size ?: 0)) },
+            confirmButton = { TextButton(onClick = { a.delete(id); confirmDelete = null }) { Text(tr("Löschen"), color = TwColors.Down) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(tr("Abbrechen"), color = TwColors.Muted) } },
         )
     }
 }

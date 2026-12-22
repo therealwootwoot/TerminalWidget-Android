@@ -219,7 +219,7 @@ object Analysis {
             value[j] = tot
             invested[j] = net
             divCum[j] = dv
-            if (bench != null && benchBase != null) bench[j] = units * benchBase[j]
+            if (bench != null) bench[j] = units * benchBase[j]
         }
         return ValueSeries(axis, value, invested, divCum, bench, missing, approx)
     }
@@ -393,7 +393,7 @@ object Analysis {
         val sum = LinkedHashMap<String, Double>()
         for ((k, v) in items) {
             if (v <= 0 || v.isNaN()) continue
-            val key = k.ifBlank { "Unbekannt" }
+            val key = k.ifBlank { tr("Unbekannt") }
             sum[key] = (sum[key] ?: 0.0) + v
         }
         val total = sum.values.sum()

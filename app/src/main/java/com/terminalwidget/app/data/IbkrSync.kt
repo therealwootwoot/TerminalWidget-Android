@@ -1,26 +1,14 @@
 package com.terminalwidget.app.data
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
+import com.terminalwidget.core.tr
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.terminalwidget.app.MainActivity
-import com.terminalwidget.app.R
 import com.terminalwidget.core.CashPlanState
 import com.terminalwidget.core.FlexReport
 import com.terminalwidget.core.Ibkr
@@ -34,7 +22,6 @@ import java.util.concurrent.TimeUnit
  */
 object IbkrSync {
     private const val WORK = "ibkr-sync"
-    private const val CHANNEL = "ibkr"
     const val TAB = "ibkr"
 
     fun pendingFile(context: Context) = File(context.filesDir, "ibkr-pending.xml")
@@ -66,9 +53,9 @@ object IbkrSync {
         }
     }
 
-    class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
-            val store = Store(applicationContext)
+    class Worker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+        override suspend fun work(): Result {
+            val store = Store(applicationContext).let { it.of(it.ibkrDepot) }
             val token = store.ibkrToken
             val query = store.ibkrQuery
             if (!store.ibkrAuto || !Ibkr.validToken(token) || !Ibkr.validQuery(query)) return Result.success()
@@ -89,29 +76,6 @@ object IbkrSync {
         }
     }
 
-    private fun notify(context: Context, n: Int) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        if (Build.VERSION.SDK_INT >= 26) {
-            val nm = context.getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL) == null) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "IBKR-Abgleich", NotificationManager.IMPORTANCE_DEFAULT))
-            }
-        }
-        val open = PendingIntent.getActivity(
-            context, 7,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(MainActivity.EXTRA_TAB, TAB),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val note = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_alert)
-            .setContentTitle("IBKR: $n neue Buchung" + if (n == 1) "" else "en")
-            .setContentText("Tippen zum Prüfen und Übernehmen.")
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(4711, note) }
-    }
+    private fun notify(context: Context, n: Int) = Notifier.info(context, com.terminalwidget.core.NoteKind.IBKR,
+        if (n == 1) tr("IBKR: 1 neue Buchung") else tr("IBKR: {0} neue Buchungen", n), tr("Tippen zum Prüfen und Übernehmen."), id = 4711, tab = TAB)
 }

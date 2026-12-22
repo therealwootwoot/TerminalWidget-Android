@@ -9,6 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "com.terminalwidget.app"
         minSdk = 26
         targetSdk = 35
@@ -43,6 +44,9 @@ android {
             }
         }
     }
+
+    // the upgrade test in CI runs against the signed APK that is delivered
+    if (providers.gradleProperty("upgradeTest").isPresent) testBuildType = "release"
 
     buildTypes {
         release {
@@ -100,6 +104,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.biometric:biometric:1.1.0")
 
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test.ext:junit:1.2.1")

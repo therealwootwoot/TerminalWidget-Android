@@ -28,7 +28,7 @@ data class TickerEvents(
 
 /** One line of the date calendar (Get-EventCalendar). */
 data class CalendarEntry(val date: LocalDate, val ticker: String, val kind: String, val days: Long, val estimated: Boolean = false) {
-    val whenText: String get() = when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days Tagen" }
+    val whenText: String get() = when (days) { 0L -> tr("heute"); 1L -> tr("morgen"); else -> tr("in {0} Tagen", days) }
 }
 
 object Events {
@@ -48,6 +48,23 @@ object Events {
         val b = body?.trim() ?: return false
         return b.isNotEmpty() && b.length < 40 && !b.any { it == '<' || it == '{' || it.isWhitespace() }
     }
+
+    /** What a quoteSummary status means for the rest of a fetch round. */
+    enum class Reply { OK, NO_DATA, BAD_CRUMB, STOP, SKIP }
+
+    fun reply(code: Int): Reply = when (code) {
+        200 -> Reply.OK
+        // unknown symbol: remembered for the day, not asked again
+        404 -> Reply.NO_DATA
+        401, 403 -> Reply.BAD_CRUMB
+        // rate limited, server trouble or no connection: stop and retry later
+        0, 429 -> Reply.STOP
+        in 500..599 -> Reply.STOP
+        else -> Reply.SKIP
+    }
+
+    /** After a failed round (no crumb, rate limit) Yahoo is asked again only after [retryMs]. */
+    fun mayFetch(lastFail: Long, now: Long, retryMs: Long = 6 * 3_600_000L): Boolean = lastFail <= 0 || now - lastFail >= retryMs || now < lastFail
 
     private fun num(e: JsonElement?): Double? = when (e) {
         is JsonPrimitive -> e.doubleOrNull
@@ -149,10 +166,10 @@ object Events {
         if (entries.isEmpty()) return null
         val sorted = entries.sortedWith(compareBy({ it.days }, { if (it.ticker in held) 0 else 1 }, { it.ticker }))
         val parts = sorted.take(max).map { e ->
-            val k = if (e.kind == EARNINGS) "Zahlen" else e.kind
-            "${e.ticker} $k ${e.whenText}" + if (e.estimated) " (erwartet)" else ""
+            val k = if (e.kind == EARNINGS) tr("Zahlen") else tr(e.kind)
+            "${e.ticker} $k ${e.whenText}" + if (e.estimated) tr(" (erwartet)") else ""
         }
-        return "Termine: " + parts.joinToString(", ") + if (sorted.size > max) " und ${sorted.size - max} weitere" else ""
+        return tr("Termine: ") + parts.joinToString(", ") + if (sorted.size > max) tr(" und {0} weitere", sorted.size - max) else ""
     }
 
     /** Next earnings within [windowDays] days as "heute" / "morgen" / "in N T" (Get-EarningsBadge), else null. */
@@ -160,6 +177,6 @@ object Events {
         val d = runCatching { LocalDate.parse(date) }.getOrNull() ?: return null
         val days = ChronoUnit.DAYS.between(today, d)
         if (days < 0 || days > windowDays) return null
-        return when (days) { 0L -> "heute"; 1L -> "morgen"; else -> "in $days T" }
+        return when (days) { 0L -> tr("heute"); 1L -> tr("morgen"); else -> tr("in {0} T", days) }
     }
 }

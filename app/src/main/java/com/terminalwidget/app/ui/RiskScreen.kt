@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,31 +29,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.AnalysisFeature
 import com.terminalwidget.core.Fmt
 import com.terminalwidget.core.Risk
 import kotlin.math.abs
 
 private val YEARS = listOf(1, 3, 5)
-private val RISK_BENCH = listOf("" to "Kein Vergleich", "URTH" to "MSCI World", "^GSPC" to "S&P 500", "^GDAXI" to "DAX")
+private val RISK_BENCH = listOf("" to tr("Kein Vergleich"), "URTH" to "MSCI World", "^GSPC" to "S&P 500", "^GDAXI" to "DAX")
 
 private fun pctOrDash(v: Double, d: Int = 1) = if (v.isNaN()) "–" else Fmt.number(v, d) + " %"
 private fun numOrDash(v: Double, d: Int = 2) = if (v.isNaN()) "–" else Fmt.number(v, d)
-private fun deD(d: String) = if (d.length >= 10) "${d.substring(8, 10)}.${d.substring(5, 7)}.${d.substring(0, 4)}" else d
+private fun deD(d: String) = com.terminalwidget.core.I18n.date(d)
 
 @Composable
-private fun RiskHeader(data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, bench: Boolean) {
-    Segmented(YEARS.map { "$it J" }, YEARS.indexOf(data.years).coerceAtLeast(0), { onLoad(YEARS[it], data.benchSymbol, false) })
+private fun RiskHeader(data: AnalysisFeature.RiskData, onLoad: (Int, String, Boolean) -> Unit, bench: Boolean) {
+    Segmented(YEARS.map { tr("{0} J", it) }, YEARS.indexOf(data.years).coerceAtLeast(0), { onLoad(YEARS[it], data.benchSymbol, false) })
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (bench) RISK_BENCH.forEach { (sym, label) -> Chip(label, sym == data.benchSymbol, color = TwColors.Violet) { onLoad(data.years, sym, false) } }
-        Chip("Neu laden", false) { onLoad(data.years, data.benchSymbol, true) }
+        Chip(tr("Neu laden"), false) { onLoad(data.years, data.benchSymbol, true) }
     }
     if (data.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = TwColors.Card)
 }
 
 /** Today's depot weights on the price history (desktop Labor > Risiko). */
-private class RiskCalc(val matrix: Risk.Matrix, val stats: Risk.Stats, val values: List<Triple<String, Double, String>>)
+internal class RiskCalc(val matrix: Risk.Matrix, val stats: Risk.Stats, val values: List<Triple<String, Double, String>>)
 
-private fun calc(state: AppState, data: AppViewModel.RiskData): RiskCalc {
+internal fun calc(state: AppState, data: AnalysisFeature.RiskData): RiskCalc {
     val values = state.summary.positions.mapNotNull { p ->
         val v = p.marketValue ?: return@mapNotNull null
         if (v <= 0) null else Triple(p.position.ticker, v, (p.quote?.currency ?: p.position.currency).uppercase())
@@ -64,24 +66,24 @@ private fun calc(state: AppState, data: AppViewModel.RiskData): RiskCalc {
 }
 
 @Composable
-fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
+fun RiskView(state: AppState, data: AnalysisFeature.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(state.activeDepot, state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
     val base = state.base
     val c = remember(data, state.summary) { calc(state, data) }
     val s = c.stats
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RiskHeader(data, onLoad, bench = true)
         if (c.values.isEmpty()) {
-            EmptyState(TwIcons.Chart, "Keine Positionen", "Lege Positionen an, dann siehst du hier Schwankung, Verlustrisiko und Streuung.")
+            EmptyState(TwIcons.Chart, tr("Keine Positionen"), tr("Lege Positionen an, dann siehst du hier Schwankung, Verlustrisiko und Streuung."))
             return@Column
         }
         if (!s.ok) {
             if (data.loading || data.loadedAt == 0L) Skeleton(Modifier.fillMaxWidth().height(160.dp))
-            else Text(s.error.ifEmpty { "Keine Kurse geladen." }, style = TwType.Caption, color = TwColors.Warn)
+            else Text(s.error.ifEmpty { tr("Keine Kurse geladen.") }, style = TwType.Caption, color = TwColors.Warn)
         }
         val currencies = c.values.groupBy { it.third }.mapValues { e -> e.value.sumOf { it.second } }
         val findings = remember(c) { Risk.findings(c.values.map { it.first to it.second }, currencies, s.takeIf { it.ok }, base) }
-        SectionHeader("Auffällig", Modifier.padding(top = 4.dp))
+        SectionHeader(tr("Auffällig"), Modifier.padding(top = 4.dp))
         TwCard {
             findings.forEachIndexed { i, (lvl, txt) ->
                 if (i > 0) Spacer(Modifier.height(8.dp))
@@ -94,33 +96,34 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
             }
         }
         if (!s.ok) return@Column
+        RiskComparison(c.matrix, s, data.benchSymbol, c.values.map { it.first }.toSet())
         val total = c.values.sumOf { it.second }
-        SectionHeader("Kennzahlen (${s.days} Kurstage)", Modifier.padding(top = 4.dp))
+        SectionHeader(tr("Kennzahlen ({0} Kurstage)", s.days), Modifier.padding(top = 4.dp))
         TwCard {
             StatGrid(listOf(
-                Triple("Schwankung p.a.", pctOrDash(s.vol), TwColors.Text),
-                Triple("Rendite p.a.", if (s.annReturn.isNaN()) "–" else signedPct(s.annReturn, 1), if (s.annReturn.isNaN()) TwColors.Text else TwColors.forChange(s.annReturn)),
-                Triple("Schlechter Tag (VaR 95)", "−" + pctOrDash(s.var95, 2), TwColors.Down),
-                Triple("Sehr schlechter Tag (VaR 99)", "−" + pctOrDash(s.var99, 2), TwColors.Down),
-                Triple("Ø schlechteste 5 %", "−" + pctOrDash(s.es95, 2), TwColors.Down),
-                Triple("VaR 95 in " + base, if (s.var95.isNaN()) "–" else "−" + pMoney(s.var95 / 100 * total, base), TwColors.Down),
-                Triple("Größter Rückgang", pctOrDash(s.maxDd), TwColors.Down),
-                Triple("Schlechtester Tag", pctOrDash(s.worstDay, 2), TwColors.Down),
-                Triple("Schlechtester Monat", pctOrDash(s.worstMonth), TwColors.Down),
-                Triple("Bester Tag", "+" + pctOrDash(s.bestDay, 2), TwColors.Up),
-                Triple("Beta zum Vergleich", numOrDash(s.beta), TwColors.Text),
-                Triple("Mittlere Korrelation", numOrDash(s.avgCorr), TwColors.Text),
-                Triple("Streuungsfaktor", numOrDash(s.divRatio), TwColors.Text),
+                Triple(tr("Schwankung p.a."), pctOrDash(s.vol), TwColors.Text),
+                Triple(tr("Rendite p.a."), if (s.annReturn.isNaN()) "–" else signedPct(s.annReturn, 1), if (s.annReturn.isNaN()) TwColors.Text else TwColors.forChange(s.annReturn)),
+                Triple(tr("Schlechter Tag (VaR 95)"), "−" + pctOrDash(s.var95, 2), TwColors.Down),
+                Triple(tr("Sehr schlechter Tag (VaR 99)"), "−" + pctOrDash(s.var99, 2), TwColors.Down),
+                Triple(tr("Ø schlechteste 5 %"), "−" + pctOrDash(s.es95, 2), TwColors.Down),
+                Triple(tr("VaR 95 in ") + base, if (s.var95.isNaN()) "–" else "−" + pMoney(s.var95 / 100 * total, base), TwColors.Down),
+                Triple(tr("Größter Rückgang"), pctOrDash(s.maxDd), TwColors.Down),
+                Triple(tr("Schlechtester Tag"), pctOrDash(s.worstDay, 2), TwColors.Down),
+                Triple(tr("Schlechtester Monat"), pctOrDash(s.worstMonth), TwColors.Down),
+                Triple(tr("Bester Tag"), "+" + pctOrDash(s.bestDay, 2), TwColors.Up),
+                Triple(tr("Beta zum Vergleich"), numOrDash(s.beta), TwColors.Text),
+                Triple(tr("Mittlere Korrelation"), numOrDash(s.avgCorr), TwColors.Text),
+                Triple(tr("Streuungsfaktor"), numOrDash(s.divRatio), TwColors.Text),
                 Triple("Sharpe / Sortino", numOrDash(s.sharpe) + " / " + numOrDash(s.sortino), TwColors.Text),
             ))
-            Text("VaR: Verlust an einem Tag, den nur 1 von 20 (bzw. 1 von 100) Tagen im Zeitraum überschritten hat. Streuungsfaktor über 1: die Positionen gleichen sich teilweise aus.",
+            Text(tr("VaR: Verlust an einem Tag, den nur 1 von 20 (bzw. 1 von 100) Tagen im Zeitraum überschritten hat. Streuungsfaktor über 1: die Positionen gleichen sich teilweise aus."),
                 style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 12.dp))
         }
 
-        SectionHeader("Wer trägt das Risiko", Modifier.padding(top = 4.dp))
+        SectionHeader(tr("Wer trägt das Risiko"), Modifier.padding(top = 4.dp))
         TwCard(padding = 12.dp) {
             Row(Modifier.fillMaxWidth()) {
-                listOf("Wert", "Anteil", "Schwank.", "Risiko", "Beta").forEachIndexed { i, h ->
+                listOf(tr("Wert"), tr("Anteil"), tr("Schwank."), tr("Risiko"), "Beta").forEachIndexed { i, h ->
                     Text(h, color = TwColors.Muted, fontSize = 11.sp, textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
                         modifier = if (i == 0) Modifier.weight(1.3f) else Modifier.weight(1f))
                 }
@@ -135,13 +138,13 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
                     Text(numOrDash(r.beta), fontFamily = TwFonts.Num, fontSize = 12.sp, color = TwColors.Muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
             }
-            Text("Risikoanteil: wie viel der Depotschwankung auf die Position entfällt. Gelb: deutlich mehr als ihr Anteil.",
+            Text(tr("Risikoanteil: wie viel der Depotschwankung auf die Position entfällt. Gelb: deutlich mehr als ihr Anteil."),
                 style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 10.dp))
         }
 
         val stress = remember(c) { Risk.stress(s, c.values, base) }
         if (stress.isNotEmpty()) {
-            SectionHeader("Was wäre wenn", Modifier.padding(top = 4.dp))
+            SectionHeader(tr("Was wäre wenn"), Modifier.padding(top = 4.dp))
             TwCard(padding = 12.dp) {
                 stress.forEachIndexed { i, r ->
                     if (i > 0) Hairline(Modifier.padding(vertical = 6.dp))
@@ -162,7 +165,7 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
         val corrSyms = s.rows.sortedByDescending { it.weight }.take(8).map { it.symbol }
         if (corrSyms.size >= 2) {
             val cm = remember(c) { Risk.correlationMatrix(c.matrix, corrSyms) }
-            SectionHeader("Wie gleich laufen die Werte (Korrelation)", Modifier.padding(top = 4.dp))
+            SectionHeader(tr("Wie gleich laufen die Werte (Korrelation)"), Modifier.padding(top = 4.dp))
             TwCard(padding = 12.dp) {
                 Row {
                     Spacer(Modifier.width(56.dp))
@@ -181,12 +184,12 @@ fun RiskView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String,
                         }
                     }
                 }
-                Text("1 = laufen gleich, 0 = unabhängig, negativ = gegenläufig. Je niedriger, desto mehr bringt die Streuung.",
+                Text(tr("1 = laufen gleich, 0 = unabhängig, negativ = gegenläufig. Je niedriger, desto mehr bringt die Streuung."),
                     style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 8.dp))
             }
         }
-        if (s.covered < 99.5) Text("Ohne Kurse: " + c.values.map { it.first }.filter { it !in data.prices }.joinToString(", "), style = TwType.Caption, color = TwColors.Warn)
-        Text("Berechnet mit den Gewichten von heute auf der Kursgeschichte, je Wert in seiner Handelswährung. Vergangenheit sagt nichts Sicheres über die Zukunft. Keine Anlageberatung.",
+        if (s.covered < 99.5) Text(tr("Ohne Kurse: ") + c.values.map { it.first }.filter { it !in data.prices }.joinToString(", "), style = TwType.Caption, color = TwColors.Warn)
+        Text(tr("Berechnet mit den Gewichten von heute auf der Kursgeschichte, je Wert in seiner Handelswährung. Vergangenheit sagt nichts Sicheres über die Zukunft. Keine Anlageberatung."),
             style = TwType.Caption, color = TwColors.Faint)
         Spacer(Modifier.height(40.dp))
     }
@@ -196,14 +199,14 @@ private val MONTH_SHORT = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O
 
 /** Rückblick: month table, drawdown episodes, where the depot stands now (desktop 28.3). */
 @Composable
-fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
+fun HistoryView(state: AppState, data: AnalysisFeature.RiskData, onLoad: (Int, String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(state.activeDepot, state.positions.size) { onLoad(data.years, data.benchSymbol, false) }
     val c = remember(data, state.summary) { calc(state, data) }
     val s = c.stats
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RiskHeader(data, onLoad, bench = false)
         if (!s.ok) {
-            if (c.values.isEmpty()) EmptyState(TwIcons.Chart, "Keine Positionen", "Lege Positionen an, dann siehst du hier, wie sich das Depot Monat für Monat entwickelt hätte.")
+            if (c.values.isEmpty()) EmptyState(TwIcons.Chart, tr("Keine Positionen"), tr("Lege Positionen an, dann siehst du hier, wie sich das Depot Monat für Monat entwickelt hätte."))
             else if (data.loading || data.loadedAt == 0L) Skeleton(Modifier.fillMaxWidth().height(200.dp))
             else Text(s.error, style = TwType.Caption, color = TwColors.Warn)
             return@Column
@@ -214,16 +217,16 @@ fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, Stri
         TwCard {
             Risk.summary(table, eps, now).forEachIndexed { i, l ->
                 if (i > 0) Spacer(Modifier.height(6.dp))
-                Text(l, fontSize = 13.sp, color = if (l.startsWith("Mit wenigen")) TwColors.Faint else TwColors.Text)
+                Text(l, fontSize = 13.sp, color = if (l.startsWith(tr("Mit wenigen"))) TwColors.Faint else TwColors.Text)
             }
         }
         if (table.ok) {
-            SectionHeader("Monate und Jahre", Modifier.padding(top = 4.dp))
+            SectionHeader(tr("Monate und Jahre"), Modifier.padding(top = 4.dp))
             TwCard(padding = 12.dp) {
                 Row {
                     Spacer(Modifier.width(36.dp))
                     MONTH_SHORT.forEach { Text(it, color = TwColors.Muted, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
-                    Text("Jahr", color = TwColors.Muted, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
+                    Text(tr("Jahr"), color = TwColors.Muted, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
                 }
                 table.years.sortedByDescending { it.year }.forEach { y ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -247,12 +250,12 @@ fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, Stri
                     }
                     Spacer(Modifier.width(44.dp))
                 }
-                Text("Monatsrenditen in %, mit den Gewichten von heute. Plus: Anteil der Jahre mit Gewinn in diesem Monat (%). * = Teiljahr.",
+                Text(tr("Monatsrenditen in %, mit den Gewichten von heute. Plus: Anteil der Jahre mit Gewinn in diesem Monat (%). * = Teiljahr."),
                     style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.padding(top = 8.dp))
             }
         }
         if (eps.isNotEmpty()) {
-            SectionHeader("Rückgänge (ab 3 %)", Modifier.padding(top = 4.dp))
+            SectionHeader(tr("Rückgänge (ab 3 %)"), Modifier.padding(top = 4.dp))
             TwCard(padding = 12.dp) {
                 eps.forEachIndexed { i, e ->
                     if (i > 0) Hairline(Modifier.padding(vertical = 6.dp))
@@ -260,14 +263,14 @@ fun HistoryView(state: AppState, data: AppViewModel.RiskData, onLoad: (Int, Stri
                         Text(Fmt.number(e.depth, 1) + " %", fontFamily = TwFonts.Num, fontSize = 13.sp, color = TwColors.Down, modifier = Modifier.width(70.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${deD(e.peakDate)} → ${deD(e.troughDate)}", color = TwColors.Text, fontSize = 12.sp, fontFamily = TwFonts.Num)
-                            Text("${e.daysDown} Tage abwärts, " + if (e.open) "noch nicht aufgeholt" else "${e.daysRecover} Tage zurück bis ${deD(e.recoverDate)}",
+                            Text(tr("{0} Tage abwärts, ", e.daysDown) + if (e.open) tr("noch nicht aufgeholt") else tr("{0} Tage zurück bis {1}", e.daysRecover, deD(e.recoverDate)),
                                 style = TwType.Caption, color = if (e.open) TwColors.Warn else TwColors.Muted)
                         }
                     }
                 }
             }
         }
-        Text("Rückblick mit dem Depot von heute: so hätte es sich entwickelt, wenn du diese Werte im ganzen Zeitraum gehalten hättest. Die echte Entwicklung mit Käufen und Verkäufen steht unter Entwicklung.",
+        Text(tr("Rückblick mit dem Depot von heute: so hätte es sich entwickelt, wenn du diese Werte im ganzen Zeitraum gehalten hättest. Die echte Entwicklung mit Käufen und Verkäufen steht unter Entwicklung."),
             style = TwType.Caption, color = TwColors.Faint)
         Spacer(Modifier.height(40.dp))
     }

@@ -1,9 +1,9 @@
 package com.terminalwidget.app.data
 
+import com.terminalwidget.core.tr
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -32,23 +32,35 @@ object AutoBackup {
         val store = Store(context)
         val dir = store.autoBackupDir.takeIf { it.isNotEmpty() }?.let(Uri::parse) ?: return false
         return try {
+            // built first: a failure here must not leave an emptied or plain file behind
+            val bytes = payload(store).toByteArray(Charsets.UTF_8)
             val cr = context.contentResolver
             val parent = DocumentsContract.buildDocumentUriUsingTree(dir, DocumentsContract.getTreeDocumentId(dir))
             val existing = children(context, dir)
             val name = PREFIX + LocalDate.now() + ".json"
             val target = existing.firstOrNull { it.first == name }?.second
                 ?: DocumentsContract.createDocument(cr, parent, "application/json", name)
-                ?: error("Datei konnte nicht angelegt werden")
-            cr.openOutputStream(target, "wt")?.use { it.write(Backup.encode(store).toByteArray(Charsets.UTF_8)) } ?: error("Ordner nicht beschreibbar")
+                ?: error(tr("Datei konnte nicht angelegt werden"))
+            cr.openOutputStream(target, "wt")?.use { it.write(bytes) } ?: error(tr("Ordner nicht beschreibbar"))
             existing.filter { it.first.startsWith(PREFIX) && it.first != name }.sortedByDescending { it.first }.drop(KEEP - 1)
                 .forEach { runCatching { DocumentsContract.deleteDocument(cr, it.second) } }
             store.autoBackupLast = System.currentTimeMillis()
             store.autoBackupError = ""
             true
         } catch (e: Exception) {
-            store.autoBackupError = e.message ?: "Sicherung fehlgeschlagen"
+            store.autoBackupError = e.message ?: tr("Sicherung fehlgeschlagen")
             false
         }
+    }
+
+    class PasswordUnreadable : IllegalStateException(tr("Das Backup-Passwort ist nicht mehr lesbar. Bitte neu setzen. Bis dahin wird nichts unverschlüsselt gesichert."))
+
+    /** The backup text; encrypted when a password was set. Throws rather than falling back to plain text. */
+    fun payload(store: Store): String {
+        val plain = Backup.encode(store)
+        val pass = store.backupPass
+        if (pass.isEmpty() && store.backupEncrypted) throw PasswordUnreadable()
+        return if (pass.isEmpty()) plain else com.terminalwidget.core.BackupCrypto.encrypt(plain, pass)
     }
 
     private fun children(context: Context, tree: Uri): List<Pair<String, Uri>> {
@@ -62,12 +74,19 @@ object AutoBackup {
 
     /** Readable folder name for the settings line. */
     fun folderLabel(uri: String): String =
-        runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifEmpty { "Hauptordner" } }.getOrDefault("gewählter Ordner")
+        runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifEmpty { tr("Hauptordner") } }.getOrDefault(tr("gewählter Ordner"))
 
-    class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
-            if (Store(applicationContext).autoBackupDir.isEmpty()) return Result.success()
-            return if (run(applicationContext)) Result.success() else Result.retry()
+    class Worker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
+        override suspend fun work(): Result {
+            val store = Store(applicationContext)
+            if (store.autoBackupDir.isEmpty()) return Result.success()
+            if (run(applicationContext)) return Result.success()
+            if (store.backupEncrypted && store.backupPass.isEmpty()) {
+                // retrying cannot help: the password has to be entered again
+                Notifier.info(applicationContext, com.terminalwidget.core.NoteKind.BACKUP, tr("Automatische Sicherung angehalten"), store.autoBackupError, tab = "backup", button = tr("Passwort eingeben"))
+                return Result.success()
+            }
+            return Result.retry()
         }
     }
 }

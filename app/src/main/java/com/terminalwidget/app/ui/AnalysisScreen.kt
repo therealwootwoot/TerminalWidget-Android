@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -30,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,38 +45,39 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.app.AppViewModel
+import com.terminalwidget.app.AnalysisFeature
 import com.terminalwidget.core.Analysis
 import com.terminalwidget.core.Fmt
 import kotlin.math.abs
 
-private val RANGES = listOf("1M", "3M", "YTD", "1J", "3J", "MAX")
-private val BENCHMARKS = listOf("" to "Kein Vergleich", "URTH" to "MSCI World", "^GSPC" to "S&P 500", "^GDAXI" to "DAX")
+private val RANGES = listOf("1M", "3M", "YTD", tr("1J"), tr("3J"), "MAX")
+private val BENCHMARKS = listOf("" to tr("Kein Vergleich"), "URTH" to "MSCI World", "^GSPC" to "S&P 500", "^GDAXI" to "DAX")
 
 /** Portfolio analysis (desktop: P): performance, return, drawdown, allocation, months, dividends. */
 @Composable
-fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
-    var range by rememberSaveable { mutableStateOf("1J") }
-    LaunchedEffect(Unit) { onLoad(data.benchSymbol, false) }
+fun AnalysisView(state: AppState, data: AnalysisFeature.AnalysisData, onLoad: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
+    var range by rememberSaveable { mutableStateOf(tr("1J")) }
+    LaunchedEffect(state.transactions, state.positions, state.base) { onLoad(data.benchSymbol, false) }
     val base = state.base
     val fx = data.fx
     val vs = remember(data, base) {
         if (fx == null) null else Analysis.valueSeries(data.transactions, data.prices, base, fx, data.bench)
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(Display.style.gap)) {
         Segmented(RANGES, RANGES.indexOf(range), { range = RANGES[it] })
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BENCHMARKS.forEach { (sym, label) -> Chip(label, sym == data.benchSymbol, color = BENCH) { onLoad(sym, false) } }
-            Chip("Neu laden", false) { onLoad(data.benchSymbol, true) }
+            Chip(tr("Neu laden"), false) { onLoad(data.benchSymbol, true) }
         }
         if (data.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = TwColors.Accent, trackColor = TwColors.Card)
         if (data.synthetic) {
-            Text("Nicht alle Stücke sind durch Buchungen belegt. Diese zählen so, als wären sie seit einem Jahr gehalten (Kurs von damals). Vollständige Buchungen ergeben echte Renditen.",
+            Text(tr("Nicht alle Stücke sind durch Buchungen belegt. Diese zählen so, als wären sie seit einem Jahr gehalten (Kurs von damals). Vollständige Buchungen ergeben echte Renditen."),
                 style = TwType.Caption, color = TwColors.Warn)
         }
         if (vs == null || vs.dates.size < 2) {
             if (data.loading) {
                 Skeleton(Modifier.fillMaxWidth().height(140.dp)); Skeleton(Modifier.fillMaxWidth().height(200.dp))
-            } else EmptyState(TwIcons.Chart, "Noch nichts auszuwerten", "Lege Positionen an oder importiere Buchungen, dann siehst du hier Rendite, Rückgang, Aufteilung und Dividenden.")
+            } else EmptyState(TwIcons.Chart, tr("Noch nichts auszuwerten"), tr("Lege Positionen an oder importiere Buchungen, dann siehst du hier Rendite, Rückgang, Aufteilung und Dividenden."))
             return@Column
         }
         val start = Analysis.rangeStart(vs.dates, range)
@@ -83,13 +87,13 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         val dd = remember(vs, start) { Analysis.drawdown(vs.dates, vs.value, vs.invested, vs.dividends, start) }
         // XIRR is annualised: over a few weeks it blows small moves up to absurd values
         val spanDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(vs.dates[start]), java.time.LocalDate.parse(vs.dates.last())) }.getOrDefault(0L)
-        val xirr = remember(vs, start, fx) { if (spanDays < 90) Double.NaN else Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
+        val xirr = remember(vs, start, fx, base, data.transactions) { if (spanDays < 90) Double.NaN else Analysis.xirrOf(vs, data.transactions, fx!!, base, start) }
         val gain = (vs.value[end] - vs.value[start]) - (vs.invested[end] - vs.invested[start]) + (vs.dividends[end] - vs.dividends[start])
         val twrPct = twr[end] - 100
         val benchPct = bench?.get(end)?.minus(100)
 
         TwCard {
-            Text("Gewinn im Zeitraum", style = TwType.Caption, color = TwColors.Muted)
+            Text(tr("Gewinn im Zeitraum"), style = TwType.Caption, color = TwColors.Muted)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(pSignedMoney(gain, base), style = TwType.Title, color = TwColors.forChange(gain), modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(10.dp))
@@ -98,19 +102,19 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
             Spacer(Modifier.height(16.dp))
             Tiles(
             listOf(
-                Triple("Depotwert", pMoney(vs.value[end], base), null),
-                Triple("Investiert (netto)", pMoney(vs.invested[end], base), null),
-                Triple("Gewinn im Zeitraum", pSignedMoney(gain, base), gain),
-                Triple("Rendite (zeitgewichtet)", Fmt.pct(twrPct), twrPct),
-                Triple("Rendite p.a. (XIRR)", if (xirr.isNaN()) "–" else Fmt.pct(xirr * 100), if (xirr.isNaN()) null else xirr),
-                Triple("Max. Rückgang", dd?.let { Fmt.pct(it.max) } ?: "–", dd?.max),
-                Triple("Abstand zum Hoch", dd?.let { Fmt.pct(it.current) } ?: "–", dd?.current),
-                Triple(if (benchPct != null) "Vergleich" else "Dividenden", if (benchPct != null) Fmt.pct(benchPct) else pMoney(vs.dividends[end] - vs.dividends[start], base), benchPct),
-            ).filter { it.first != "Gewinn im Zeitraum" },
+                Triple(tr("Depotwert"), pMoney(vs.value[end], base), null),
+                Triple(tr("Investiert (netto)"), pMoney(vs.invested[end], base), null),
+                Triple(tr("Gewinn im Zeitraum"), pSignedMoney(gain, base), gain),
+                Triple(tr("Rendite (zeitgewichtet)"), Fmt.pct(twrPct), twrPct),
+                Triple(tr("Rendite p.a. (XIRR)"), if (xirr.isNaN()) "–" else Fmt.pct(xirr * 100), if (xirr.isNaN()) null else xirr),
+                Triple(tr("Max. Rückgang"), dd?.let { Fmt.pct(it.max) } ?: "–", dd?.max),
+                Triple(tr("Abstand zum Hoch"), dd?.let { Fmt.pct(it.current) } ?: "–", dd?.current),
+                Triple(if (benchPct != null) tr("Vergleich") else tr("Dividenden"), if (benchPct != null) Fmt.pct(benchPct) else pMoney(vs.dividends[end] - vs.dividends[start], base), benchPct),
+            ).filter { it.first != tr("Gewinn im Zeitraum") },
         )
         }
 
-        Section("Wertentwicklung (Index 100)")
+        Section(tr("Wertentwicklung (Index 100)"))
         LineChart(
             dates = vs.dates.subList(start, end + 1),
             series = listOfNotNull(
@@ -118,7 +122,7 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
                 bench?.copyOfRange(start, end + 1)?.let { it to BENCH },
             ),
         )
-        Section("Depotwert und Einsatz")
+        Section(tr("Depotwert und Einsatz"))
         LineChart(
             dates = vs.dates.subList(start, end + 1),
             series = listOf(
@@ -136,23 +140,23 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         val byPos = Analysis.allocation(sum.positions.map { it.position.ticker to (it.marketValue ?: 0.0) } + listOfNotNull(cashBase?.let { "Cash" to it }))
         val byCur = Analysis.allocation(sum.positions.map { (it.quote?.currency ?: it.position.currency) to (it.marketValue ?: 0.0) } + listOfNotNull(cashBase?.let { cashCur to it }))
         if (byPos.isNotEmpty()) {
-            Section("Aufteilung nach Position")
+            Section(tr("Aufteilung nach Position"))
             TwCard {
                 StackBar(byPos.map { (if (it.key == "Cash") TwColors.Faint else TwColors.forKey(it.key)) to it.pct }, height = 10.dp)
                 Spacer(Modifier.height(14.dp))
                 Bars(byPos.take(12).map { it.key to it.pct })
                 val top = byPos.first()
-                if (top.pct >= 25 && top.key != "Cash") Text("Klumpenrisiko: ${top.key} macht ${Fmt.number(top.pct, 1)} % des Depots aus.",
+                if (top.pct >= 25 && top.key != "Cash") Text(tr("Klumpenrisiko: {0} macht {1} % des Depots aus.", top.key, Fmt.number(top.pct, 1)),
                     style = TwType.Caption, color = TwColors.Warn, modifier = Modifier.padding(top = 10.dp))
             }
-            Section("Aufteilung nach Währung")
+            Section(tr("Aufteilung nach Währung"))
             TwCard { Bars(byCur.map { it.key to it.pct }) }
         }
 
         // months
         val months = remember(vs) { Analysis.monthlyReturns(vs.dates, vs.value, vs.invested, vs.dividends) }
         if (months.isNotEmpty()) {
-            Section("Monatsrenditen")
+            Section(tr("Monatsrenditen"))
             TwCard(padding = 12.dp) { MonthGrid(months) }
         }
 
@@ -160,17 +164,17 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
         val divYears = remember(data, base) { if (fx == null) emptyList() else Analysis.dividendsByYear(data.transactions, fx, base) }
         val proj = remember(state.positions, data.prices, state.fx, base) { Analysis.dividendProjection(state.positions, data.prices, state.fx, base) }
         if (divYears.isNotEmpty() || proj.isNotEmpty()) {
-            Section("Dividenden")
+            Section(tr("Dividenden"))
             TwCard {
             divYears.forEach { y ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text(y.year.toString(), color = TwColors.Muted, fontSize = 12.sp, modifier = Modifier.width(48.dp))
-                    Text("netto " + pMoney(y.net, base), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Text("brutto " + pMoney(y.gross, base), color = TwColors.Muted, fontFamily = TwFonts.Num, fontSize = 12.sp)
+                    Text(tr("netto ") + pMoney(y.net, base), fontFamily = TwFonts.Num, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(tr("brutto ") + pMoney(y.gross, base), color = TwColors.Muted, fontFamily = TwFonts.Num, fontSize = 12.sp)
                 }
             }
             if (proj.isNotEmpty()) {
-                Text("Erwartet in 12 Monaten (brutto, aus den Zahlungen des letzten Jahres): " + pMoney(proj.sumOf { it.second }, base),
+                Text(tr("Erwartet in 12 Monaten (brutto, aus den Zahlungen des letzten Jahres): ") + pMoney(proj.sumOf { it.second }, base),
                     fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 proj.take(8).forEach { (t, v) ->
                     Row(Modifier.fillMaxWidth()) {
@@ -181,14 +185,14 @@ fun AnalysisView(state: AppState, data: AppViewModel.AnalysisData, onLoad: (Stri
             }
             }
         }
-        if (vs.missing.isNotEmpty()) Text("Ohne Kurshistorie: " + vs.missing.joinToString(", "), style = TwType.Caption, color = TwColors.Warn)
-        if (vs.approx) Text("Teilweise mit heutigen Wechselkursen gerechnet.", style = TwType.Caption, color = TwColors.Faint)
-        Text("Nur zur Information, keine Anlageberatung.", style = TwType.Caption, color = TwColors.Faint)
+        if (vs.missing.isNotEmpty()) Text(tr("Ohne Kurshistorie: ") + vs.missing.joinToString(", "), style = TwType.Caption, color = TwColors.Warn)
+        if (vs.approx) Text(tr("Teilweise mit heutigen Wechselkursen gerechnet."), style = TwType.Caption, color = TwColors.Faint)
+        Text(tr("Nur zur Information, keine Anlageberatung."), style = TwType.Caption, color = TwColors.Faint)
         Spacer(Modifier.height(40.dp))
     }
 }
 
-private val BENCH = Color(0xFFF472B6)
+private val BENCH get() = TwColors.Pink
 
 @Composable
 private fun Section(t: String) = SectionHeader(t, Modifier.padding(top = 4.dp))
@@ -238,12 +242,13 @@ private fun MonthGrid(months: List<com.terminalwidget.core.MonthReturn>) {
     }
 }
 
-/** Simple multi-line chart with a value axis and start/end dates. */
+/** Simple multi-line chart with a value axis and start/end dates. [mark] draws a line at that date, [description] is spoken. */
 @Composable
-private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>>, money: Boolean = false) {
+internal fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>>, money: Boolean = false, mark: Int? = null, description: String = "") {
     val tm = rememberTextMeasurer()
     val axis = androidx.compose.ui.text.TextStyle(color = TwColors.Muted, fontSize = 10.sp, fontFamily = TwFonts.Num, fontFeatureSettings = TwFonts.FEATURES)
-    Canvas(Modifier.fillMaxWidth().height(200.dp).background(TwColors.Card, RoundedCornerShape(16.dp)).padding(top = 6.dp, bottom = 4.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(200.dp).background(TwColors.Card, RoundedCornerShape(16.dp)).padding(top = 6.dp, bottom = 4.dp)
+        .then(if (description.isEmpty()) Modifier else Modifier.semantics { contentDescription = description })) {
         val vals = series.flatMap { s -> s.first.filter { !it.isNaN() } }
         if (vals.isEmpty() || dates.size < 2) return@Canvas
         val lo = vals.min()
@@ -271,8 +276,12 @@ private fun LineChart(dates: List<String>, series: List<Pair<DoubleArray, Color>
             }
             drawPath(p, col, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
-        val d0 = tm.measure(dates.first().let { "${it.substring(8)}.${it.substring(5, 7)}.${it.substring(2, 4)}" }, axis)
-        val d1 = tm.measure(dates.last().let { "${it.substring(8)}.${it.substring(5, 7)}.${it.substring(2, 4)}" }, axis)
+        mark?.takeIf { it in dates.indices }?.let { i ->
+            drawLine(TwColors.Text, Offset(x(i), padT), Offset(x(i), padT + h), 1.dp.toPx())
+            series.last().first.getOrNull(i)?.takeIf { !it.isNaN() }?.let { drawCircle(series.last().second, 4.dp.toPx(), Offset(x(i), y(it))) }
+        }
+        val d0 = tm.measure(com.terminalwidget.core.I18n.date(dates.first(), short = true), axis)
+        val d1 = tm.measure(com.terminalwidget.core.I18n.date(dates.last(), short = true), axis)
         drawText(d0, topLeft = Offset(6f, size.height - padB + 3))
         drawText(d1, topLeft = Offset(6 + w - d1.size.width, size.height - padB + 3))
     }

@@ -29,12 +29,17 @@ data class Alert(
     val peak: Double = 0.0,
     val condition2: String? = null,
     val target2: Double = 0.0,
+    /** trend line of a "Trend >=" / "Trend <=" alert: two points (epoch ms, price in the alert currency) */
+    val t1: Long = 0,
+    val p1: Double = 0.0,
+    val t2: Long = 0,
+    val p2: Double = 0.0,
 ) {
     val kind: AlertKind get() = AlertKind.of(condition)
 }
 
 enum class AlertKind(val portfolio: Boolean = false) {
-    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, PFVAL(true), PFPCT(true);
+    PRICE, PCT, RSI, SMA, TRAIL, EKPCT, HIGH52, LOW52, VOL, TREND, GAP, CROSS, WEIGHT, TARGET, PFVAL(true), PFPCT(true);
 
     companion object {
         /** Order matters: "Depot Tag% >=" is a portfolio alert, "Tag% >=" a ticker alert. */
@@ -51,6 +56,8 @@ enum class AlertKind(val portfolio: Boolean = false) {
             c.startsWith("Volumen") -> VOL
             c.startsWith("Trend") -> TREND
             c.startsWith("Gap%") -> GAP      // 28.0: opening gap against the previous close
+            c.startsWith("Gewicht") -> WEIGHT
+            c.startsWith("Eigenes Ziel") -> TARGET
             c.endsWith("Cross") -> CROSS     // 28.0: SMA50 / SMA200 cross (daily bars)
             else -> PRICE
         }
@@ -77,37 +84,48 @@ data class AlertContext(
     val crossSpread: Double? = null,
     val crossGoldenDays: Int? = null,
     val crossDeathDays: Int? = null,
+    /** today's volume so far against the usual volume up to the same time of day (Get-RelativeVolume) */
+    val relVol: Double? = null,
+    /** share of the position in the depot value, in % */
+    val weightPct: Double? = null,
+    /** distance to the own target price in % (target / price - 1); <= 0 = reached */
+    val targetPct: Double? = null,
+    /** for trend lines; 0 = now */
+    val nowMs: Long = 0,
 )
 
 data class AlertEval(val ok: Boolean, val value: Double = Double.NaN, val met: Boolean = false, val text: String = "", val peak: Double = Double.NaN)
 
 data class AlertHit(val alert: Alert, val title: String, val text: String)
 
-enum class AlertStatus(val label: String) { Active("aktiv"), Hit("ausgelöst"), Paused("pausiert"), Expired("abgelaufen") }
+enum class AlertStatus(val label: String) { Active(tr("aktiv")), Hit(tr("ausgelöst")), Paused(tr("pausiert")), Expired(tr("abgelaufen")) }
 
 object Alerts {
-    /** Conditions the Android app can evaluate (volume and trend lines need desktop-only data). */
+    /** Conditions to pick when creating an alert (trend lines come from a chart line). */
     val CONDITIONS = listOf(
         ">=", "<=", "Tag% >=", "Tag% <=", "RSI >=", "RSI <=", "> SMA", "< SMA",
-        "Trailing %", "EK% >=", "EK% <=", "52W Hoch", "52W Tief",
+        "Trailing %", "EK% >=", "EK% <=", "52W Hoch", "52W Tief", "Volumen x",
         "Gap% >=", "Gap% <=", "Golden Cross", "Death Cross",
-        "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
+        "Gewicht >=", "Gewicht <=", "Eigenes Ziel <=", "Depot >=", "Depot <=", "Depot Tag% >=", "Depot Tag% <=",
     )
 
     fun targetHint(condition: String): String = when (AlertKind.of(condition)) {
-        AlertKind.PCT -> "Tagesänderung in %, z. B. 5 oder -3"
-        AlertKind.RSI -> "RSI-Wert 0-100, z. B. 70"
-        AlertKind.SMA -> "keine Zahl nötig"
-        AlertKind.TRAIL -> "Rückgang vom Höchstkurs in %, z. B. 8"
-        AlertKind.EKPCT -> "Gewinn/Verlust zum Einstand in %, z. B. 20 oder -10"
-        AlertKind.HIGH52 -> "Abstand zum 52W-Hoch in %, 0 = neues Hoch"
-        AlertKind.LOW52 -> "Abstand zum 52W-Tief in %, 0 = neues Tief"
-        AlertKind.VOL -> "Vielfaches des normalen Volumens, z. B. 2"
-        AlertKind.PFVAL -> "Depotwert in der Alarmwährung"
-        AlertKind.PFPCT -> "Tagesänderung des Depots in %"
-        AlertKind.GAP -> "Eröffnungslücke zum Vortagesschluss in %, z. B. 3 oder -3"
-        AlertKind.CROSS -> "Wie viele Tage die Kreuzung höchstens zurückliegen darf (1-20), z. B. 5"
-        else -> "Kurs in der gewählten Währung"
+        AlertKind.PCT -> tr("Tagesänderung in %, z. B. 5 oder -3")
+        AlertKind.RSI -> tr("RSI-Wert 0-100, z. B. 70")
+        AlertKind.SMA -> tr("keine Zahl nötig")
+        AlertKind.TRAIL -> tr("Rückgang vom Höchstkurs in %, z. B. 8")
+        AlertKind.EKPCT -> tr("Gewinn/Verlust zum Einstand in %, z. B. 20 oder -10")
+        AlertKind.HIGH52 -> tr("Abstand zum 52W-Hoch in %, 0 = neues Hoch")
+        AlertKind.LOW52 -> tr("Abstand zum 52W-Tief in %, 0 = neues Tief")
+        AlertKind.VOL -> tr("Vielfaches des normalen Volumens, z. B. 2")
+        AlertKind.TARGET -> tr("Abstand zum eigenen Zielkurs in %, 0 = Ziel erreicht, z. B. 3")
+        AlertKind.WEIGHT -> tr("Anteil der Position am Depot in %, z. B. 25")
+        AlertKind.PFVAL -> tr("Depotwert in der Alarmwährung")
+        AlertKind.PFPCT -> tr("Tagesänderung des Depots in %")
+        AlertKind.GAP -> tr("Eröffnungslücke zum Vortagesschluss in %, z. B. 3 oder -3")
+        AlertKind.CROSS -> tr("Wie viele Tage die Kreuzung höchstens zurückliegen darf (1-20), z. B. 5")
+        AlertKind.TREND -> tr("keine Zahl nötig: das Ziel folgt der Trendlinie")
+        else -> tr("Kurs in der gewählten Währung")
     }
 
     /** "" when two conditions can be combined, else the reason (Test-AlertCombination). */
@@ -115,10 +133,10 @@ object Alerts {
         val a = AlertKind.of(first)
         val b = AlertKind.of(second)
         return when {
-            a == AlertKind.TREND || b == AlertKind.TREND -> "Trendlinien-Alarme lassen sich nicht kombinieren."
-            b == AlertKind.TRAIL -> "Trailing % geht nur als erste Bedingung."
-            a.portfolio != b.portfolio -> "Depot-Bedingungen lassen sich nur mit Depot-Bedingungen kombinieren."
-            first == second -> "Zwei gleiche Bedingungen ergeben keinen Sinn."
+            a == AlertKind.TREND || b == AlertKind.TREND -> tr("Trendlinien-Alarme lassen sich nicht kombinieren.")
+            b == AlertKind.TRAIL -> tr("Trailing % geht nur als erste Bedingung.")
+            a.portfolio != b.portfolio -> tr("Depot-Bedingungen lassen sich nur mit Depot-Bedingungen kombinieren.")
+            first == second -> tr("Zwei gleiche Bedingungen ergeben keinen Sinn.")
             else -> ""
         }
     }
@@ -130,15 +148,64 @@ object Alerts {
     private fun cmp(v: Double, op: String, t: Double) = (op.contains(">=") && v >= t) || (op.contains("<=") && v <= t)
 
     /** Get-AlertEvaluation for one condition. */
-    fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext): AlertEval {
+    /** Price of a trend line at time [t] (Get-TrendPriceAt), linear in time; NaN when both points share a time. */
+    fun trendPriceAt(t1: Long, p1: Double, t2: Long, p2: Double, t: Long): Double =
+        if (t2 == t1) Double.NaN else p1 + (p2 - p1) * ((t - t1).toDouble() / (t2 - t1).toDouble())
+
+    /**
+     * Today's volume so far / average volume of the earlier days up to the same time of day
+     * (Get-RelativeVolume), from regular-session bars (epoch seconds). Null when not computable.
+     */
+    fun relativeVolume(times: List<Long>, volumes: List<Double>, gmtOffset: Int): Double? {
+        val n = minOf(times.size, volumes.size)
+        if (n < 2) return null
+        val days = LinkedHashMap<Long, MutableList<Pair<Long, Double>>>()
+        for (i in 0 until n) {
+            val loc = times[i] + gmtOffset
+            val day = Math.floorDiv(loc, 86_400L)
+            days.getOrPut(day) { ArrayList() } += (loc - day * 86_400L) to volumes[i]
+        }
+        if (days.size < 2) return null
+        val keys = days.keys.toList()
+        val today = days.getValue(keys.last())
+        val lastTod = today.last().first
+        val todayVol = today.sumOf { it.second }
+        var sum = 0.0
+        var cnt = 0
+        for (k in 0 until keys.size - 1) {
+            val s = days.getValue(keys[k]).filter { it.first <= lastTod }.sumOf { it.second }
+            if (s > 0) { sum += s; cnt++ }
+        }
+        if (cnt == 0 || sum <= 0) return null
+        return todayVol / (sum / cnt)
+    }
+
+    /** Alert on a chart line: a horizontal line is a price alert, a trend line a trend alert (desktop "Alarm auf diese Linie"). */
+    fun fromLine(id: String, ticker: String, d: Drawing, price: Double, currency: String): Alert? = when (d.kind) {
+        "H" -> Alert(id, ticker, if (d.p1 >= price) ">=" else "<=", d.p1, currency, note = tr("Linie im Chart"))
+        "T" -> {
+            val now = trendPriceAt(d.t1, d.p1, d.t2, d.p2, System.currentTimeMillis())
+            if (now.isNaN()) null else Alert(id, ticker, if (now >= price) "Trend >=" else "Trend <=", now, currency,
+                note = tr("Trendlinie im Chart"), t1 = d.t1, p1 = d.p1, t2 = d.t2, p2 = d.p2)
+        }
+        else -> null
+    }
+
+    /** The end of an evaluation, readable in a notification: ", Ziel 135,00 erreicht". */
+    private fun goal(met: Boolean, value: String) = if (met) tr(", Ziel {0} erreicht", value) else tr(", Ziel {0}", value)
+
+    fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext): AlertEval =
+        evaluate(condition, target, currency, peak, ctx, null)
+
+    private fun evaluate(condition: String, target: Double, currency: String, peak: Double, ctx: AlertContext, alert: Alert?): AlertEval {
         val t = target
         val no = AlertEval(false)
         return when (AlertKind.of(condition)) {
             AlertKind.PCT -> ctx.changePct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), "Tagesänderung ${sgn(v)} (Ziel ${condition.substring(4).trim()} ${n2(t)} %)")
+                AlertEval(true, v, cmp(v, condition, t), tr("Tagesänderung {0}", sgn(v)) + goal(cmp(v, condition, t), n2(t) + " %"))
             } ?: no
             AlertKind.RSI -> ctx.rsi?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), "RSI-${ctx.rsiPeriod} (1h) ${n1(v)} (Ziel ${condition.substring(3).trim()} ${n1(t)})")
+                AlertEval(true, v, cmp(v, condition, t), "RSI-${ctx.rsiPeriod} (1h) ${n1(v)}" + goal(cmp(v, condition, t), n1(t)))
             } ?: no
             AlertKind.SMA -> {
                 val sma = ctx.sma
@@ -146,7 +213,7 @@ object Alerts {
                 if (sma == null || sma <= 0 || qp == null) no else {
                     val dist = (qp / sma - 1) * 100
                     val met = if (condition.startsWith(">")) qp > sma else qp < sma
-                    AlertEval(true, dist, met, "Kurs ${n2(qp)} vs. SMA${ctx.smaPeriod} (1h) ${n2(sma)} (${sgn(dist)})")
+                    AlertEval(true, dist, met, tr("Kurs {0} vs. SMA{1} (1h) {2} ({3})", n2(qp), ctx.smaPeriod, n2(sma), sgn(dist)))
                 }
             }
             AlertKind.TRAIL -> {
@@ -155,7 +222,7 @@ object Alerts {
                     val pk = if (peak.isNaN() || peak <= 0 || px > peak) px else peak
                     val drop = (px / pk - 1) * 100
                     val stop = pk * (1 - t / 100)
-                    AlertEval(true, drop, px <= stop, "Kurs ${n2(px)} $currency, Hoch seit Start ${n2(pk)} (${sgn(drop)}), Stopp bei ${n2(stop)}", pk)
+                    AlertEval(true, drop, px <= stop, tr("Kurs {0} {1}, Hoch seit Start {2} ({3}), Stopp bei {4}", n2(px), currency, n2(pk), sgn(drop), n2(stop)), pk)
                 }
             }
             AlertKind.EKPCT -> {
@@ -163,7 +230,7 @@ object Alerts {
                 val avg = ctx.avgCost
                 if (px == null || avg == null || avg <= 0) no else {
                     val v = (px / avg - 1) * 100
-                    AlertEval(true, v, cmp(v, condition, t), "Kurs ${n2(px)} $currency = ${sgn(v)} zum EK ${n2(avg)} (Ziel ${condition.substring(3).trim()} ${n1(t)} %)")
+                    AlertEval(true, v, cmp(v, condition, t), tr("Kurs {0} {1}, {2} zum Kaufkurs {3}", n2(px), currency, sgn(v), n2(avg)) + goal(cmp(v, condition, t), n1(t) + " %"))
                 }
             }
             AlertKind.HIGH52 -> {
@@ -171,7 +238,7 @@ object Alerts {
                 val h = ctx.high52
                 if (qp == null || h == null || h <= 0) no else {
                     val v = (qp / h - 1) * 100
-                    AlertEval(true, v, qp >= h * (1 - abs(t) / 100) - 1e-9, "Kurs ${n2(qp)}, 52W-Hoch ${n2(h)} (${sgn(v)})")
+                    AlertEval(true, v, qp >= h * (1 - abs(t) / 100) - 1e-9, tr("Kurs {0}, 52W-Hoch {1} ({2})", n2(qp), n2(h), sgn(v)))
                 }
             }
             AlertKind.LOW52 -> {
@@ -179,17 +246,23 @@ object Alerts {
                 val l = ctx.low52
                 if (qp == null || l == null || l <= 0) no else {
                     val v = (qp / l - 1) * 100
-                    AlertEval(true, v, qp <= l * (1 + abs(t) / 100) + 1e-9, "Kurs ${n2(qp)}, 52W-Tief ${n2(l)} (${sgn(v)})")
+                    AlertEval(true, v, qp <= l * (1 + abs(t) / 100) + 1e-9, tr("Kurs {0}, 52W-Tief {1} ({2})", n2(qp), n2(l), sgn(v)))
                 }
             }
+            AlertKind.TARGET -> ctx.targetPct?.let { v ->
+                AlertEval(true, v, v <= t + 1e-9, if (v <= 0) tr("Eigenes Ziel erreicht ({0})", sgn(v)) else tr("Bis zum eigenen Ziel {0} % (Alarm ab {1} %)", n1(v), n1(t)))
+            } ?: no
+            AlertKind.WEIGHT -> ctx.weightPct?.let { v ->
+                AlertEval(true, v, cmp(v, condition, t), tr("Anteil am Depot {0} %", n1(v)) + goal(cmp(v, condition, t), n1(t) + " %"))
+            } ?: no
             AlertKind.PFVAL -> ctx.pfValue?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), "Depotwert ${n2(v)} $currency (Ziel ${condition.substring(5).trim()} ${n2(t)})")
+                AlertEval(true, v, cmp(v, condition, t), tr("Depotwert {0} {1}", n2(v), currency) + goal(cmp(v, condition, t), n2(t)))
             } ?: no
             AlertKind.PFPCT -> ctx.pfDayPct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), "Depot heute ${sgn(v)} (Ziel ${condition.substring(10).trim()} ${n2(t)} %)")
+                AlertEval(true, v, cmp(v, condition, t), tr("Depot heute {0}", sgn(v)) + goal(cmp(v, condition, t), n2(t) + " %"))
             } ?: no
             AlertKind.GAP -> ctx.gapPct?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), "Eröffnungslücke ${sgn(v)} (Ziel ${condition.substring(4).trim()} ${n2(t)} %)")
+                AlertEval(true, v, cmp(v, condition, t), tr("Eröffnungslücke {0}", sgn(v)) + goal(cmp(v, condition, t), n2(t) + " %"))
             } ?: no
             AlertKind.CROSS -> ctx.crossSpread?.let { sp ->
                 val golden = condition.startsWith("Golden")
@@ -197,26 +270,39 @@ object Alerts {
                 val limit = maxOf(1.0, Math.round(t).toDouble()).toInt()
                 val what = if (golden) "Golden Cross" else "Death Cross"
                 val whenTxt = when {
-                    days == null -> "keine Kreuzung in den letzten 20 Tagen"
-                    days < 1 -> "Kreuzung heute"
-                    else -> "Kreuzung vor $days Tag(en)"
+                    days == null -> tr("keine Kreuzung in den letzten 20 Tagen")
+                    days < 1 -> tr("Kreuzung heute")
+                    else -> tr("Kreuzung vor {0} Tag(en)", days)
                 }
-                AlertEval(true, sp, days != null && days <= limit, "$what: SMA50 ${sgn(sp)} zur SMA200, $whenTxt (Ziel: höchstens $limit Tage her)")
+                AlertEval(true, sp, days != null && days <= limit, tr("{0}: SMA50 {1} zur SMA200, {2} (Ziel: höchstens {3} Tage her)", what, sgn(sp), whenTxt, limit))
             } ?: no
-            AlertKind.VOL, AlertKind.TREND -> no
+            AlertKind.VOL -> {
+                val rv = ctx.relVol
+                if (rv == null || rv.isNaN() || t <= 0) no
+                else AlertEval(true, rv, rv >= t, tr("Volumen {0}x so hoch wie üblich um diese Zeit", n1(rv)) + goal(rv >= t, n1(t) + "x"))
+            }
+            AlertKind.TREND -> {
+                val v = ctx.price
+                val a = alert
+                if (v == null || a == null) no else {
+                    val line = trendPriceAt(a.t1, a.p1, a.t2, a.p2, if (ctx.nowMs > 0) ctx.nowMs else System.currentTimeMillis())
+                    if (line.isNaN() || line <= 0) no
+                    else AlertEval(true, v, cmp(v, condition, line), tr("Kurs {0} {1} vs. Trendlinie {2} ({3})", n2(v), currency, n2(line), condition))
+                }
+            }
             AlertKind.PRICE -> ctx.price?.let { v ->
-                AlertEval(true, v, cmp(v, condition, t), "Kurs ${n2(v)} $currency (Ziel $condition ${n2(t)})")
+                AlertEval(true, v, cmp(v, condition, t), tr("Kurs {0} {1}", n2(v), currency) + goal(cmp(v, condition, t), n2(t)))
             } ?: no
         }
     }
 
     /** Both conditions of a combined alert must be met (Join-AlertEvaluations). */
     fun evaluate(a: Alert, ctx: AlertContext): AlertEval {
-        val first = evaluate(a.condition, a.target, a.currency, a.peak, ctx)
+        val first = evaluate(a.condition, a.target, a.currency, a.peak, ctx, a)
         val c2 = a.condition2 ?: return first
         val second = evaluate(c2, a.target2, a.currency, 0.0, ctx)
         if (!(first.ok && second.ok)) return AlertEval(false, peak = first.peak)
-        return AlertEval(true, first.value, first.met && second.met, "${first.text}  UND  ${second.text}", first.peak)
+        return AlertEval(true, first.value, first.met && second.met, tr("{0} und {1}", first.text, second.text), first.peak)
     }
 
     fun today(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
@@ -235,7 +321,7 @@ object Alerts {
     }
 
     /** Expiry choices like the desktop: label -> days (0 = none). */
-    val EXPIRY_CHOICES = linkedMapOf("unbegrenzt" to 0, "heute" to 1, "1 Woche" to 7, "1 Monat" to 31, "3 Monate" to 92)
+    val EXPIRY_CHOICES = linkedMapOf(tr("unbegrenzt") to 0, tr("heute") to 1, tr("1 Woche") to 7, tr("1 Monat") to 31, tr("3 Monate") to 92)
 
     fun expiryDate(days: Int, today: LocalDate): String = when {
         days <= 0 -> ""
@@ -257,25 +343,39 @@ object Alerts {
         }
     }
 
+    /**
+     * "Remind me again" for an alert that fired: armed again, but quiet until [kind] is over. A trailing
+     * stop keeps its high, so it fires again while the price is still below the stop. Null when the
+     * alert would be expired by then.
+     */
+    fun remind(a: Alert, kind: String, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Alert? {
+        val until = snoozeUntil(kind, nowMs, zone)
+        if (until <= nowMs || isExpired(a, until, zone)) return null
+        return a.copy(triggered = false, snoozeUntil = until)
+    }
+
     /** Short display of what an alert watches (Format-AlertBody). */
     fun describe(a: Alert): String {
         val t = a.target
         val first = when (a.kind) {
-            AlertKind.PCT, AlertKind.PFPCT -> "${a.condition} ${n2(t)} %"
-            AlertKind.RSI -> "${a.condition} ${Fmt.number(t, 0)}"
-            AlertKind.SMA -> "${a.condition}20 (1h)"
-            AlertKind.TRAIL -> if (a.peak > 0) "Trail ${n1(t)} % (Stopp ${n2(a.peak * (1 - t / 100))})" else "Trail ${n1(t)} %"
-            AlertKind.EKPCT -> "${a.condition} ${n1(t)} %"
-            AlertKind.HIGH52 -> if (t > 0) "52W-Hoch −${n1(t)} %" else "52W-Hoch"
-            AlertKind.LOW52 -> if (t > 0) "52W-Tief +${n1(t)} %" else "52W-Tief"
+            AlertKind.PCT, AlertKind.PFPCT -> "${tr(a.condition)} ${n2(t)} %"
+            AlertKind.RSI -> "${tr(a.condition)} ${Fmt.number(t, 0)}"
+            AlertKind.SMA -> "${tr(a.condition)}20 (1h)"
+            AlertKind.TRAIL -> if (a.peak > 0) tr("Trail {0} % (Stopp {1})", n1(t), n2(a.peak * (1 - t / 100))) else "Trail ${n1(t)} %"
+            AlertKind.EKPCT -> "${tr(a.condition)} ${n1(t)} %"
+            AlertKind.HIGH52 -> if (t > 0) tr("52W-Hoch −{0} %", n1(t)) else tr("52W-Hoch")
+            AlertKind.LOW52 -> if (t > 0) tr("52W-Tief +{0} %", n1(t)) else tr("52W-Tief")
             AlertKind.VOL -> "Vol >= ${n1(t)}x"
-            AlertKind.GAP -> "${a.condition} ${n2(t)} %"
-            AlertKind.CROSS -> "${a.condition} (≤ ${Fmt.number(maxOf(1.0, t), 0)} T)"
-            AlertKind.PFVAL -> "${a.condition} ${Fmt.number(t, 0)} ${a.currency}"
-            else -> "${a.condition} ${n2(t)} ${a.currency}"
+            AlertKind.TREND -> tr("{0} Linie ({1} → {2})", tr(a.condition), n2(a.p1), n2(a.p2))
+            AlertKind.GAP -> "${tr(a.condition)} ${n2(t)} %"
+            AlertKind.CROSS -> tr("{0} (≤ {1} T)", tr(a.condition), Fmt.number(maxOf(1.0, t), 0))
+            AlertKind.TARGET -> if (t <= 0) tr("Eigenes Ziel erreicht") else tr("Eigenes Ziel in ≤ {0} %", n1(t))
+            AlertKind.WEIGHT -> "${tr(a.condition)} ${n1(t)} %"
+            AlertKind.PFVAL -> "${tr(a.condition)} ${Fmt.number(t, 0)} ${a.currency}"
+            else -> "${tr(a.condition)} ${n2(t)} ${a.currency}"
         }
         val c2 = a.condition2 ?: return first
-        return "$first UND " + describe(a.copy(condition = c2, target = a.target2, condition2 = null, peak = 0.0))
+        return tr("{0} UND ", first) + describe(a.copy(condition = c2, target = a.target2, condition2 = null, peak = 0.0))
     }
 
     /**
@@ -302,8 +402,9 @@ object Alerts {
             if (st.met) {
                 a = a.copy(triggered = true, triggeredAt = nowMs)
                 val pf = a.kind.portfolio
-                val title = if (pf) "Alarm: Depot" else "Alarm: ${a.ticker}"
-                val text = (if (pf) st.text else "${a.ticker}: ${st.text}") + (if (a.note.isNotBlank()) "\n${a.note}" else "")
+                val title = if (pf) tr("Alarm: Depot") else tr("Alarm: {0}", a.ticker)
+                // the title already names the symbol
+                val text = st.text + (if (a.note.isNotBlank()) "\n${a.note}" else "")
                 hits.add(AlertHit(a, title, text))
             }
             a

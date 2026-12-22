@@ -141,4 +141,33 @@ class BookingsTest {
         assertEquals(12.0, CsvImport.number("12 EUR"))
         assertTrue(CsvImport.number("").isNaN())
     }
+
+    @Test fun splitsMultiplyHoldingAndDivideAverage() {
+        val l = listOf(
+            tx("2024-01-10", "Kauf", 10.0, 600.0),
+            tx("2024-06-10", "Kauf", 20.0, 120.0), // on the split date: already after the split
+            tx("2024-09-01", "Verkauf", 30.0, 130.0),
+        )
+        val sp = listOf("2024-06-10" to 10.0)
+        val p = assertNotNull(Bookings.position(l, "NVDA", sp))
+        assertEquals(90.0, p.shares, 1e-9)
+        assertEquals(70.0, p.avgPrice, 1e-9)
+        assertEquals(1800.0, p.realized, 1e-9)
+        assertEquals(1, p.splits)
+        assertEquals(1800.0, Bookings.withRealized(l.dropLast(1), l.last(), sp).realized, 1e-9)
+        // after the last booking, before the first one, and with nonsense ratios
+        val one = l.take(1)
+        assertEquals(listOf(Position("NVDA", 40.0, 150.0, "USD")), Bookings.positions(one, mapOf("NVDA" to listOf("2024-07-01" to 4.0))))
+        assertEquals(10.0, Bookings.position(one, "NVDA", listOf("2023-01-01" to 10.0, "2024-02-01" to 0.0, "2024-03-01" to Double.NaN))!!.shares, 1e-9)
+    }
+
+    @Test fun rebuildKeepsHeldPositionWhenSplitsAreUnknown() {
+        val held = Position("NVDA", 100.0, 60.0, "USD")
+        val other = Position("SAP.DE", 1.0, 100.0, "EUR")
+        val l = listOf(tx("2024-01-10", "Kauf", 10.0, 600.0))
+        val splits = mapOf("NVDA" to listOf("2024-06-10" to 10.0))
+        assertEquals(listOf(held, other), Bookings.rebuild(listOf(held, other), l, setOf("NVDA"), emptyMap(), setOf("NVDA")))
+        assertEquals(listOf(other, Position("NVDA", 10.0, 600.0, "USD")), Bookings.rebuild(listOf(other), l, setOf("NVDA"), emptyMap(), setOf("NVDA")))
+        assertEquals(listOf(other, Position("NVDA", 100.0, 60.0, "USD")), Bookings.rebuild(listOf(held.copy(shares = 10.0), other), l, setOf("nvda"), splits, emptySet()))
+    }
 }

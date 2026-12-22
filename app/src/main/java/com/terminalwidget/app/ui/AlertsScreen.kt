@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -62,37 +63,30 @@ import java.util.UUID
 @Composable
 fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, modifier: Modifier = Modifier, onAdd: (() -> Unit)? = null) {
     val now = System.currentTimeMillis()
-    val df = remember { SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY) }
+    val df = remember { java.text.SimpleDateFormat(com.terminalwidget.core.I18n.pattern("dd.MM. HH:mm"), com.terminalwidget.core.I18n.locale) }
     if (state.alerts.isEmpty() && state.alertLog.isEmpty()) {
-        EmptyState(TwIcons.Bell, "Keine Alarme", "Lass dich benachrichtigen, wenn ein Kurs, eine Tagesänderung oder dein Depot eine Marke erreicht. Auch im Chart über „Alarm“.",
-            modifier.padding(top = 60.dp), "Alarm anlegen".takeIf { onAdd != null }, onAdd)
+        EmptyState(TwIcons.Bell, tr("Keine Alarme"), tr("Lass dich benachrichtigen, wenn ein Kurs, eine Tagesänderung oder dein Depot eine Marke erreicht. Auch im Chart über „Alarm“."),
+            modifier.verticalScroll(rememberScrollState()).padding(top = 16.dp), tr("Alarm anlegen").takeIf { onAdd != null }, onAdd)
         return
     }
     val active = state.alerts.count { Alerts.status(it, now) == AlertStatus.Active }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         if (state.alerts.isNotEmpty()) {
-            item { SectionHeader("Alarme · $active aktiv", Modifier.padding(top = 0.dp)) }
-            item {
-                TwCard(padding = 0.dp) {
-                    state.alerts.forEachIndexed { i, a ->
-                        if (i > 0) Hairline(start = 68.dp)
-                        AlertRow(a, Alerts.status(a, now), state, vm, onEdit = { onEdit(a) }, df = df)
-                    }
+            item { SectionHeader(tr("Alarme · {0} aktiv", active), Modifier.padding(top = 0.dp)) }
+            items(state.alerts, key = { "alarm:${it.id}" }, contentType = { "alarm" }) { a ->
+                TwCard(Modifier.padding(bottom = 4.dp), padding = 0.dp) {
+                    AlertRow(a, Alerts.status(a, now), state, vm, onEdit = { onEdit(a) }, df = df)
                 }
             }
         }
         if (state.alertLog.isNotEmpty()) {
-            item { SectionHeader("Verlauf", action = "Leeren", onAction = vm::clearAlertLog) }
-            item {
-                TwCard(padding = 0.dp) {
-                    state.alertLog.asReversed().take(100).forEachIndexed { i, e ->
-                        if (i > 0) Hairline(start = 16.dp)
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text(df.format(Date(e.at)), style = TwType.Caption, color = TwColors.Faint, modifier = Modifier.width(78.dp))
-                            Text(e.text, style = TwType.Caption.copy(fontSize = 13.sp, lineHeight = 18.sp), color = TwColors.Text)
-                        }
-                    }
+            item { SectionHeader(tr("Verlauf"), action = tr("Leeren"), onAction = vm::clearAlertLog) }
+            items(state.alertLog.asReversed().take(100), contentType = { "history" }) { e ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = Display.style.gap)) {
+                    Text(df.format(Date(e.at)), style = TwType.Caption, color = TwColors.Muted, modifier = Modifier.width(86.dp))
+                    Text(e.text, style = TwType.Label, color = TwColors.Text)
                 }
+                Hairline()
             }
         }
     }
@@ -101,7 +95,7 @@ fun AlertsScreen(state: AppState, vm: AppViewModel, onEdit: (Alert) -> Unit, mod
 @Composable
 private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppViewModel, onEdit: () -> Unit, df: SimpleDateFormat) {
     var menu by remember { mutableStateOf(false) }
-    val ev = remember(a, state.quotes, state.fx) { state.evaluate(a) }
+    val ev = remember(a, state.quotes, state.fx, state.positions, state.base, state.targets, state.cross) { state.evaluate(a) }
     val badge = when (status) {
         AlertStatus.Active -> TwColors.Accent
         AlertStatus.Hit -> TwColors.Up
@@ -109,7 +103,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
         AlertStatus.Expired -> TwColors.Faint
     }
     Box {
-        Row(Modifier.fillMaxWidth().pressable({ menu = true }, onEdit).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().pressable({ menu = true }, onEdit).padding(horizontal = 14.dp, vertical = Display.style.gap), verticalAlignment = Alignment.CenterVertically) {
             if (a.kind.portfolio) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(TwColors.Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                     Icon(TwIcons.Depot, null, tint = TwColors.Accent, modifier = Modifier.size(20.dp))
@@ -118,7 +112,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (a.kind.portfolio) "Depot" else a.ticker, style = TwType.BodyStrong)
+                    Text(if (!a.kind.portfolio) a.ticker else if (state.depots.isEmpty()) tr("Depot") else state.homeName, style = TwType.BodyStrong)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.clip(PillShape).background(badge.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 1.dp)) {
                         Text(status.label, style = TwType.Caption.copy(fontSize = 11.sp), color = badge)
@@ -127,11 +121,11 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
                 Spacer(Modifier.height(2.dp))
                 Text(prettyOps(Alerts.describe(a)), style = TwType.Body.copy(fontSize = 14.sp), color = TwColors.Text)
                 val sub = buildList {
-                    if (ev.ok) add(ev.text) else add("wartet auf Kurse")
-                    if (a.triggered && a.triggeredAt > 0) add("ausgelöst ${df.format(Date(a.triggeredAt))}")
-                    if (status == AlertStatus.Paused) add("Pause bis ${df.format(Date(a.snoozeUntil))}")
-                    if (a.expiresAt.isNotEmpty()) add("gültig bis ${a.expiresAt}")
-                    if (a.rearmMin > 0) add("scharf nach ${a.rearmMin} min")
+                    if (ev.ok) add(ev.text) else add(tr("wartet auf Kurse"))
+                    if (a.triggered && a.triggeredAt > 0) add(tr("ausgelöst {0}", df.format(Date(a.triggeredAt))))
+                    if (status == AlertStatus.Paused) add(tr("Pause bis {0}", df.format(Date(a.snoozeUntil))))
+                    if (a.expiresAt.isNotEmpty()) add(tr("gültig bis {0}", a.expiresAt))
+                    if (a.rearmMin > 0) add(tr("scharf nach {0} min", a.rearmMin))
                     if (a.note.isNotBlank()) add(a.note)
                 }
                 Text(prettyOps(sub.joinToString(" · ")), style = TwType.Caption, color = TwColors.Muted)
@@ -146,7 +140,7 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
                             Box(Modifier.fillMaxWidth(close).height(4.dp).clip(PillShape).background(if (dist < 2) TwColors.Warn else TwColors.Accent))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text("noch ${com.terminalwidget.core.Fmt.number(dist, 1)} %", style = TwType.Caption, color = if (dist < 2) TwColors.Warn else TwColors.Muted)
+                        Text(tr("noch {0} %", com.terminalwidget.core.Fmt.number(dist, 1)), style = TwType.Caption, color = if (dist < 2) TwColors.Warn else TwColors.Muted)
                     }
                 }
             }
@@ -155,17 +149,17 @@ private fun AlertRow(a: Alert, status: AlertStatus, state: AppState, vm: AppView
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
-            DropdownMenuItem(text = { Text("Bearbeiten", style = TwType.Body) }, onClick = { menu = false; onEdit() })
-            if (status != AlertStatus.Active) DropdownMenuItem(text = { Text("Wieder scharf schalten", style = TwType.Body) }, onClick = { menu = false; vm.rearmAlert(a.id) })
-            listOf("1h" to "1 Stunde pausieren", "4h" to "4 Stunden pausieren", "Tomorrow" to "Bis morgen 8 Uhr", "Week" to "1 Woche pausieren").forEach { (k, l) ->
+            DropdownMenuItem(text = { Text(tr("Bearbeiten"), style = TwType.Body) }, onClick = { menu = false; onEdit() })
+            if (status != AlertStatus.Active) DropdownMenuItem(text = { Text(tr("Wieder scharf schalten"), style = TwType.Body) }, onClick = { menu = false; vm.rearmAlert(a.id) })
+            listOf("1h" to tr("1 Stunde pausieren"), "4h" to tr("4 Stunden pausieren"), "Tomorrow" to tr("Bis morgen 8 Uhr"), "Week" to tr("1 Woche pausieren")).forEach { (k, l) ->
                 DropdownMenuItem(text = { Text(l, style = TwType.Body) }, onClick = { menu = false; vm.snoozeAlert(a.id, k) })
             }
-            DropdownMenuItem(text = { Text("Löschen", style = TwType.Body, color = TwColors.Down) }, onClick = { menu = false; vm.deleteAlert(a.id) })
+            DropdownMenuItem(text = { Text(tr("Löschen"), style = TwType.Body, color = TwColors.Down) }, onClick = { menu = false; vm.deleteAlert(a.id) })
         }
     }
 }
 
-private val REARM = linkedMapOf("aus" to 0, "15 min" to 15, "1 h" to 60, "4 h" to 240, "1 Tag" to 1440)
+private val REARM = linkedMapOf(tr("aus") to 0, "15 min" to 15, "1 h" to 60, "4 h" to 240, tr("1 Tag") to 1440)
 
 /** Create or edit an alert; [preset] fills ticker and a price target for a new one. */
 @Composable
@@ -173,52 +167,65 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
     val q = state.quotes[initial?.ticker ?: presetTicker]
     var ticker by remember { mutableStateOf(initial?.ticker ?: presetTicker ?: "") }
     var cond by remember { mutableStateOf(initial?.condition ?: ">=") }
-    var target by remember { mutableStateOf(initial?.target?.let { Fmt.number(it, 4).replace(".", "").trimEnd('0').trimEnd(',') } ?: q?.price?.let { Fmt.number(it, 2).replace(".", "") } ?: "") }
+    var target by remember { mutableStateOf(initial?.target?.let { Fmt.editable(it, 4, 0) } ?: q?.price?.let { Fmt.editable(it, 2) } ?: "") }
     var cur by remember { mutableStateOf(initial?.currency ?: q?.currency ?: state.base) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var rearm by remember { mutableStateOf(initial?.rearmMin ?: 0) }
     var expiryDays by remember { mutableStateOf(-1) } // -1 = keep
     var two by remember { mutableStateOf(initial?.condition2 != null) }
     var cond2 by remember { mutableStateOf(initial?.condition2 ?: "Tag% >=") }
-    var target2 by remember { mutableStateOf(initial?.target2?.let { Fmt.number(it, 2).replace(".", "") } ?: "") }
+    var target2 by remember { mutableStateOf(initial?.target2?.let { Fmt.editable(it, 2) } ?: "") }
 
     val kind = AlertKind.of(cond)
-    val noNumber = kind == AlertKind.SMA
-    val t = if (noNumber) 0.0 else Fmt.parseDecimal(target)
-    val t2 = if (AlertKind.of(cond2) == AlertKind.SMA) 0.0 else Fmt.parseDecimal(target2)
+    val noNumber = kind == AlertKind.SMA || kind == AlertKind.TREND
+    val t = if (kind == AlertKind.TREND) initial?.target ?: 0.0 else if (noNumber) 0.0 else Fmt.input(target)
+    // a trend alert comes from a chart line; its condition stays selectable while editing it
+    val conditions = Alerts.CONDITIONS + listOfNotNull(initial?.condition?.takeIf { AlertKind.of(it) == AlertKind.TREND })
+    val t2 = if (AlertKind.of(cond2) == AlertKind.SMA) 0.0 else Fmt.input(target2)
     val sym = if (kind.portfolio) Alerts.PORTFOLIO_TICKER else Yahoo.cleanSymbol(ticker)
     val comboErr = if (two) Alerts.combinationError(cond, cond2) else ""
-    val ok = sym.isNotEmpty() && t != null && (!two || (t2 != null && comboErr.isEmpty()))
+    val needsTarget = kind == AlertKind.TARGET || (two && AlertKind.of(cond2) == AlertKind.TARGET)
+    val missingTarget = needsTarget && sym !in state.targets
+    val ok = sym.isNotEmpty() && !missingTarget && t != null && t.isFinite() && (kind != AlertKind.TARGET || t >= 0) &&
+        (!two || (t2 != null && t2.isFinite() && (AlertKind.of(cond2) != AlertKind.TARGET || t2 >= 0) && comboErr.isEmpty()))
 
     TwSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Alarm anlegen" else "Alarm bearbeiten") },
+        title = { Text(if (initial == null) tr("Alarm anlegen") else tr("Alarm bearbeiten")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!kind.portfolio) OutlinedTextField(ticker, { ticker = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Symbol") }, singleLine = true)
-                Text("Bedingung", color = TwColors.Muted, fontSize = 12.sp)
-                ChipRow(Alerts.CONDITIONS, cond) { cond = it }
+                Text(tr("Bedingung"), color = TwColors.Muted, fontSize = 12.sp)
+                ChipRow(conditions, cond) {
+                    if (cond != it && AlertKind.of(it) == AlertKind.TARGET) target = "0"
+                    cond = it
+                }
+                if (missingTarget) Text(tr("Bitte zuerst einen eigenen Zielkurs für dieses Symbol festlegen."), color = TwColors.Warn, fontSize = 12.sp)
+                if (kind == AlertKind.TREND) Text(Alerts.targetHint(cond), color = TwColors.Muted, fontSize = 12.sp)
                 if (!noNumber) OutlinedTextField(target, { target = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (kind == AlertKind.PRICE || kind == AlertKind.TRAIL || kind == AlertKind.EKPCT || kind == AlertKind.PFVAL) {
+                if (kind == AlertKind.PRICE || kind == AlertKind.TRAIL || kind == AlertKind.EKPCT || kind == AlertKind.PFVAL || kind == AlertKind.TREND) {
                     ChipRow(listOf("EUR", "USD", "CHF", "GBP"), cur) { cur = it }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(two, { two = it }); Text("Zweite Bedingung (UND)")
+                    Checkbox(two, { two = it }, Modifier.named(tr("Zweite Bedingung (UND)"))); Text(tr("Zweite Bedingung (UND)"))
                 }
                 if (two) {
-                    ChipRow(Alerts.CONDITIONS, cond2) { cond2 = it }
+                    ChipRow(Alerts.CONDITIONS, cond2) {
+                        if (cond2 != it && AlertKind.of(it) == AlertKind.TARGET) target2 = "0"
+                        cond2 = it
+                    }
                     if (AlertKind.of(cond2) != AlertKind.SMA) OutlinedTextField(target2, { target2 = it }, modifier = Modifier.fillMaxWidth(), label = { Text(Alerts.targetHint(cond2)) },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (comboErr.isNotEmpty()) Text(comboErr, color = TwColors.Down, fontSize = 12.sp)
                 }
-                Text("Wieder scharf schalten", color = TwColors.Muted, fontSize = 12.sp)
-                ChipRow(REARM.keys.toList(), REARM.entries.firstOrNull { it.value == rearm }?.key ?: "aus") { rearm = REARM[it] ?: 0 }
-                Text("Gültig" + (initial?.expiresAt?.takeIf { it.isNotEmpty() && expiryDays < 0 }?.let { " (bis $it)" } ?: ""), color = TwColors.Muted, fontSize = 12.sp)
+                Text(tr("Wieder scharf schalten"), color = TwColors.Muted, fontSize = 12.sp)
+                ChipRow(REARM.keys.toList(), REARM.entries.firstOrNull { it.value == rearm }?.key ?: tr("aus")) { rearm = REARM[it] ?: 0 }
+                Text(tr("Gültig") + (initial?.expiresAt?.takeIf { it.isNotEmpty() && expiryDays < 0 }?.let { tr(" (bis {0})", it) } ?: ""), color = TwColors.Muted, fontSize = 12.sp)
                 ChipRow(Alerts.EXPIRY_CHOICES.keys.toList(), Alerts.EXPIRY_CHOICES.entries.firstOrNull { it.value == expiryDays }?.key ?: "") {
                     expiryDays = Alerts.EXPIRY_CHOICES[it] ?: 0
                 }
-                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notiz") })
+                OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text(tr("Notiz")) })
             }
         },
         confirmButton = {
@@ -234,16 +241,16 @@ fun AlertEditDialog(initial: Alert?, presetTicker: String?, state: AppState, onD
                         peak = if (condChanged) 0.0 else base.peak,
                     ),
                 )
-            }) { Text("Speichern") }
+            }) { Text(tr("Speichern")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Abbrechen")) } },
     )
 }
 
 @Composable
 private fun ChipRow(options: List<String>, selected: String, onPick: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { o -> Chip(o, o == selected) { onPick(o) } }
+        options.forEach { o -> Chip(tr(o), o == selected) { onPick(o) } }
     }
 }
 

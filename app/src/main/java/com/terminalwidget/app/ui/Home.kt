@@ -1,5 +1,6 @@
 package com.terminalwidget.app.ui
 
+import com.terminalwidget.core.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,14 +32,14 @@ import kotlin.math.abs
 
 /** "Guten Morgen" … by the hour. */
 fun greeting(now: LocalDateTime = LocalDateTime.now()): String = when (now.hour) {
-    in 5..10 -> "Guten Morgen"
-    in 11..17 -> "Guten Tag"
-    in 18..22 -> "Guten Abend"
-    else -> "Gute Nacht"
+    in 5..10 -> tr("Guten Morgen")
+    in 11..17 -> tr("Guten Tag")
+    in 18..22 -> tr("Guten Abend")
+    else -> tr("Gute Nacht")
 }
 
 fun todayLabel(now: LocalDateTime = LocalDateTime.now()): String =
-    now.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY))
+    now.format(com.terminalwidget.core.I18n.dates("EEEE, d. MMMM"))
 
 /**
  * The depot's value over the quotes' 5-day sparklines: each position's line scaled to its
@@ -75,10 +76,11 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
     TwCard(modifier, onClick = onOpen, padding = 0.dp) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DEIN DEPOT", style = TwType.Overline, color = TwColors.Muted)
+                Text(if (state.depots.isNotEmpty()) state.depotName.uppercase() + (if (sum.incomplete > 0) tr(" · TEILSUMME") else "") else if (sum.incomplete > 0) tr("DEPOT · TEILSUMME") else tr("DEPOTWERT"),
+                    Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TwType.Overline, color = TwColors.Muted)
                 PrivacyToggle(Modifier.padding(start = 2.dp))
                 Spacer(Modifier.weight(1f))
-                Text(if (scrub != null) scrubLabel(scrub!!, series.size) else "5 Tage" + (fiveDay?.let { "  " + signedPct(it, 1) } ?: ""),
+                Text(if (scrub != null) scrubLabel(scrub!!, series.size) else tr("5 Tage") + (fiveDay?.let { "  " + signedPct(it, 1) } ?: ""),
                     style = TwType.Caption, color = if (scrub == null && fiveDay != null) TwColors.forChange(fiveDay) else TwColors.Faint, maxLines = 1)
             }
             Spacer(Modifier.height(6.dp))
@@ -87,12 +89,12 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChangePill(sum.dayPct)
                 Spacer(Modifier.width(8.dp))
-                Text((if (sum.dayPnl >= 0) "+" else "−") + pMoney(abs(sum.dayPnl), sum.base) + " heute", style = TwType.Label,
+                Text((if (sum.dayPnl >= 0) "+" else "−") + pMoney(abs(sum.dayPnl), sum.base) + tr(" heute"), style = TwType.Label,
                     color = TwColors.forChange(sum.dayPnl), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (series.size > 1) {
-            HeroChart(series, color, Modifier.fillMaxWidth().height(96.dp).padding(top = 12.dp), onScrub = { scrub = it })
+            HeroChart(series, color, Modifier.fillMaxWidth().height(96.dp).padding(top = 12.dp).named(tr("Verlauf des Depotwerts")), onScrub = { scrub = it })
         } else Spacer(Modifier.height(18.dp))
     }
 }
@@ -100,9 +102,9 @@ fun DepotHeroCard(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modi
 private fun scrubLabel(i: Int, n: Int): String {
     val hoursBack = ((n - 1 - i).toDouble() / (n - 1) * 5 * 6.5).toInt() // ~5 trading days of 6.5 h
     return when {
-        hoursBack <= 0 -> "Jetzt"
-        hoursBack < 7 -> "vor $hoursBack Std."
-        else -> "vor ${(hoursBack / 6.5).toInt().coerceAtLeast(1)} Tag" + if (hoursBack / 6.5 >= 2) "en" else ""
+        hoursBack <= 0 -> tr("Jetzt")
+        hoursBack < 7 -> tr("vor {0} Std.", hoursBack)
+        else -> (hoursBack / 6.5).toInt().coerceAtLeast(1).let { if (it == 1) tr("vor 1 Tag") else tr("vor {0} Tagen", it) }
     }
 }
 
@@ -115,7 +117,7 @@ fun MoversRow(state: AppState, onOpen: (String) -> Unit) {
     }
     if (movers.size < 2) return
     Column {
-        SectionHeader("Größte Bewegungen heute", Modifier.padding(horizontal = 16.dp))
+        SectionHeader(tr("Größte Bewegungen heute"), Modifier.padding(horizontal = 16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(movers, key = { it.symbol }) { q ->
                 TwCard(Modifier.width(150.dp), onClick = { onOpen(q.symbol) }, padding = 14.dp) {
@@ -127,7 +129,7 @@ fun MoversRow(state: AppState, onOpen: (String) -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     Sparkline(q.spark, TwColors.forChange(q.changePct), Modifier.fillMaxWidth().height(34.dp), baseline = q.prevClose)
                     Spacer(Modifier.height(10.dp))
-                    Text(Fmt.price(q.price), style = TwType.Num, color = TwColors.Text, maxLines = 1)
+                    LiveText(Fmt.price(q.price), q.price, TwType.Num)
                     Text(q.changePct?.let { signedPct(it) } ?: "", style = TwType.Label, color = TwColors.forChange(q.changePct))
                 }
             }
