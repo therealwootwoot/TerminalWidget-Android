@@ -77,6 +77,9 @@ class AiAnalysisTest {
         assertFalse(bots.prompt(true).contains("PRIVATE"))
         assertFalse(bots.facts.toString().contains("4.0"))
         assertNull(bots.checkedAnswer("Fees were 20%"))
+        assertEquals("• Check the period\n• Compare fees", bots.checkedAnswer("1. Check the period\n2) Compare fees"))
+        assertNull(bots.checkedAnswer("1. Fees were 20%"))
+        assertNull(bots.checkedAnswer("2.7% net return"))
         val comparison = AiAnalysis.bots(listOf(
             TerminalInsights.Simulation("First", 4.0, 0.1),
             TerminalInsights.Simulation("Other", -1.0, 0.1)

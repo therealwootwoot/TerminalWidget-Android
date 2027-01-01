@@ -38,10 +38,12 @@ class AiAnalysis private constructor(val task: Task, val facts: JsonObject) {
     fun checkedAnswer(text: String): String? {
         if (text.contains("://")) return null
         if (!extractive) {
-            if (task == Task.BOTS) return text.takeUnless { numbers.containsMatchIn(it) }
+            // Numbered bullets are formatting. Leave every number inside a point subject to validation.
+            val plain = text.replace(listMarker, "• ")
+            if (task == Task.BOTS) return plain.takeUnless { numbers.containsMatchIn(it) }
             val known = numbers.findAll(facts.toString()).map { it.value }.toSet() +
                 if (task == Task.STOCK || task == Task.STRATEGY) setOf("10", "14", "20") else emptySet()
-            return text.takeIf { numbers.findAll(it).all { match -> match.value.replace(',', '.') in known } }
+            return plain.takeIf { numbers.findAll(it).all { match -> match.value.replace(',', '.') in known } }
         }
         val raw = text.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val picks = runCatching { Json.parseToJsonElement(raw).jsonObject.getValue("highlights").jsonArray }.getOrNull()
@@ -59,6 +61,7 @@ class AiAnalysis private constructor(val task: Task, val facts: JsonObject) {
     }
 
     companion object {
+        private val listMarker = Regex("""(?m)^[ \t]*[1-9][.)][ \t]+(?=[\p{L}*])""")
         private val numbers = Regex("""\d+(?:[.,]\d+)?""")
         private val sentences = Regex("""(?<=[.!?])\s+""")
 
