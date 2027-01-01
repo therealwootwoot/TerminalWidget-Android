@@ -20,7 +20,9 @@ object EventsData {
     @Volatile private var crumb: String = ""
 
     private fun ensureCookies() {
-        if (CookieHandler.getDefault() == null) CookieHandler.setDefault(CookieManager(null, CookiePolicy.ACCEPT_ALL))
+        if (CookieHandler.getDefault() == null) CookieHandler.setDefault(CookieManager(null) { uri, cookie ->
+            uri.host?.endsWith(".yahoo.com") == true && CookiePolicy.ACCEPT_ORIGINAL_SERVER.shouldAccept(uri, cookie)
+        })
     }
 
     /** GET that keeps cookies and returns (code, body); never throws. */

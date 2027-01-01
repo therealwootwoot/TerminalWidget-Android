@@ -9,7 +9,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Encrypts small secrets (the IBKR Flex token) with a key in the Android Keystore (desktop: DPAPI). */
+/** Encrypts small secrets (including API keys and the IBKR Flex token) with a key in the Android Keystore (desktop: DPAPI). */
 object Secret {
     private const val ALIAS = "terminalwidget_secret"
 

@@ -139,8 +139,13 @@ private fun ResearchContent(symbol: String, section: Section, price: Double?) {
                         Chip(tr("Ereignisse im Titel · {0}/{1}", count, tagged.size), important) { important = !important }
                         if (important && count == 0) Text(tr("Keine passenden Meldungen."), style = TwType.Caption)
                     }
-                    tagged.forEach { (news, tags) ->
-                        if (important && tags.isEmpty()) return@forEach
+                    val shown = tagged.filter { !important || it.second.isNotEmpty() }
+                    if (shown.isNotEmpty()) {
+                        val label = if (shown.take(6).any { it.first.excerpt != null }) tr("KI · Meldungen zusammenfassen")
+                            else tr("KI · Schlagzeilen zusammenfassen")
+                        AiAction(label, symbol) { AiAnalysis.news(symbol, shown.map { it.first }, Instant.now().epochSecond) }
+                    }
+                    shown.forEach { (news, tags) ->
                         val tone = Research.tone(news.title)
                         TwCard(onClick = { runCatching { uri.openUri(news.url) } }) {
                             Text(news.publisher + " · " + marketStamp(news.time), color = TwColors.Accent, style = TwType.Caption)

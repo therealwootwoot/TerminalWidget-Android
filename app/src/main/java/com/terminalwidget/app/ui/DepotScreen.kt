@@ -183,6 +183,9 @@ fun DepotScreen(
                     Text(tr("Heute") + "  " + (risk.day?.let { signedPct(it) } ?: "–"),
                         style = TwType.Label, color = if (risk.falling) TwColors.Warn else TwColors.Muted)
                 }
+                AiAction(tr("KI · Depotrisiko erklären"), state.activeDepot) {
+                    com.terminalwidget.core.AiAnalysis.portfolio(sum, System.currentTimeMillis() / 1000)
+                }
                 if (state.activeDepot == com.terminalwidget.app.data.Store.HOME) {
                     var enabled by remember { mutableStateOf(prefs.getBoolean("risk_notify", false)) }
                     SwitchRow(tr("Risikowarnungen"), enabled, tr("Hauptdepot ohne Cash · ab 25 % Gewicht oder 3 % Tagesverlust · höchstens einmal täglich über Kursalarme.")) {

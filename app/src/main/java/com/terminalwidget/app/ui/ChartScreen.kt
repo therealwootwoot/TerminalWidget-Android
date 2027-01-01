@@ -179,7 +179,16 @@ fun ChartScreen(
 
         Spacer(Modifier.height(10.dp))
         ResearchChips(chart.symbol, price)
-        if (model != null) TechnicalCard(model, chart.compareList)
+        if (model != null && s != null) {
+            TechnicalCard(model, chart.compareList)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                for (strategy in listOf(false, true)) {
+                    AiAction(if (strategy) tr("KI · Strategie prüfen") else tr("KI · Wert analysieren"), chart.symbol + chart.timeframe.name) {
+                        com.terminalwidget.core.AiAnalysis.stock(chart.symbol, chart.timeframe, s.currency, model, strategy, System.currentTimeMillis() / 1000)
+                    }
+                }
+            }
+        }
 
         // actions
         Spacer(Modifier.height(16.dp))

@@ -6,6 +6,7 @@ Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widget
 
 ## Neu in 3.1.0
 
+- **Optionale KI** mit Gemini Nano, Gemini API oder Ollama für Chart, Strategie, Nachrichten, Depotrisiko und Simulationen. [Einrichtung und Datenschutz](docs/android-3.1.md#optionale-ki)
 - **Persönliche Startseite** mit Favoriten, Schnellzugriff, sortierbarer Navigation und regelbasierten Hinweisen. Expertenmodus und freie Schriftwahl.
 - **Auswertung** mit realisiertem und offenem Ergebnis, Risikowarnungen, Marktgewinnern und -verlierern sowie einem Vergleich der Desktop-Simulationen.
 - **Unterwegs** mit zwei neuen Widgets, lokalen Suchtreffern, gespeicherten Charts und gebündeltem Abgleich nach der Wiederverbindung.

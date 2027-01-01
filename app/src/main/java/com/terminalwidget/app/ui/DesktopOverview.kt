@@ -72,13 +72,17 @@ internal fun DesktopContent(view: DesktopView, at: Long, base: String, fx: FxRat
         }
         val comparisons = remember(view, quotes) { TerminalInsights.simulations(view.simulators, quotes, Instant.now().epochSecond) }
         val count = view.simulators.sumOf { it.variants.orEmpty().size }
-        if (count > 1) {
+        if (count > 0) {
             Hairline()
             Text(tr("Strategievergleich · Simulation"), style = TwType.BodyStrong)
             Text(tr("Netto seit Start und Gebühren in % des Startkapitals. Laufzeiten können abweichen. {0}/{1} mit vollständigen Kursen (max. 24 h).", comparisons.size, count),
                 style = TwType.Caption, color = TwColors.Muted)
-            comparisons.forEach { row ->
-                Stat(row.name, signedPct(row.result) + "  ·  " + tr("Gebühren") + " " + Fmt.number(row.feesPct) + " %")
+            comparisons.forEachIndexed { index, row ->
+                val label = if (index < 12) ('A' + index).toString() + " · " + row.name else row.name
+                Stat(label, signedPct(row.result) + "  ·  " + tr("Gebühren") + " " + Fmt.number(row.feesPct) + " %")
+            }
+            if (comparisons.isNotEmpty()) AiAction(tr("KI · Simulationen auswerten"), view.revision.number.toString()) {
+                AiAnalysis.bots(comparisons, at)
             }
         }
         view.simulators.forEach { s ->

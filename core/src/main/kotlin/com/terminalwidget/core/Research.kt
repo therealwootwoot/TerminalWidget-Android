@@ -5,7 +5,7 @@ import java.net.URI
 import java.time.*
 import java.time.format.DateTimeFormatter
 
-data class Headline(val title: String, val publisher: String, val url: String, val time: Long)
+data class Headline(val title: String, val publisher: String, val url: String, val time: Long, val excerpt: String? = null)
 data class Contract(val symbol: String, val side: String, val strike: Double, val expiry: Long,
                     val last: Double?, val bid: Double?, val ask: Double?, val time: Long?,
                     val volume: Double? = null, val openInterest: Double? = null)
@@ -35,7 +35,7 @@ object Research {
             val uri = runCatching { URI(link) }.getOrNull() ?: return@mapNotNull null
             if (uri.scheme != "https" || uri.host == null || uri.userInfo != null) return@mapNotNull null
             val time = obj.num("providerPublishTime")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
-            Headline(obj.text("title") ?: return@mapNotNull null, obj.text("publisher") ?: return@mapNotNull null, link, time)
+            Headline(obj.text("title") ?: return@mapNotNull null, obj.text("publisher") ?: return@mapNotNull null, link, time, obj.text("summary")?.take(1000))
         }.distinctBy { it.url }.sortedByDescending { it.time }
     }
 

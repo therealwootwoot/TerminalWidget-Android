@@ -47,14 +47,14 @@ enum class SettingsPage(val title: String, val part: Part?) {
     HUB(tr("Einstellungen"), null),
     DESIGN(tr("Design"), Part.LOOK), START(tr("Startseite"), Part.LOOK), PULS(tr("Puls und Stimmung"), Part.LOOK), LANGUAGE(tr("Sprache"), Part.LOOK),
     CURRENCY(tr("Währung"), Part.DATA), IMPORT(tr("Import und Sicherung"), Part.DATA), SYNC(tr("PC und Cloud"), Part.DATA),
-    IBKR("Interactive Brokers", Part.DATA), SOURCES(tr("Kursquellen"), Part.DATA),
+    IBKR("Interactive Brokers", Part.DATA), SOURCES(tr("Kursquellen"), Part.DATA), AI(tr("KI-Analyse"), Part.DATA),
     NOTES(tr("Benachrichtigungen"), Part.NOTES), LOCK(tr("App-Sperre"), Part.NOTES), WIDGETS("Widgets", Part.NOTES), DIAGNOSTICS(tr("Diagnose"), Part.NOTES);
 
     enum class Part(val title: String) { LOOK(tr("Aussehen")), DATA(tr("Depot und Daten")), NOTES(tr("Meldungen und Schutz")) }
 
     internal val icon: ImageVector get() = when (this) {
         HUB, DESIGN, WIDGETS -> TwIcons.Widget
-        START -> TwIcons.Chart
+        START, AI -> TwIcons.Chart
         PULS -> TwIcons.Watchlist
         LANGUAGE, SOURCES -> TwIcons.Globe
         CURRENCY -> TwIcons.Wallet
@@ -109,6 +109,7 @@ fun SettingsScreen(
                 SettingsPage.SYNC -> sync()
                 SettingsPage.IBKR -> Group(TwIcons.Link, "Interactive Brokers", tr("Trades, Cash und Positionen per Flex-Abfrage, nur lesend")) { ibkr() }
                 SettingsPage.SOURCES -> SourceSettings()
+                SettingsPage.AI -> AiSettings()
                 SettingsPage.NOTES -> {
                     NoteCheckGroup()
                     Spacer(Modifier.height(10.dp))
@@ -185,6 +186,7 @@ private fun SettingsHub(state: AppState, appLock: Boolean, ibkrOn: Boolean, last
                     SettingsPage.SYNC -> if (cloud.connected) tr("Verbunden") else onOff(store.syncDir.isNotEmpty())
                     SettingsPage.IBKR -> if (ibkrOn) tr("Verbunden") else tr("Aus")
                     SettingsPage.SOURCES -> "Yahoo"
+                    SettingsPage.AI -> "Gemini · Ollama"
                     SettingsPage.NOTES -> com.terminalwidget.core.NoteKind.entries.let { all -> tr("{0} von {1} an", all.size - store.notesOff.size, all.size) }
                     SettingsPage.LOCK -> onOff(appLock)
                     SettingsPage.WIDGETS -> widgets?.takeIf { it > 0 }?.let { tr("{0} aktiv", it) } ?: ""

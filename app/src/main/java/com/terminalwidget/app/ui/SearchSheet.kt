@@ -80,6 +80,7 @@ internal object SearchIndex {
         setting(tr("Gerät und Sync-Verlauf"), SettingsPage.SYNC, "gerätename protokoll history device name"),
         setting(tr("Desktop-Sync"), SettingsPage.SYNC, "ordner onedrive kopie folder pc"),
         setting("Interactive Brokers", SettingsPage.IBKR, "ibkr flex token broker"),
+        setting(tr("KI-Analyse"), SettingsPage.AI, "AI Gemini Nano Google Ollama API model KI intelligence strategy"),
         setting(tr("Datenquellen"), SettingsPage.SOURCES, "yahoo quelle api key source kurse"),
         setting(tr("Benachrichtigungen"), SettingsPage.NOTES, "notifications ton test zustellung sound"),
         setting(tr("Tagesbericht"), SettingsPage.NOTES, "morgens abends report uhrzeit time"),
