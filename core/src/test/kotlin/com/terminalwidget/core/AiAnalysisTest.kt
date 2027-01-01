@@ -75,7 +75,15 @@ class AiAnalysisTest {
         assertNull(AiAnalysis.bots(emptyList(), now * 1000))
         val bots = AiAnalysis.bots(listOf(TerminalInsights.Simulation("PRIVATE", 4.0, 0.1)), now * 1000)!!
         assertFalse(bots.prompt(true).contains("PRIVATE"))
-        assertTrue(bots.facts.toString().contains("netReturnSinceStartPct"))
+        assertFalse(bots.facts.toString().contains("4.0"))
+        assertNull(bots.checkedAnswer("Fees were 20%"))
+        val comparison = AiAnalysis.bots(listOf(
+            TerminalInsights.Simulation("First", 4.0, 0.1),
+            TerminalInsights.Simulation("Other", -1.0, 0.1)
+        ), now * 1000)!!.facts
+        assertEquals("""["A"]""", comparison["highestNetReturnSinceStart"].toString())
+        assertEquals("""["A","B"]""", comparison["lowestFeeRatioToStart"].toString())
+        assertEquals("""["B"]""", comparison["negativeNetReturn"].toString())
     }
 
     @Test fun newsIsDeduplicatedAndDoesNotIncludeLinksOrFutureClaims() {

@@ -11,7 +11,7 @@ class AiAnalysis private constructor(val task: Task, val facts: JsonObject) {
         STRATEGY("Suggest a conditional strategy to paper-test, what would invalidate it and one risk. No orders or price targets."),
         NEWS("Select the most informative passages from these reports."),
         PORTFOLIO("Explain concentration and daily risk for these anonymous long-only holdings excluding cash. Suggest a diversification check."),
-        BOTS("Compare the paper simulations by variant letter using net returns and fees. Periods may differ. Never infer annual returns, future performance or live execution.")
+        BOTS("Review simulated trading strategies. Explain how to compare their net returns fairly over the same market period and how to assess trading fees. The supplied groups are already calculated. Do not rank strategies or estimate amounts.")
     }
 
     val extractive get() = task == Task.NEWS
@@ -38,6 +38,7 @@ class AiAnalysis private constructor(val task: Task, val facts: JsonObject) {
     fun checkedAnswer(text: String): String? {
         if (text.contains("://")) return null
         if (!extractive) {
+            if (task == Task.BOTS) return text.takeUnless { numbers.containsMatchIn(it) }
             val known = numbers.findAll(facts.toString()).map { it.value }.toSet() +
                 if (task == Task.STOCK || task == Task.STRATEGY) setOf("10", "14", "20") else emptySet()
             return text.takeIf { numbers.findAll(it).all { match -> match.value.replace(',', '.') in known } }
@@ -117,19 +118,19 @@ class AiAnalysis private constructor(val task: Task, val facts: JsonObject) {
         }
 
         fun bots(rows: List<TerminalInsights.Simulation>, atMillis: Long): AiAnalysis? {
-            val valid = rows.filter { it.result.isFinite() && it.feesPct.isFinite() }.take(12)
-            if (valid.isEmpty() || atMillis <= 0) return null
+            val valid = rows.take(12)
+            if (valid.isEmpty() || atMillis <= 0 || valid.any { !it.result.isFinite() || !it.feesPct.isFinite() }) return null
+            val bestReturn = valid.maxOf { it.result }
+            val lowestFee = valid.minOf { it.feesPct }
+            fun variants(include: (TerminalInsights.Simulation) -> Boolean) = buildJsonArray {
+                valid.forEachIndexed { index, row -> if (include(row)) add(('A' + index).toString()) }
+            }
             return AiAnalysis(Task.BOTS, buildJsonObject {
                 put("snapshotUTC", stamp(atMillis / 1000))
-                putJsonArray("simulations") {
-                    valid.forEachIndexed { index, row ->
-                        addJsonObject {
-                            put("variant", ('A' + index).toString())
-                            put("netReturnSinceStartPct", number(row.result))
-                            put("feesPctOfStart", number(row.feesPct))
-                        }
-                    }
-                }
+                put("variants", variants { true })
+                put("highestNetReturnSinceStart", variants { it.result == bestReturn })
+                put("lowestFeeRatioToStart", variants { it.feesPct == lowestFee })
+                put("negativeNetReturn", variants { it.result < 0 })
             })
         }
     }
