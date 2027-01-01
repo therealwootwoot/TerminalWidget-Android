@@ -21,4 +21,8 @@
     <string name="shortcut_alerts_long">Open alerts</string>
     <string name="shortcut_booking">Transaction</string>
     <string name="shortcut_booking_long">Record a transaction</string>
+    <string name="movers_widget_name">Terminal Movers</string>
+    <string name="movers_widget_description">Gainers and losers from the widget list</string>
+    <string name="favorites_widget_name">Terminal Favorites</string>
+    <string name="favorites_widget_description">Prices for your favorites</string>
 </resources>

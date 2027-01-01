@@ -38,6 +38,8 @@ internal fun WidgetSettings() {
                     supportingText = { Text(if (!valid) tr("Bis zu 8 Yahoo-Symbole, z. B. AAPL, ^GDAXI")
                         else when (kind) {
                             WidgetKind.DEPOT, WidgetKind.REPORT -> tr("Filter für Einzelwerte. Depotsummen bleiben vollständig.")
+                            WidgetKind.MOVERS -> tr("Leer für Widget-Liste · nach Tagesänderung")
+                            WidgetKind.FAVORITES -> tr("Leer für Favoriten")
                             WidgetKind.ALERTS -> tr("Filter für Alarme")
                             else -> tr("Bis zu 8 Yahoo-Symbole in Anzeigereihenfolge")
                         }) })

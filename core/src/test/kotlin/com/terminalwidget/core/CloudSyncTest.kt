@@ -49,6 +49,23 @@ class CloudSyncTest {
     private val local = Local(extra)
     private val cycle = CloudCycle(server, local, "main")
 
+    @Test fun cachedDesktopTracksOnlyConfirmedRevisions() {
+        val remote = Server()
+        val cached = CachedRevisions(remote)
+        assertNull(cached.snapshot())
+        cached.read(revision)
+        assertEquals(revision to fixture, cached.snapshot())
+        val patched = doc.patch(extra)
+        remote.conflict = true
+        assertFailsWith<SyncFailure> { cached.append(revision.number, patched) }
+        assertEquals(revision to fixture, cached.snapshot())
+        remote.conflict = false
+        cached.append(revision.number, patched)
+        assertEquals(remote.head()!! to patched, cached.snapshot())
+        val (head, text) = cached.snapshot()!!
+        assertEquals(head, DesktopView.read(text, head).revision)
+    }
+
     @Test fun desktopRoundTripPreservesUnmappedFields() {
         val edited = extra.with("transactions", doc.data["transactions"].toString().replace("20.0", "24.0"))
             .with("alerts", doc.data["alerts"].toString().replace("40.0", "41.0"))

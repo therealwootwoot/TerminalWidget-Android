@@ -46,6 +46,28 @@
                 android:resource="@xml/market_widget_info" />
         </receiver>
         <receiver
+            android:name=".widget.FavoritesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/favorites_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/favorites_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.MoversWidgetReceiver"
+            android:exported="true"
+            android:label="@string/movers_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/movers_widget_info" />
+        </receiver>
+        <receiver
             android:name=".widget.TickerWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_name">

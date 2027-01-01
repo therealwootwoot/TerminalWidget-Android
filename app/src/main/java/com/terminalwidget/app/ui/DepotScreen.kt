@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.terminalwidget.app.AppState
 import com.terminalwidget.core.Fmt
+import com.terminalwidget.core.TerminalInsights
 import com.terminalwidget.core.PositionValue
 import com.terminalwidget.core.Position
 import com.terminalwidget.core.Yahoo
@@ -106,7 +107,7 @@ fun DepotScreen(
         item {
             TwCard(Modifier.padding(top = 16.dp)) {
                 Row {
-                    Stat(tr("Gesamt G/V"), signedMoneyText(sum.pnl, sum.base), Modifier.weight(1f), TwColors.forChange(sum.pnl))
+                    Stat(tr("Offener G/V"), if (sum.incomplete == 0) signedMoneyText(sum.pnl, sum.base) else "–", Modifier.weight(1f), TwColors.forChange(sum.pnl))
                     Stat(tr("Rendite"), sum.pnlPct?.let { signedPct(it) } ?: "–", Modifier.weight(1f), TwColors.forChange(sum.pnlPct))
                 }
                 Spacer(Modifier.height(14.dp))
@@ -124,6 +125,18 @@ fun DepotScreen(
                     Spacer(Modifier.height(14.dp))
                     Stat(tr("Depot + Cash"), pMoney(sum.marketValue + cashBase, sum.base))
                 }
+                val income = remember(state.transactions, state.fx, state.base) {
+                    TerminalInsights.income(state.transactions, state.fx, state.base)
+                }
+                if (state.transactions.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Row {
+                        Stat(tr("Realisiert"), income.realized?.let { signedMoneyText(it, sum.base) } ?: "–", Modifier.weight(1f))
+                        Stat(tr("Nettodividenden"), income.dividends?.let { pMoney(it, sum.base) } ?: "–", Modifier.weight(1f))
+                    }
+                    Text(tr("Alle Buchungen · heutige Wechselkurse · – bei fehlender Buchung oder Währung"),
+                        style = TwType.Caption, color = TwColors.Muted)
+                }
                 // allocation: the same colour per ticker as the avatars below
                 val parts = byValue.mapNotNull { v -> v.marketValue?.let { TwColors.forKey(v.position.ticker) to it } } +
                     listOfNotNull(cashBase?.takeIf { it > 0 }?.let { TwColors.Faint to it })
@@ -134,6 +147,26 @@ fun DepotScreen(
                 if (sum.incomplete > 0) {
                     Spacer(Modifier.height(12.dp))
                     Text(tr("{0} Position(en) ohne Kurs oder Wechselkurs, nicht in der Summe.", sum.incomplete), style = TwType.Caption, color = TwColors.Warn)
+                }
+            }
+        }
+        item {
+            val risk = TerminalInsights.exposure(sum, System.currentTimeMillis() / 1000)
+            TwCard(Modifier.padding(top = Display.style.gap)) {
+                Text(tr("Risikomonitor"), style = TwType.BodyStrong)
+                if (risk == null) Text(tr("Vollständige Kurse der letzten 24 Stunden erforderlich."), style = TwType.Caption, color = TwColors.Muted)
+                else {
+                    Text(tr("Größtes Gewicht · {0}   {1} %", risk.symbol, Fmt.number(risk.weight, 1)),
+                        style = TwType.Label, color = if (risk.concentrated) TwColors.Warn else TwColors.Text)
+                    Text(tr("Heute") + "  " + (risk.day?.let { signedPct(it) } ?: "–"),
+                        style = TwType.Label, color = if (risk.falling) TwColors.Warn else TwColors.Muted)
+                }
+                if (state.activeDepot == com.terminalwidget.app.data.Store.HOME) {
+                    var enabled by remember { mutableStateOf(prefs.getBoolean("risk_notify", false)) }
+                    SwitchRow(tr("Risikowarnungen"), enabled, tr("Hauptdepot ohne Cash · ab 25 % Gewicht oder 3 % Tagesverlust · höchstens einmal täglich über Kursalarme.")) {
+                        enabled = it
+                        prefs.edit().putBoolean("risk_notify", it).apply()
+                    }
                 }
             }
         }

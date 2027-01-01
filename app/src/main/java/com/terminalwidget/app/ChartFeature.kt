@@ -1,7 +1,7 @@
 package com.terminalwidget.app
 
 import com.terminalwidget.core.tr
-import com.terminalwidget.app.data.YahooClient
+import com.terminalwidget.app.data.ChartCache
 import com.terminalwidget.core.ChartOptions
 import com.terminalwidget.core.Charts
 import com.terminalwidget.core.Timeframe
@@ -22,12 +22,16 @@ class ChartFeature(vm: AppViewModel) : Feature(vm) {
     internal val _chart = MutableStateFlow(ChartState(timeframe = store.timeframe, options = store.chartOptions, compareList = store.compare))
     val chart: StateFlow<ChartState> = _chart.asStateFlow()
     private var chartJob: Job? = null
+    private var generation = 0L
+    private val cache by lazy { ChartCache(getApplication()) }
 
     fun setChartOptions(o: ChartOptions) {
-        val reload = o.showExtended != _chart.value.options.showExtended
+        val current = _chart.value
+        val reload = Yahoo.chartUrl(current.symbol, current.timeframe, o.showExtended) !=
+            Yahoo.chartUrl(current.symbol, current.timeframe, current.options.showExtended)
         store.chartOptions = o
         _chart.update { it.copy(options = o) }
-        if (reload && _chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol)
+        if (reload && _chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol, reset = true)
     }
 
     private var chartLive: Job? = null
@@ -44,35 +48,48 @@ class ChartFeature(vm: AppViewModel) : Feature(vm) {
                 delay(com.terminalwidget.core.Freshness.chartReloadSeconds(c.timeframe) * 1000L)
                 val now = _chart.value
                 if (now.symbol.isEmpty() || now.loading || now.symbol != c.symbol || now.timeframe != c.timeframe) continue
-                val r = runCatching { YahooClient.chart(now.symbol, now.timeframe, now.options.showExtended) }.getOrNull() ?: continue
-                _chart.update { cur -> if (cur.symbol == now.symbol && cur.timeframe == now.timeframe && !cur.loading && cur.options.showExtended == now.options.showExtended) cur.copy(series = r, error = null) else cur }
+                load(now, refresh = true)
             }
         }
     }
 
     fun stopChartLive() { chartLive?.cancel(); chartLive = null }
 
-    fun openChart(symbol: String, tf: Timeframe = _chart.value.timeframe) {
+    fun openChart(symbol: String, tf: Timeframe = _chart.value.timeframe, reset: Boolean = false, reuse: Boolean = false) {
         chartJob?.cancel()
-        store.timeframe = tf
-        val keep = if (_chart.value.symbol == symbol && _chart.value.timeframe == tf) _chart.value.series else null
-        val opts = _chart.value.options
-        val cmpList = store.compare
-        val keepCmp = if (_chart.value.timeframe == tf) _chart.value.compare.filterKeys { it in cmpList && it != symbol } else emptyMap()
-        _chart.value = ChartState(symbol, tf, keep, loading = true, options = opts, compareList = cmpList, compare = keepCmp)
-        chartJob = viewModelScope.launch {
-            val main = async { runCatching { YahooClient.chart(symbol, tf, opts.showExtended) } }
-            val cmp = cmpList.filter { it != symbol }.map { c -> async { c to runCatching { YahooClient.chart(c, tf, false) }.getOrNull() } }
-            val r = main.await()
-            val got = cmp.awaitAll().mapNotNull { (c, s) -> s?.let { c to it } }.toMap()
-            _chart.update {
-                it.copy(
-                    series = r.getOrNull() ?: it.series,
-                    loading = false,
-                    error = if (r.getOrNull() == null) tr("Chart konnte nicht geladen werden") else null,
-                    compare = it.compare + got,
-                )
-            }
+        generation++
+        if (store.timeframe != tf) store.timeframe = tf
+        val old = _chart.value
+        val keep = old.series.takeIf { !reset && old.symbol == symbol && old.timeframe == tf }
+        val list = store.compare
+        val compare = if (old.timeframe == tf) old.compare.filterKeys { it in list && it != symbol } else emptyMap()
+        val next = ChartState(symbol, tf, keep, loading = true, options = old.options, compareList = list, compare = compare)
+        _chart.value = next
+        chartJob = viewModelScope.launch { load(next, refresh = !reuse) }
+    }
+
+    private suspend fun load(request: ChartState, refresh: Boolean) = kotlinx.coroutines.coroutineScope {
+        val tf = request.timeframe
+        val ticket = generation
+        fun matches(c: ChartState) = ticket == generation && c.symbol == request.symbol && c.timeframe == tf &&
+            c.compareList == request.compareList
+        val comparisons = request.compareList.filter { it != request.symbol }.map { symbol ->
+            async { symbol to cache.load(symbol, tf, extended = false, force = false) }
+        }
+        val main = cache.load(request.symbol, tf, request.options.showExtended, refresh)
+        _chart.update { current ->
+            if (!matches(current)) current else current.copy(
+                series = main?.series ?: current.series, loading = false,
+                error = when {
+                    main == null -> tr("Chart konnte nicht geladen werden")
+                    main.saved -> tr("Gespeicherter Chart · Aktualisierung fehlgeschlagen")
+                    else -> null
+                })
+        }
+        if (comparisons.isNotEmpty()) {
+            val result = comparisons.awaitAll()
+            val valid = result.mapNotNull { (symbol, entry) -> entry?.takeUnless { it.saved }?.let { symbol to it.series } }.toMap()
+            _chart.update { current -> if (matches(current)) current.copy(compare = valid) else current }
         }
     }
 
@@ -85,7 +102,7 @@ class ChartFeature(vm: AppViewModel) : Feature(vm) {
         }
         store.compare = list
         _chart.update { it.copy(compareList = list) }
-        if (_chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol)
+        if (_chart.value.symbol.isNotEmpty()) openChart(_chart.value.symbol, reuse = true)
     }
 
     /** Chart over the whole screen (landscape, system bars hidden). */

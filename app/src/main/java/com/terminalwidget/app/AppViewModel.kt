@@ -446,10 +446,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun search(query: String) {
         searchJob?.cancel()
-        if (query.trim().length < 1) { _search.value = emptyList(); return }
+        val term = query.trim()
+        if (term.isEmpty()) { _search.value = emptyList(); return }
+        val local = _state.value.quotes.values.filter {
+            it.symbol.contains(term, true) || it.name.contains(term, true)
+        }.sortedByDescending { it.symbol.startsWith(term, true) }.take(10)
+            .map { SearchHit(it.symbol, it.name, it.exchange, it.source) }
+        _search.value = local
         searchJob = viewModelScope.launch {
             delay(300)
-            _search.value = runCatching { YahooClient.search(query) }.getOrDefault(emptyList())
+            val remote = runCatching { YahooClient.search(term) }.getOrDefault(emptyList())
+            if (isActive) _search.value = (local + remote).distinctBy { it.symbol }
+                .sortedByDescending { it.symbol.equals(term, true) }
         }
     }
 

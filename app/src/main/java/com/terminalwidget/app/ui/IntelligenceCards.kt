@@ -64,7 +64,7 @@ internal fun RiskComparison(matrix: Risk.Matrix, stats: Risk.Stats, benchmark: S
 @Composable
 internal fun TechnicalCard(model: ChartModel, comparisons: List<String>) {
     val reading = remember(model) { TrendStudy.evaluate(model.bars, Instant.now().epochSecond) }
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(Display.style.expert) { mutableStateOf(Display.style.expert) }
     TwCard(Modifier.padding(top = 12.dp), onClick = { expanded = !expanded }) {
         if (reading == null) {
             Text(tr("Trend"), style = TwType.Label, color = TwColors.Muted)
@@ -90,6 +90,8 @@ internal fun TechnicalCard(model: ChartModel, comparisons: List<String>) {
                     style = TwType.Label)
                 Text(tr("Je ±1 für Kurs über/unter EMA, positives/negatives Momentum und RSI über 55/unter 45. Sonst 0."),
                     style = TwType.Caption, color = TwColors.Muted)
+                Text(TerminalInsights.strategy(reading), style = TwType.BodyStrong, color = TwColors.Accent)
+                Text(Signals.DISCLAIMER, style = TwType.Caption, color = TwColors.Muted)
                 Stat("EMA 20", Fmt.price(reading.ema))
                 Stat("Momentum 10", signedPct(reading.momentum))
                 Stat("RSI 14", reading.rsi?.let { Fmt.number(it) } ?: "–")

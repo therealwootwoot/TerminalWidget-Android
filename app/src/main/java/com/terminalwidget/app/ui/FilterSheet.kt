@@ -18,18 +18,20 @@ internal fun FilterSheet(initial: CustomScreen, apply: (CustomScreen) -> Unit, c
     val prefs = remember(context) { context.getSharedPreferences("screeners", 0) }
     var presets by remember { mutableStateOf(prefs.all.keys.sorted()) }
     var name by remember { mutableStateOf("") }
-    val labels = listOf(tr("Tag mindestens (%)"), tr("RSI höchstens"), tr("Relatives Volumen mindestens"), tr("Mindestkurs in Kurswährung"))
-    fun fields(filter: CustomScreen) = listOf(filter.minChange, filter.maxRsi, filter.minVolume, filter.minPrice)
+    val labels = listOf(tr("Tag mindestens (%)"), tr("RSI höchstens"), tr("Relatives Volumen mindestens"), tr("Mindestkurs in Kurswährung"), tr("Tag höchstens (%)"), tr("RSI mindestens"))
+    fun fields(filter: CustomScreen) = listOf(filter.minChange, filter.maxRsi, filter.minVolume, filter.minPrice, filter.maxChange, filter.minRsi)
         .map { it?.toString().orEmpty() }
     var values by remember { mutableStateOf(fields(initial)) }
     var sort by remember { mutableStateOf(initial.sort) }
     var desc by remember { mutableStateOf(initial.descending) }
     val numbers = values.map { Fmt.input(it)?.takeIf(Double::isFinite) }
     fun valid(i: Int) = values[i].isBlank() || numbers[i]?.let {
-        when (i) { 1 -> it in 0.0..100.0; 2, 3 -> it >= 0; else -> true }
+        when (i) { 1, 5 -> it in 0.0..100.0; 2, 3 -> it >= 0; else -> true }
     } == true
-    val ready = labels.indices.all(::valid)
-    val result = CustomScreen(numbers[0], numbers[1], numbers[2], numbers[3], sort, desc)
+    fun ordered(min: Int, max: Int) = numbers[min] == null || numbers[max] == null || numbers[min]!! <= numbers[max]!!
+    val rangeOk = ordered(0, 4) && ordered(5, 1)
+    val ready = labels.indices.all(::valid) && rangeOk
+    val result = CustomScreen(numbers[0], numbers[1], numbers[2], numbers[3], sort, desc, numbers[4], numbers[5])
     TwSheet(onDismissRequest = close, title = { Text(tr("Eigener Screener")) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (presets.isNotEmpty()) {
@@ -47,13 +49,14 @@ internal fun FilterSheet(initial: CustomScreen, apply: (CustomScreen) -> Unit, c
                 }
             }
             Text(tr("Leere Felder ignorieren. Fehlende Kennzahlen erfüllen keinen gesetzten Filter."), style = TwType.Caption)
+            if (!rangeOk) Text(tr("Minimum über Maximum"), color = TwColors.Warn)
             labels.forEachIndexed { index, label ->
                 OutlinedTextField(values[index], { v -> values = values.toMutableList().apply { set(index, v) } },
                     Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, isError = !valid(index))
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("", "Ticker", tr("Tag %"), tr("Kurs"), "RSI", "Gap", "52W-H").forEach { column ->
-                    Chip(column.ifEmpty { tr("Listenfolge") }, column == sort) { sort = column }
+                listOf("", "Ticker", "Tag %", "Kurs", "RSI", "Gap", "52W-H").forEach { column ->
+                    Chip(tr(column).ifEmpty { tr("Listenfolge") }, column == sort) { sort = column }
                 }
             }
             if (sort.isNotEmpty()) Segmented(listOf(tr("Aufsteigend"), tr("Absteigend")), if (desc) 1 else 0, { desc = it == 1 })

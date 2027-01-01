@@ -119,7 +119,12 @@ object TwFonts {
     private val outfit = family(R.font.outfit_regular, R.font.outfit_medium, R.font.outfit_semibold)
     private val news = family(R.font.news_regular, R.font.news_medium, R.font.news_semibold)
     private val mono = family(R.font.mono_regular, R.font.mono_medium, R.font.mono_semibold)
-    val Text: FontFamily get() = when (TwColors.shade) { 1, 3 -> outfit; 8 -> news; 9 -> mono; else -> inter }
+    val Text: FontFamily get() = when (Display.style.font) {
+        1 -> inter
+        2 -> news
+        3 -> mono
+        else -> when (TwColors.shade) { 1, 3 -> outfit; 8 -> news; 9 -> mono; else -> inter }
+    }
     val Num: FontFamily get() = Text
     const val FEATURES = "tnum, lnum, cv11"
 }

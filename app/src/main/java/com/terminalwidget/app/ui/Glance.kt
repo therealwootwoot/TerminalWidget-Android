@@ -20,7 +20,7 @@ import java.time.LocalDate
 
 /** The short start page: Puls with a word for the day, what is going on, the depot and the whole watchlist. */
 @Composable
-internal fun Glance(state: AppState, vm: AppViewModel, open: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
+internal fun Glance(state: AppState, vm: AppViewModel, open: (String) -> Unit, quick: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
     val context = LocalContext.current
     val style = Display.style
     val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -28,6 +28,7 @@ internal fun Glance(state: AppState, vm: AppViewModel, open: (String) -> Unit, n
         LazyVerticalGrid(GridCells.Adaptive(320.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             item(span = whole) { DayHeader(state) }
+            item(span = whole) { QuickAccess(state, open, quick) }
             item(span = whole) { WhatsUp(state, open) }
             item(span = whole) { WeekCard(state, Modifier.padding(top = style.gap)) }
             item(span = whole) {

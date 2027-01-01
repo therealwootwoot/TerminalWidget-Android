@@ -2,6 +2,8 @@ package com.terminalwidget.app.data
 
 import android.content.Context
 import com.terminalwidget.core.AlertContext
+import com.terminalwidget.core.TerminalInsights
+import com.terminalwidget.core.tr
 import com.terminalwidget.core.AlertHit
 import com.terminalwidget.core.AlertKind
 import com.terminalwidget.core.FxRates
@@ -37,13 +39,15 @@ object Repository {
         val symbols = (store.allWatchlistSymbols() + positions.map { it.ticker } + alertTickers).distinct()
         // Extra widget tickers use the same bounded quote batch, never the events or ledger inputs.
         val widgets = com.terminalwidget.app.widget.WidgetOptions.requests(context)
-        val requested = (symbols + widgets.map { it.first }).distinct()
+        val ui = context.getSharedPreferences("tw_ui", 0)
+        val favorites = ui.getString("favorites", null).orEmpty().split(',').filter { it.isNotBlank() }
+        val requested = (symbols + favorites + widgets.map { it.first }).distinct()
         val full = symbols.toSet() + widgets.filter { it.second }.map { it.first }
         val old = store.quotes
         val failed = ArrayList<String>()
 
         // Preserve full OHLCV for watchlists, positions and alert checks. Widget-only rows use spark batches.
-        val stories = context.getSharedPreferences("tw_ui", 0).getBoolean("week_story", true)
+        val stories = ui.getBoolean("week_story", true)
         val ranges = java.util.concurrent.ConcurrentHashMap<String, List<com.terminalwidget.core.DayRange>>()
         val fresh = MarketGateway.load(context, requested, full, force = true) { series ->
             if (stories) runCatching { ranges[series.symbol] = com.terminalwidget.core.storyRanges(series) }
@@ -107,6 +111,23 @@ object Repository {
             alertContext(a, quotes, live, fx, current, summary, cross, targets, others)
         }
         hits.forEach { Notifier.alert(context, it) }
+        if (summary != null && ui.getBoolean("risk_notify", false) && ui.getString("risk_day", null) != today) {
+            val risk = TerminalInsights.exposure(summary, now / 1000)
+            if (risk?.warning == true) {
+                val reasons = listOfNotNull(
+                    tr("Einzelgewicht ab 25 %").takeIf { risk.concentrated },
+                    tr("Tagesverlust ab 3 %").takeIf { risk.falling },
+                )
+                Notifier.post(context, com.terminalwidget.core.NoteKind.ALERTS, 9310, tr("Risikowarnung · Hauptdepot")) {
+                    setContentText(reasons.joinToString(" · "))
+                    setSilent(com.terminalwidget.core.QuietHours.isQuiet(store.quietHours, now))
+                    setContentIntent(Notifier.open(context, "depot:"))
+                    addAction(Notifier.openButton(context, tr("Depot"), "depot:", 9310))
+                    addAction(Notifier.openButton(context, tr("Risiko"), "mainRisk", 9310))
+                }
+                ui.edit().putString("risk_day", today).apply()
+            }
+        }
         if (stories && ranges.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             // An optional cache failure must never affect refresh, alerts or sync.
             runCatching { WeekPrices.update(context, symbols.toSet(), ranges) }
@@ -129,7 +150,7 @@ object Repository {
         val cur = a.currency.uppercase()
         if (a.kind.portfolio) {
             val s = summary ?: return null
-            return AlertContext(pfValue = fx.convert(s.marketValue, s.base, cur), pfDayPct = s.dayPct)
+            return AlertContext(pfValue = fx.convert(s.marketValue, s.base, cur), pfDayPct = s.dayPct.takeIf { s.positions.all { v -> v.dayPnl != null } })
         }
         if (a.ticker !in live) return null
         val q = quotes[a.ticker] ?: return null

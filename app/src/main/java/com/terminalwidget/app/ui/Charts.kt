@@ -674,7 +674,7 @@ private fun timeFormat(tf: Timeframe): DateTimeFormatter = com.terminalwidget.co
         Timeframe.D1 -> "HH:mm"
         Timeframe.D5 -> "EE HH:mm"
         Timeframe.M1, Timeframe.M3 -> "dd.MM."
-        Timeframe.M6, Timeframe.Y1 -> "MMM yy"
+        Timeframe.M6, Timeframe.Y1, Timeframe.Y2, Timeframe.Y3 -> "MMM yy"
         Timeframe.Y5 -> "yyyy"
     },
 )

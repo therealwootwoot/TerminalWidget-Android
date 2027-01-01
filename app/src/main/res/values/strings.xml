@@ -21,4 +21,8 @@
     <string name="shortcut_alerts_long">Alarme öffnen</string>
     <string name="shortcut_booking">Buchung</string>
     <string name="shortcut_booking_long">Buchung erfassen</string>
+    <string name="movers_widget_name">Terminal Bewegungen</string>
+    <string name="movers_widget_description">Gewinner und Verlierer der Widget-Liste</string>
+    <string name="favorites_widget_name">Terminal Favoriten</string>
+    <string name="favorites_widget_description">Kurse deiner Favoriten</string>
 </resources>

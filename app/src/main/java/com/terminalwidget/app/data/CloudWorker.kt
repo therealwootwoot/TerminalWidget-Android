@@ -23,6 +23,7 @@ object CloudManager {
     val status = MutableStateFlow(CloudStatus())
     val installed = MutableStateFlow(0L)
     private const val PERIODIC = "widget-cloud-periodic"
+    private const val EDIT = "widget-cloud-edit"
     private const val START = "widget-cloud-start"
     private val network by lazy { Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build() }
 
@@ -73,14 +74,7 @@ object CloudManager {
                 val file = desktopFile(context)
                 val document = if (saved?.second?.revision == head) String(file.readFully()).substringAfter('\n') else server.read(head)
                 val view = DesktopView.read(document, head)
-                val stream = file.startWrite()
-                try {
-                    stream.write("${server.account} ${head.number} ${head.checksum} $now\n$document".toByteArray())
-                    file.finishWrite(stream)
-                } catch (e: Exception) {
-                    file.failWrite(stream)
-                    throw e
-                }
+                saveDesktop(context, server.account, head, now, document)
                 Desktop(view, now)
             } catch (e: CancellationException) {
                 throw e
@@ -91,6 +85,19 @@ object CloudManager {
             } catch (_: Exception) {
                 offline.copy(error = tr("Desktop-Stand nicht lesbar. Prüfsumme oder Schema 43 passt nicht."))
             }
+        }
+    }
+
+    private fun saveDesktop(context: Context, account: String, head: Revision, now: Long, document: String) {
+        check(Store(context).prefs.getString("cloud.account", null) == account)
+        val file = desktopFile(context)
+        val stream = file.startWrite()
+        try {
+            stream.write("${account} ${head.number} ${head.checksum} $now\n$document".toByteArray())
+            file.finishWrite(stream)
+        } catch (e: Exception) {
+            file.failWrite(stream)
+            throw e
         }
     }
 
@@ -110,10 +117,27 @@ object CloudManager {
         manager.enqueueUniqueWork(START, ExistingWorkPolicy.KEEP, once)
     }
 
+    /** Coalesce a burst of local changes. Offline work remains constrained until connected.
+     * Periodic work is still the fallback for a process exit or an edit during a sync. */
+    fun afterEdit(context: Context) {
+        val work = OneTimeWorkRequestBuilder<CloudWorker>().setConstraints(network)
+            .addTag(EDIT).setInitialDelay(20, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(EDIT, ExistingWorkPolicy.KEEP, work)
+    }
+
+    fun pendingEdit(context: Context, tags: Set<String>): Boolean {
+        if (EDIT !in tags) return true
+        val store = Store(context)
+        return Dataset.entries.any { store.prefs.getBoolean("cloud.pending.$it", false) } ||
+            store.pendingDepots().isNotEmpty()
+    }
+
     private fun cancel(context: Context) {
         val manager = WorkManager.getInstance(context)
         manager.cancelUniqueWork(PERIODIC)
         manager.cancelUniqueWork(START)
+        manager.cancelUniqueWork(EDIT)
     }
 
     suspend fun automatic(context: Context, enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -195,7 +219,16 @@ object CloudManager {
         if (preview) status.value = status.value.copy(message = tr("Cloud und lokale Bereiche werden verglichen …"))
         val run = DepotSync(context, server, server.account, server.depot)
         try {
-            return run.run(preview, approval, auto)
+            val plan = run.run(preview, approval, auto)
+            // Desktop-only simulator results may have changed even if the mobile datasets did not.
+            // Verify before replacing the offline view. Cache failures never roll back a completed sync.
+            if (plan == null) run.desktopSnapshot()?.let { (revision, document) ->
+                runCatching {
+                    DesktopView.read(document, revision)
+                    saveDesktop(context, server.account, revision, System.currentTimeMillis(), document)
+                }
+            }
+            return plan
         } finally {
             depotNote = run.problems.joinToString(" ")
             sent = run.up.toList(); received = run.down.toList()
@@ -254,6 +287,7 @@ object CloudManager {
 
 class CloudWorker(context: Context, params: WorkerParameters) : MeasuredWorker(context, params) {
     override suspend fun work(): Result {
+        if (!CloudManager.pendingEdit(applicationContext, tags)) return Result.success()
         val retry = CloudManager.sync(applicationContext, background = true)
         return if (retry && runAttemptCount < 5) Result.retry() else Result.success()
     }

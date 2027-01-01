@@ -91,6 +91,8 @@ enum class Timeframe(val label: String, val range: String, val interval: String,
     M3("3M", "3mo", "1d", "1y", 92),
     M6("6M", "6mo", "1d", "2y", 183),
     Y1(tr("1J"), "1y", "1d", "2y", 365),
+    Y2(tr("2J"), "2y", "1d", "5y", 731),
+    Y3(tr("3J"), "3y", "1wk", "5y", 1096),
     Y5(tr("5J"), "5y", "1wk", "10y", 1826);
 
     val intraday: Boolean get() = this == D1 || this == D5 || this == M1

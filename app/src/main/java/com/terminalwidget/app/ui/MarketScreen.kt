@@ -78,6 +78,21 @@ fun MarketScreen(quotes: Map<String, Quote>, loading: Boolean, updated: Long, on
                 Text(stamp, style = TwType.Caption, color = if (updated > 0) TwColors.Muted else TwColors.Warn)
             }
         }
+        item(key = "leaders") {
+            val ranked = androidx.compose.runtime.remember(quotes, updated) {
+                com.terminalwidget.core.TerminalInsights.movers(Markets.symbols.mapNotNull(quotes::get), System.currentTimeMillis() / 1000, 0)
+            }
+            SectionHeader(tr("Gewinner und Verlierer"))
+            TwCard {
+                Text(tr("Aus der Marktübersicht · Tagesänderung · max. 24 h"), style = TwType.Caption, color = TwColors.Muted)
+                for (sign in listOf(1, -1)) {
+                    val rows = ranked.filter { sign * it.changePct!! > 0 }.take(3)
+                    Text(if (sign > 0) tr("Gewinner") else tr("Verlierer"), Modifier.padding(top = 8.dp), style = TwType.Label)
+                    if (rows.isEmpty()) Text(tr("Keine passenden Kurse"), style = TwType.Caption, color = TwColors.Muted)
+                    rows.forEach { QuoteRow(it.symbol, it, onOpen) }
+                }
+            }
+        }
         item(key = "heatmap") {
             SectionHeader(tr("Heatmap · Indizes nach Tagesänderung"))
             Text(tr("Yahoo Finance · Marktzeit in lokaler Zeitzone"), style = TwType.Caption, color = TwColors.Muted)

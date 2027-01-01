@@ -293,6 +293,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     LaunchedEffect(requestedTab) {
         if (requestedTab == "watchlist") { tab = Tab.Watchlist; detail = null }
         if (requestedTab == "market") { tab = Tab.Market; page = 0; detail = null }
+        if (requestedTab == "newAlert") { tab = Tab.Alerts; detail = null; alertEdit = AlertTarget(null, null) }
         if (requestedTab == "alerts") { tab = Tab.Alerts; detail = null }
         if (requestedTab == "events") { tab = Tab.Market; page = 1; detail = null }
         if (requestedTab == "backup") { tab = Tab.Settings; settingsPage = SettingsPage.IMPORT; detail = null }
@@ -305,6 +306,12 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
         }
         requestedTab?.takeIf { it.startsWith("chart:") }?.removePrefix("chart:")?.takeIf { it.isNotBlank() }?.let { detail = it }
         if (requestedTab == com.terminalwidget.app.data.IbkrSync.TAB) { tab = Tab.Settings; settingsPage = SettingsPage.IBKR; detail = null; vm.broker.ibkrOpenPending() }
+        if (requestedTab == "mainRisk") {
+            vm.switchDepot(com.terminalwidget.app.data.Store.HOME)
+            tab = Tab.Depot
+            depotSection = DepotSection.Risk
+            detail = null
+        }
         if (requestedTab == "home") { tab = Tab.Dashboard; detail = null }
         if (requestedTab == "economy") { tab = Tab.Market; page = 2; detail = null }
         val settingsTarget = when (requestedTab) { "sync" -> SettingsPage.SYNC; "notes" -> SettingsPage.NOTES; else -> requestedTab?.takeIf { it.startsWith("settings:") }?.substringAfter(':')?.let { com.terminalwidget.app.ui.settingsPage(it) } }
@@ -379,9 +386,11 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
     androidx.compose.animation.Crossfade(searching, animationSpec = tween(200), label = "search") { finding ->
     if (finding) com.terminalwidget.app.ui.SearchScreen(state, onClose = { searching = false }, onOpen = { openTab.value = it }, onOnline = { searching = false; adding = true })
     else holder.SaveableStateProvider("app") { BoxWithConstraints(Modifier.fillMaxSize().backdrop().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        val order = Display.style.navigation
+        val nav = remember(order) { order.map { NavItems[it.ordinal] } }
         val rail = (maxWidth >= 680.dp || (maxHeight < 480.dp && maxWidth >= 560.dp)) && detail == null
         Row(Modifier.fillMaxSize()) {
-            if (rail) com.terminalwidget.app.ui.SideBar(tab.ordinal, NavItems) { tab = Tab.entries[it] }
+            if (rail) com.terminalwidget.app.ui.SideBar(order.indexOf(tab), nav) { tab = order[it] }
             Scaffold(
                 modifier = Modifier.weight(1f).navigationBarsPadding(),
                 containerColor = com.terminalwidget.app.ui.pageColor, contentColor = TwColors.Text,
@@ -413,7 +422,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                 } },
                 bottomBar = {
                     AnimatedVisibility(detail == null && !rail, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                        BottomBar(tab.ordinal, NavItems) { tab = Tab.entries[it] }
+                        BottomBar(order.indexOf(tab), nav) { tab = order[it] }
                     }
                 },
             ) { pad ->
@@ -448,7 +457,7 @@ internal fun App(vm: AppViewModel, openTab: MutableStateFlow<String?>) {
                             onAlertAt = { condition, price, currency -> vm.saveAlert(Alert(java.util.UUID.randomUUID().toString(), sc.symbol, condition, price, currency)); vm.say(tr("Alarm gesetzt")) },
                         )
                         is Screen.TabScreen -> when (sc.tab) {
-                            Tab.Dashboard -> com.terminalwidget.app.ui.Dashboard(state, vm, { detail = it }) { target, secondary ->
+                            Tab.Dashboard -> com.terminalwidget.app.ui.Dashboard(state, vm, { detail = it }, quick = { openTab.value = it }) { target, secondary ->
                                 if (target == Tab.Market) page = if (secondary) 1 else 0
                                 if (target == Tab.Settings) { beforeSettings = tab; settingsPage = SettingsPage.SYNC }
                                 if (target == Tab.Depot) depotSection = DepotSection.Positions

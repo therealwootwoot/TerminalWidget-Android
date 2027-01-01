@@ -129,7 +129,7 @@ fun ChartScreen(
         val shown = held.chart
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().clip(CardShape).background(TwColors.Panel)) {
             val plotHeight = (maxWidth * 0.82f).coerceIn(240.dp, 440.dp)
-            if (shown != null && chart.error == null) {
+            if (shown != null && (chart.error == null || model != null)) {
                 val (m, tf, series) = shown
                 val panes = (if (o.showRsi) 1 else 0) + (if (o.showMacd) 1 else 0)
                 androidx.compose.runtime.key(chart.symbol) {
@@ -154,6 +154,10 @@ fun ChartScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (chart.error != null && model != null && model.bars.isNotEmpty()) {
+            Text(chart.error + " · " + tr("Letzter Balken {0}", marketStamp(model.bars.last().time)),
+                style = TwType.Caption, color = TwColors.Warn)
+        }
         val target = alarm
         if (target != null && price != null) AlarmPanel(target, price, cur, onMove = { alarm = it }, onCancel = { alarm = null }, onMore = { alarm = null; onAlert() }) {
             // rounded as it is shown, so the alert means exactly the price that was read
@@ -162,7 +166,7 @@ fun ChartScreen(
             alarm = null
         }
         else {
-            Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
+            TabStrip(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) })
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(tr("Werkzeuge"), { toolsSheet = true }, Modifier.weight(1f), icon = TwIcons.Tune)
@@ -477,7 +481,14 @@ fun chartLevels(app: AppState, symbol: String, currency: String): List<Pair<Doub
 @Composable
 private fun CompareSheet(symbol: String, current: List<String>, app: AppState, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    val picks = (listOf("^GSPC", "URTH", "^GDAXI", "^NDX", "^ATX") + app.watchlist + app.positions.map { it.ticker }).distinct().filter { it != symbol }
+    val picks = androidx.compose.runtime.remember(symbol, app.quotes, app.watchlist, app.positions, text, current, Display.style.favorites) {
+        val term = text.trim()
+        (current + Display.style.favorites + listOf("^GSPC", "URTH", "^GDAXI", "^NDX", "^ATX") +
+            app.watchlist + app.positions.map { it.ticker } + app.quotes.keys).distinct().filter {
+            it != symbol && (it.contains(term, true) || app.quotes[it]?.name?.contains(term, true) == true ||
+                Markets.names[it]?.contains(term, true) == true)
+        }.take(24)
+    }
     TwSheet(
         onDismissRequest = onDismiss,
         title = { Text(tr("Vergleichen mit")) },
@@ -486,12 +497,12 @@ private fun CompareSheet(symbol: String, current: List<String>, app: AppState, o
                 Text(tr("Bis zu 3 Werte als Linie in % ab Chartbeginn. Antippen fügt hinzu oder entfernt."), style = TwType.Caption, color = TwColors.Muted)
                 androidx.compose.material3.OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Symbol, z. B. ^GSPC oder MSFT")) })
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    picks.take(24).forEach { p -> Chip(com.terminalwidget.app.ui.Markets.names[p] ?: p, p in current) { onPick(p) } }
+                    picks.forEach { p -> Chip(com.terminalwidget.app.ui.Markets.names[p] ?: p, p in current) { onPick(p) } }
                 }
                 if (current.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { onPick("") }) { Text(tr("Alle Vergleiche entfernen")) }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = { onPick(text) }) { Text(tr("Hinzufügen")) } },
+        confirmButton = { androidx.compose.material3.TextButton(enabled = com.terminalwidget.core.Yahoo.cleanSymbol(text).let { it.isNotBlank() && it != symbol }, onClick = { onPick(text) }) { Text(tr("Hinzufügen")) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(tr("Schließen")) } },
     )
 }
@@ -591,20 +602,25 @@ fun FullscreenChart(
             Spacer(Modifier.weight(1f))
             IconCircle(TwIcons.Close, tr("Vollbild schließen"), onClose)
         }
+        chart.error?.let { error ->
+            val last = s?.bars?.lastOrNull()?.let { tr("Letzter Balken {0}", marketStamp(it.time)) }
+            Text(listOfNotNull(error, last).joinToString(" · "), style = TwType.Caption, color = TwColors.Warn)
+        }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp)) {
             val model = chart.model
             if (model != null && s != null && model.bars.isNotEmpty()) TerminalChart(model, o, chart.timeframe, s.tp, s.gmtOffset, height = maxHeight,
                 levels = chartLevels(app, chart.symbol, s.currency), earnings = app.events[chart.symbol]?.earningsDate?.takeIf { it.isNotEmpty() },
                 drawings = chartDrawings(app, chart.symbol, s.currency), trades = chartTrades(app, chart.symbol, s.currency))
-            else Skeleton(Modifier.fillMaxSize())
+            else if (chart.loading) Skeleton(Modifier.fillMaxSize())
+            else Text(tr("Chart nicht verfügbar"), style = TwType.Label, color = TwColors.Muted)
         }
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Segmented(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) }, Modifier.weight(1f))
+            TabStrip(Timeframe.entries.map { it.label }, Timeframe.entries.indexOf(chart.timeframe), { onTimeframe(Timeframe.entries[it]) }, Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
             Row(Modifier.weight(1.2f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip(o.type.label, true, color = TwColors.Text) { onOptions(o.copy(type = o.type.next())) }
                 Chip("EMA 20", o.showEma) { onOptions(o.copy(showEma = !o.showEma)) }
-            Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
+                Chip("SMA", o.showSma, color = TwColors.Sma20) { onOptions(o.copy(showSma = !o.showSma)) }
                 Chip("Bollinger", o.showBollinger) { onOptions(o.copy(showBollinger = !o.showBollinger)) }
                 Chip("RSI", o.showRsi, color = TwColors.Violet) { onOptions(o.copy(showRsi = !o.showRsi)) }
                 Chip("MACD", o.showMacd, color = TwColors.Accent) { onOptions(o.copy(showMacd = !o.showMacd)) }

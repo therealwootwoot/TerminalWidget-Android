@@ -4,6 +4,14 @@
 
 Native Android-App (Kotlin, Jetpack Compose) nach dem Vorbild des Desktop-Widgets [TerminalWidget](https://github.com/therealwootwoot/TerminalWidget). Bis Dezember 2026 lag sie dort im Ordner `android/`; die Geschichte ist hier übernommen. Primäre Kursquelle ist Yahoo Finance. Die App benötigt kein kostenpflichtiges Marktdatenabo.
 
+## Neu in 3.1.0
+
+- **Persönliche Startseite** mit Favoriten, Schnellzugriff, sortierbarer Navigation und regelbasierten Hinweisen. Expertenmodus und freie Schriftwahl.
+- **Auswertung** mit realisiertem und offenem Ergebnis, Risikowarnungen, Marktgewinnern und -verlierern sowie einem Vergleich der Desktop-Simulationen.
+- **Unterwegs** mit zwei neuen Widgets, lokalen Suchtreffern, gespeicherten Charts und gebündeltem Abgleich nach der Wiederverbindung.
+
+[Versionshinweise](release-notes/3.1.0.md) · [Berechnung, Migration und Gerätetest](docs/android-3.1.md)
+
 ## Neu in 3.0.0
 
 - **Sechs neue Designs**: Nordlicht, Kristall, Schwarzgold, Klar, Zeitung und Terminal. Die vier bunten bleiben.

@@ -11,6 +11,8 @@ import com.terminalwidget.core.Quote
 
 internal enum class WidgetKind(val title: String, val receiver: Class<*>, val metrics: List<String>) {
     TICKER("Ticker", TickerWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
+    MOVERS(tr("Bewegungen"), MoversWidgetReceiver::class.java, listOf(tr("Alle"), tr("Gewinner"), tr("Verlierer"))),
+    FAVORITES(tr("Favoriten"), FavoritesWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
     MARKET(tr("Märkte"), MarketWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
     MINI(tr("Mini-Charts"), MiniChartWidgetReceiver::class.java, listOf(tr("Tag"), tr("52W-Hoch"), "Gap")),
     DEPOT(tr("Depot"), DepotWidgetReceiver::class.java, listOf(tr("Heute"), tr("Gesamt"))),
@@ -69,10 +71,15 @@ internal data class WidgetOptions(
 
         fun requests(context: Context) = installed(context).flatMap { (kind, id) ->
             when (kind) {
-                WidgetKind.TICKER, WidgetKind.MINI, WidgetKind.MARKET -> {
+                WidgetKind.TICKER, WidgetKind.MINI, WidgetKind.MARKET, WidgetKind.MOVERS, WidgetKind.FAVORITES -> {
                     val options = read(context, id, kind)
-                    options.symbols.ifEmpty { if (kind == WidgetKind.MARKET) marketDefaults else emptyList() }.take(options.limit)
-                        .map { it to (options.metric == 2) }
+                    val defaults = when (kind) {
+                        WidgetKind.MARKET -> marketDefaults
+                        WidgetKind.FAVORITES -> context.getSharedPreferences("tw_ui", 0).getString("favorites", null).orEmpty().let(::parse)
+                        else -> emptyList()
+                    }
+                    options.symbols.ifEmpty { defaults }.take(if (kind == WidgetKind.MOVERS) 8 else options.limit)
+                        .map { it to (kind != WidgetKind.MOVERS && options.metric == 2) }
                 }
                 else -> emptyList()
             }

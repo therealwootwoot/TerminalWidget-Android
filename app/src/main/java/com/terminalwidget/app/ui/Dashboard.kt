@@ -19,15 +19,15 @@ import com.terminalwidget.core.*
 import java.time.LocalDate
 
 @Composable
-internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
+internal fun Dashboard(state: AppState, vm: AppViewModel, open: (String) -> Unit, quick: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(state) { CloudManager.observe(app) }
-    if (Display.style.glance) Glance(state, vm, open, navigate) else Overview(state, vm, open, navigate)
+    if (Display.style.glance) Glance(state, vm, open, quick, navigate) else Overview(state, vm, open, quick, navigate)
 }
 
 /** The tiles, chosen and sorted by the person. */
 @Composable
-private fun Overview(state: AppState, vm: AppViewModel, open: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
+private fun Overview(state: AppState, vm: AppViewModel, open: (String) -> Unit, quick: (String) -> Unit, navigate: (Tab, Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val style = Display.style
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -47,6 +47,7 @@ private fun Overview(state: AppState, vm: AppViewModel, open: (String) -> Unit, 
                     TextButton(onClick = { editing = true }) { Text(tr("Anpassen")) }
                 }
             }
+            item(span = { GridItemSpan(maxLineSpan) }) { QuickAccess(state, open, quick) }
             item(span = { GridItemSpan(maxLineSpan) }) { WeekCard(state) }
             items(style.modules, key = { it.name }) { tile ->
                 when (tile) {
@@ -93,6 +94,29 @@ private fun Overview(state: AppState, vm: AppViewModel, open: (String) -> Unit, 
                                 Hint("${tr(e.kind)} · ${e.whenText}")
                             }
                         }
+                    }
+                    Module.SIGNALS -> Panel(tile.label, TwIcons.Chart, { navigate(Tab.Watchlist, false) }) {
+                        val now = System.currentTimeMillis() / 1000
+                        val quotes = state.watchlist.mapNotNull { state.quotes[it] }.filter { TerminalInsights.current(it, now) }
+                        val hints = quotes.asSequence().mapNotNull { q ->
+                            val target = state.targets[q.symbol]?.let { TickerMeta.targetDistPct(it, q, state.fx) }
+                            val input = Signals.Input(q, targetPct = target)
+                            Signals.hints(input).firstOrNull()?.let { q.symbol to it }
+                        }.take(4).toList()
+                        if (quotes.isEmpty()) Hint(tr("Keine passenden Kurse"))
+                        else if (hints.isEmpty()) Hint(tr("Keine Auffälligkeiten in den verfügbaren Kennzahlen."))
+                        hints.forEach { (symbol, hint) ->
+                            Column(Modifier.fillMaxWidth().pressable({ open(symbol) }).heightIn(min = 48.dp).padding(vertical = 6.dp)) {
+                                Text("$symbol · " + hint.title, style = TwType.Label, color = when (hint.tone) {
+                                    Signals.Tone.POSITIVE -> TwColors.Up
+                                    Signals.Tone.NEGATIVE -> TwColors.Warn
+                                    Signals.Tone.NEUTRAL -> TwColors.Accent
+                                })
+                                Text(hint.detail, style = TwType.Caption, color = TwColors.Muted)
+                            }
+                        }
+                        Text(tr("{0}/{1} Kurse · max. 24 h", quotes.size, state.watchlist.size) + " · " + Signals.DISCLAIMER,
+                            style = TwType.Caption, color = TwColors.Muted)
                     }
                     Module.REGIME -> Panel(tile.label, TwIcons.Chart, { navigate(Tab.Market, false) }) {
                         RegimeSummary(market.quotes)
@@ -160,3 +184,23 @@ internal fun Panel(title: String, icon: ImageVector, onOpen: () -> Unit, body: @
 
 @Composable
 internal fun Hint(text: String) = Text(text, style = TwType.Label, color = TwColors.Muted)
+
+@Composable
+internal fun QuickAccess(state: AppState, open: (String) -> Unit, quick: (String) -> Unit) {
+    val style = Display.style
+    Column {
+        if (style.shortcuts) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Chip("+ " + tr("Buchung"), false, Modifier.heightIn(min = 48.dp)) { quick("booking") } }
+            item { Chip("+ " + tr("Alarm"), false, Modifier.heightIn(min = 48.dp)) { quick("newAlert") } }
+            item { Chip(tr("Termine"), false, Modifier.heightIn(min = 48.dp)) { quick("events") } }
+        }
+        if (style.favorites.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(style.favorites.size) { i ->
+                val symbol = style.favorites[i]
+                val day = state.quotes[symbol]?.takeIf { TerminalInsights.current(it, System.currentTimeMillis() / 1000) }?.changePct
+                Chip("★ $symbol  " + (day?.let { signedPct(it) } ?: "–"), true,
+                    Modifier.heightIn(min = 48.dp), color = TwColors.forChange(day)) { open(symbol) }
+            }
+        }
+    }
+}

@@ -438,6 +438,11 @@ fun TabStrip(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
     val density = androidx.compose.ui.platform.LocalDensity.current
     val xs = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Float, Float>>() }
     val scroll = androidx.compose.foundation.rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(selected, xs[selected], scroll.viewportSize) {
+        val (left, width) = xs[selected] ?: return@LaunchedEffect
+        val center = left + width / 2 + with(density) { 12.dp.toPx() }
+        scroll.scrollTo((center - scroll.viewportSize / 2).toInt().coerceAtLeast(0))
+    }
     Box(modifier.fillMaxWidth()) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(TwColors.Stroke))
         Box(Modifier.horizontalScroll(scroll)) {

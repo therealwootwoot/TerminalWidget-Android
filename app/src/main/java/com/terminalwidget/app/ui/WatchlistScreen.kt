@@ -236,7 +236,7 @@ fun WatchlistScreen(
                 target = state.targets[s],
                 note = state.notes[s]?.text,
                 onMeta = onMeta?.let { f -> { f(s) } },
-                metrics = metrics, source = sources, sort = sortCol,
+                metrics = metrics || Display.style.expert, source = sources || Display.style.expert, sort = sortCol,
             )
             }
         }
@@ -317,11 +317,14 @@ private fun WatchRow(
     metrics: Boolean = false, source: Boolean = false, sort: String = "",
 ) {
     var menu by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val favorite = symbol in Display.style.favorites
     val day = quote?.changePct
     // narrow phones or large font: drop the sparkline so price and change always fit
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / androidx.compose.ui.platform.LocalDensity.current.fontScale < 360
     val desc = buildString {
-        append(symbol); quote?.let { append(", ").append(it.name).append(", ").append(Fmt.price(it.price)).append(" ").append(it.currency) }
+        append(symbol); if (favorite) append(", ").append(tr("Favorit"))
+        quote?.let { append(", ").append(it.name).append(", ").append(Fmt.price(it.price)).append(" ").append(it.currency) }
         day?.let { append(", ").append(if (it >= 0) "plus " else "minus ").append(Fmt.number(kotlin.math.abs(it), 2)).append(tr(" Prozent")) }
     }
     Box(modifier) {
@@ -331,7 +334,7 @@ private fun WatchRow(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(symbol, style = TwType.Headline, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(if (favorite) "★ $symbol" else symbol, style = TwType.Headline, color = TwColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (held) {
                             Spacer(Modifier.width(6.dp))
                             Box(Modifier.size(6.dp).clip(CircleShape).background(TwColors.Accent))
@@ -395,6 +398,8 @@ private fun WatchRow(
         Hairline(Modifier.align(Alignment.BottomStart), start = 68.dp)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = TwColors.Elevated, shape = RoundedCornerShape(14.dp)) {
             DropdownMenuItem(text = { Text(tr("Chart öffnen"), style = TwType.Body) }, onClick = { menu = false; onClick() })
+            DropdownMenuItem(text = { Text(if (favorite) tr("Favorit entfernen") else tr("Als Favorit merken"), style = TwType.Body) },
+                onClick = { menu = false; Display.favorite(context, symbol) })
             if (onAlert != null) DropdownMenuItem(text = { Text(tr("Alarm anlegen"), style = TwType.Body) }, onClick = { menu = false; onAlert() })
             if (onPosition != null) DropdownMenuItem(text = { Text(if (held) tr("Position bearbeiten") else tr("Position anlegen"), style = TwType.Body) }, onClick = { menu = false; onPosition() })
             if (onMeta != null) DropdownMenuItem(text = { Text(tr("Zielkurs und Notiz"), style = TwType.Body) }, onClick = { menu = false; onMeta() })

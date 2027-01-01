@@ -125,10 +125,26 @@ private fun ResearchContent(symbol: String, section: Section, price: Double?) {
                 Section.NEWS -> {
                     Text(tr("Ton der Überschrift · lokale Wortanalyse, geschätzt. Keine Prognose."), style = TwType.Caption, color = TwColors.Muted)
                     if (snapshot.news.isEmpty()) Text(tr("Keine zugeordneten Meldungen verfügbar."))
-                    snapshot.news.forEach { news ->
+                    val tagged = remember(snapshot.news) {
+                        snapshot.news.distinctBy { it.title.trim().lowercase() }.map { it to TerminalInsights.topics(it.title) }
+                    }
+                    var important by rememberSaveable { mutableStateOf(false) }
+                    if (tagged.isNotEmpty()) {
+                        val count = tagged.count { it.second.isNotEmpty() }
+                        val topics = tagged.flatMap { it.second }.groupingBy { it.lowercase() }.eachCount()
+                            .entries.sortedByDescending { it.value }.take(4)
+                        if (topics.isNotEmpty()) Text(tr("Häufige Schlagwörter") + " · " +
+                            topics.joinToString("  ·  ") { "${it.key} × ${it.value}" },
+                            style = TwType.Label, color = TwColors.Text)
+                        Chip(tr("Ereignisse im Titel · {0}/{1}", count, tagged.size), important) { important = !important }
+                        if (important && count == 0) Text(tr("Keine passenden Meldungen."), style = TwType.Caption)
+                    }
+                    tagged.forEach { (news, tags) ->
+                        if (important && tags.isEmpty()) return@forEach
                         val tone = Research.tone(news.title)
                         TwCard(onClick = { runCatching { uri.openUri(news.url) } }) {
                             Text(news.publisher + " · " + marketStamp(news.time), color = TwColors.Accent, style = TwType.Caption)
+                            if (tags.isNotEmpty()) Text(tags.joinToString(" · "), style = TwType.Label, color = TwColors.Warn)
                             Text(news.title, Modifier.padding(vertical = 5.dp), style = TwType.BodyStrong)
                             Text(tone?.let { it.label + " · " + it.words.joinToString() } ?: tr("Ton nicht bestimmbar"),
                                 color = TwColors.Muted, style = TwType.Caption)

@@ -45,19 +45,36 @@ import java.util.Date
 import java.util.Locale
 
 /** Home screen ticker: the first watchlist values with price and day change. */
-open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget() {
+open class TickerWidget internal constructor(private val kind: WidgetKind = WidgetKind.TICKER) : GlanceAppWidget() {
+    private val market get() = kind == WidgetKind.MARKET
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val opts = WidgetOptions.read(context, id, if (market) WidgetKind.MARKET else WidgetKind.TICKER)
+        val opts = WidgetOptions.read(context, id, kind)
         val store = Store(context)
         val listId = store.widgetWatchlist
-        val symbols = opts.symbols.ifEmpty { if (market) WidgetOptions.marketDefaults else store.watchlistOf(listId) }.take(opts.limit)
-        val title = if (market) tr("Märkte") else if (opts.symbols.isNotEmpty()) "Ticker" else store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
-        val many = !market && opts.symbols.isEmpty() && store.watchlists.size > 1
+        val universe = opts.symbols.ifEmpty {
+            when (kind) {
+                WidgetKind.MARKET -> WidgetOptions.marketDefaults
+                WidgetKind.FAVORITES -> WidgetOptions.parse(context.getSharedPreferences("tw_ui", 0).getString("favorites", null).orEmpty())
+                else -> store.watchlistOf(listId)
+            }
+        }
         val quotes = store.quotes
+        val movers = kind == WidgetKind.MOVERS
+        val symbols = if (movers) {
+            val direction = when (opts.metric) { 1 -> 1; 2 -> -1; else -> 0 }
+            com.terminalwidget.core.TerminalInsights.movers(universe.mapNotNull(quotes::get), System.currentTimeMillis() / 1000, direction)
+                .take(opts.limit).map { it.symbol }
+        } else universe.take(opts.limit)
+        val title = when (kind) {
+            WidgetKind.MOVERS -> if (opts.metric == 0) kind.title else kind.metrics[opts.metric]
+            WidgetKind.TICKER -> if (opts.symbols.isNotEmpty()) "Ticker" else store.watchlists.firstOrNull { it.id == listId }?.name ?: "Watchlist"
+            else -> kind.title
+        }
+        val many = kind == WidgetKind.TICKER && opts.symbols.isEmpty() && store.watchlists.size > 1
         val updated = symbols.mapNotNull { quotes[it]?.time?.takeIf { t -> t > 0 } }.minOrNull()?.times(1000L) ?: 0L
-        provideContent { Content(opts, title, many, symbols, quotes, updated) }
+        provideContent { Content(if (movers) opts.copy(metric = 0) else opts, title, many, symbols, quotes, updated) }
     }
 
     @Composable
@@ -88,7 +105,11 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
             }
             Spacer(GlanceModifier.height(6.dp))
             if (symbols.isEmpty()) {
-                Text(tr("Watchlist ist leer"), style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+                Text(when (kind) {
+                    WidgetKind.MOVERS -> tr("Keine passenden Kurse")
+                    WidgetKind.FAVORITES -> tr("Favoriten in der Watchlist markieren")
+                    else -> tr("Watchlist ist leer")
+                }, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
             }
             symbols.take(rows).forEach { s -> QuoteRow(opts, s, quotes[s], wide, rowHeight) }
         }
@@ -129,6 +150,8 @@ open class TickerWidget(private val market: Boolean = false) : GlanceAppWidget()
 
         suspend fun updateAll(context: Context) {
             runCatching { TickerWidget().updateAll(context) }
+            runCatching { FavoritesWidget().updateAll(context) }
+            runCatching { MoversWidget().updateAll(context) }
             runCatching { MarketWidget().updateAll(context) }
             runCatching { DepotWidget().updateAll(context) }
             runCatching { AlertsWidget().updateAll(context) }
@@ -163,9 +186,19 @@ class NextListAction : ActionCallback {
     }
 }
 
-class MarketWidget : TickerWidget(market = true)
+class MarketWidget : TickerWidget(WidgetKind.MARKET)
+class MoversWidget : TickerWidget(WidgetKind.MOVERS)
+class FavoritesWidget : TickerWidget(WidgetKind.FAVORITES)
 
-class MarketWidgetReceiver : GlanceAppWidgetReceiver() {
+class MoversWidgetReceiver : MarketWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = MoversWidget()
+}
+
+class FavoritesWidgetReceiver : MarketWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = FavoritesWidget()
+}
+
+open class MarketWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MarketWidget()
 
     override fun onEnabled(context: Context) {

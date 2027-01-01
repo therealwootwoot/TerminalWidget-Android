@@ -14,6 +14,7 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 internal class DepotSync(private val context: Context, server: RevisionStore, private val account: String, private val linked: String) {
     private val server = CachedRevisions(server)
+    fun desktopSnapshot() = server.snapshot()
     private val store = Store(context)
     private val prefs = store.prefs
     val problems = mutableListOf<String>()

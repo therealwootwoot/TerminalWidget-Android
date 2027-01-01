@@ -117,8 +117,13 @@ class Store(context: Context, val depot: String = HOME) : com.terminalwidget.cor
 
     // Coalesce edits by dataset. The preference value itself is the durable queue payload.
     private fun android.content.SharedPreferences.Editor.queue(dataset: Dataset) = this.also { editor ->
-        if (prefs.contains("cloud.account")) editor.putBoolean(
+        if (!prefs.contains("cloud.account")) return@also
+        editor.putBoolean(
             if (depot != HOME && dataset in com.terminalwidget.core.DEPOT_DATASETS) "cloud.depot.$depot.pending.$dataset" else "cloud.pending.$dataset", true)
+        if (prefs.getBoolean("cloud.auto", false) && prefs.getBoolean("cloud.connected", false) &&
+            !prefs.getBoolean("cloud.review", false)) {
+            runCatching { CloudManager.afterEdit(app) }
+        }
     }
 
     /** First-run introduction done; users who already have data never see it. */

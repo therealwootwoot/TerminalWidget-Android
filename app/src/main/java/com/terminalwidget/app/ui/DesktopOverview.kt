@@ -18,17 +18,26 @@ import kotlin.coroutines.cancellation.CancellationException
 @Composable
 internal fun DesktopOverview(state: AppState) {
     val context = LocalContext.current
-    val connected = CloudManager.status.collectAsState().value.connected
+    val cloud by CloudManager.status.collectAsState()
+    val connected = cloud.connected
     var request by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf(CloudManager.Desktop()) }
     var extra by remember { mutableStateOf(emptyMap<String, Quote>()) }
-    LaunchedEffect(request, connected) {
-        busy = request > 0
+    var handled by remember { mutableIntStateOf(0) }
+    LaunchedEffect(request, connected, cloud.revision) {
+        if (!connected) {
+            data = CloudManager.Desktop()
+            extra = emptyMap()
+            return@LaunchedEffect
+        }
+        val online = request > handled
+        handled = request
+        busy = online
         try {
-            data = CloudManager.desktop(context, online = request > 0)
+            data = CloudManager.desktop(context, online = online)
             val missing = data.view?.symbols.orEmpty().filter { it !in state.quotes }.take(60)
-            if (request > 0 && missing.isNotEmpty()) extra = MarketGateway.load(context, missing)
+            if (online && missing.isNotEmpty()) extra = MarketGateway.load(context, missing)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -39,7 +48,7 @@ internal fun DesktopOverview(state: AppState) {
     Group(TwIcons.Depot, tr("Desktop im Überblick"), tr("Alle Depots und beide Simulatoren aus dem letzten Cloud-Stand, nur zum Ansehen. Bearbeiten kannst du die Depots im Tab Depot. Das Handy sendet keine Aufträge.")) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (data.error.isNotEmpty()) Text(data.error, style = TwType.Label, color = TwColors.Warn)
-        data.view?.let { DesktopContent(it, data.at, state.base, state.fx, state.quotes + extra) }
+        data.view?.let { DesktopContent(it, data.at, state.base, state.fx, extra + state.quotes) }
         SecondaryButton(if (data.view == null) tr("Vom Desktop laden") else tr("Aktualisieren"), { if (!busy) request++ }, Modifier.fillMaxWidth())
     }
     Spacer(Modifier.height(10.dp))
@@ -59,6 +68,17 @@ internal fun DesktopContent(view: DesktopView, at: Long, base: String, fx: FxRat
                 Text(tr("{0} Positionen · {1} Buchungen", positions.size, d.bookings), style = TwType.Caption, color = TwColors.Muted)
                 if (positions.isNotEmpty()) Text(pMoney(sum.marketValue, base), style = TwType.Num)
                 if (sum.incomplete > 0) Text(tr("{0} ohne Kurs, Summe unvollständig", sum.incomplete), style = TwType.Caption, color = TwColors.Warn)
+            }
+        }
+        val comparisons = remember(view, quotes) { TerminalInsights.simulations(view.simulators, quotes, Instant.now().epochSecond) }
+        val count = view.simulators.sumOf { it.variants.orEmpty().size }
+        if (count > 1) {
+            Hairline()
+            Text(tr("Strategievergleich · Simulation"), style = TwType.BodyStrong)
+            Text(tr("Netto seit Start und Gebühren in % des Startkapitals. Laufzeiten können abweichen. {0}/{1} mit vollständigen Kursen (max. 24 h).", comparisons.size, count),
+                style = TwType.Caption, color = TwColors.Muted)
+            comparisons.forEach { row ->
+                Stat(row.name, signedPct(row.result) + "  ·  " + tr("Gebühren") + " " + Fmt.number(row.feesPct) + " %")
             }
         }
         view.simulators.forEach { s ->

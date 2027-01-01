@@ -191,6 +191,10 @@ class SyncFailure(val reason: String) : Exception(reason)
 /** Keeps the last document, so that several depots of one sync download it once. */
 class CachedRevisions(private val server: RevisionStore) : RevisionStore {
     private var last: Pair<Revision, String>? = null
+
+    /** A caller can reuse an already fetched document without a second network read. */
+    fun snapshot(): Pair<Revision, String>? = last
+
     override fun head() = server.head()
     override fun read(revision: Revision) = last?.takeIf { it.first == revision }?.second
         ?: server.read(revision).also { last = revision to it }

@@ -22,6 +22,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.Context
+import androidx.lifecycle.lifecycleScope
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.launch
+import com.terminalwidget.app.Tab
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,8 +39,10 @@ import androidx.compose.ui.unit.dp
 internal enum class Module(val label: String) {
     DEPOT(tr("Depot")), MARKET(tr("Marktüberblick")), LIST("Watchlist"),
     ALERTS(tr("Alarme")), EVENTS(tr("Termine")), SYNC(tr("Synchronisierung")),
-    REGIME(tr("Marktbreite")), RISK(tr("Depotstreuung"))
+    REGIME(tr("Marktbreite")), RISK(tr("Depotstreuung")), SIGNALS(tr("Signale der Watchlist"))
 }
+
+private val destinations = Tab.entries.filter { it != Tab.Settings }
 
 internal data class Appearance(
     val theme: Int = 0, val accent: Int = Display.OWN, val compact: Boolean = false,
@@ -58,6 +64,11 @@ internal data class Appearance(
     val weekStory: Boolean = true,
     /** Puls comes in with its trick when the app opens */
     val greet: Boolean = true,
+    val expert: Boolean = false,
+    val font: Int = 0,
+    val navigation: List<Tab> = destinations,
+    val favorites: List<String> = emptyList(),
+    val shortcuts: Boolean = true,
 ) {
     val gap get() = if (compact) 8.dp else 14.dp
     val inset get() = if (compact) 10.dp else 16.dp
@@ -118,9 +129,22 @@ internal object Display {
             chartPuls = p.getBoolean("chart_puls", true),
             watchPuls = p.getBoolean("watch_puls", true),
             weekStory = p.getBoolean("week_story", true),
-            greet = p.getBoolean("greet", true))
+            greet = p.getBoolean("greet", true),
+            expert = p.getBoolean("expert", false),
+            font = p.getInt("font", 0).coerceIn(0, 3),
+            navigation = (p.getString("navigation", null).orEmpty().split(',').mapNotNull { name ->
+                destinations.find { it.name == name }
+            } + destinations).distinct(),
+            favorites = p.getString("favorites", null).orEmpty().split(',').filter { it.isNotBlank() }.distinct(),
+            shortcuts = p.getBoolean("shortcuts", true))
     }
+    fun favorite(context: Context, symbol: String) {
+        val list = style.favorites
+        save(context, style.copy(favorites = if (symbol in list) list - symbol else list + symbol))
+    }
+
     fun save(context: Context, next: Appearance) {
+        val favoritesChanged = style.favorites != next.favorites
         style = next
         context.getSharedPreferences("tw_ui", 0).edit().putInt("theme", next.theme)
             .putInt("accent", next.accent).putBoolean("compact", next.compact).putBoolean("theme_auto", next.auto)
@@ -129,9 +153,20 @@ internal object Display {
             .putBoolean("watch_puls", next.watchPuls)
             .putBoolean("week_story", next.weekStory)
             .putBoolean("greet", next.greet)
+            .putBoolean("expert", next.expert).putInt("font", next.font)
+            .putString("navigation", next.navigation.joinToString(",") { it.name })
+            .putString("favorites", next.favorites.joinToString(","))
+            .putBoolean("shortcuts", next.shortcuts)
             .putString("puls_figure", next.figure.name).putBoolean("glance", next.glance)
             .putString("play", next.play.name).putString("bad_days", next.badDays.name)
             .putString("modules", next.modules.joinToString(",") { it.name }).apply()
+        if (favoritesChanged) {
+            val app = context.applicationContext
+            val owner = context as? androidx.lifecycle.LifecycleOwner
+            owner?.lifecycleScope?.launch {
+                runCatching { com.terminalwidget.app.widget.FavoritesWidget().updateAll(app) }
+            }
+        }
     }
 }
 
@@ -154,7 +189,13 @@ internal fun DesignSettings() {
     Part(tr("Akzent")) {
         Segmented(listOf(tr("Blau"), tr("Mint"), tr("Flieder"), "Gold", "Design"), s.accent, { Display.save(context, s.copy(accent = it)) })
     }
+    Part(tr("Schriftart")) {
+        Segmented(listOf("Design", "Inter", "News", "Mono"), s.font, { Display.save(context, s.copy(font = it)) })
+    }
     Part(tr("Informationsdichte")) {
+        SwitchRow(tr("Expertenmodus"), s.expert, tr("Kennzahlen und Quellen in der Watchlist, offene Trendanalyse im Chart.")) {
+            Display.save(context, s.copy(expert = it))
+        }
         Segmented(listOf(tr("Komfort"), tr("Kompakt")), if (s.compact) 1 else 0, { Display.save(context, s.copy(compact = it == 1)) })
     }
     Part("") {
@@ -170,6 +211,31 @@ internal fun StartSettings() {
         Segmented(listOf(tr("Ein Blick"), tr("Übersicht")), if (s.glance) 0 else 1, { Display.save(context, s.copy(glance = it == 0)) })
         Text(tr("Depot und Watchlist auf einer Seite. „Übersicht“ zeigt die Kacheln wie bisher."), style = TwType.Caption, color = TwColors.Muted)
     } }
+    Part(tr("Navigation")) {
+        SwitchRow(tr("Schnellzugriff"), s.shortcuts, tr("Buchung, Alarm und Termine auf der Startseite.")) {
+            Display.save(context, s.copy(shortcuts = it))
+        }
+        s.navigation.forEachIndexed { index, tab ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tab.title, Modifier.weight(1f), style = TwType.Body)
+                MoveButtons(tab.title, index, s.navigation.size) { target ->
+                    Display.save(context, s.copy(navigation = s.navigation.toMutableList().apply { add(target, removeAt(index)) }))
+                }
+            }
+        }
+    }
+    Part(tr("Favoriten")) {
+        Text(tr("Wert in der Watchlist gedrückt halten, um ihn hier und auf der Startseite zu merken."), style = TwType.Caption, color = TwColors.Muted)
+        s.favorites.forEachIndexed { index, symbol ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(symbol, Modifier.weight(1f), style = TwType.Body)
+                MoveButtons(symbol, index, s.favorites.size) { target ->
+                    Display.save(context, s.copy(favorites = s.favorites.toMutableList().apply { add(target, removeAt(index)) }))
+                }
+                TextButton({ Display.favorite(context, symbol) }) { Text(tr("Entfernen")) }
+            }
+        }
+    }
     Part("") {
         SwitchRow(tr("Wochenstory am Sonntag (Test)"), s.weekStory, tr("Drei Seiten zu Depot und Watchlist. Die Kurstage bleiben auf diesem Gerät.")) { Display.save(context, s.copy(weekStory = it)) }
     }
@@ -291,13 +357,8 @@ internal fun DashboardEditor(close: () -> Unit) {
                     Checkbox(i >= 0, { order = if (it) order + module else order - module },
                         enabled = i < 0 || order.size > 1, modifier = Modifier.semantics { contentDescription = module.label })
                     Text(module.label, Modifier.weight(1f), style = TwType.Body)
-                    if (i >= 0) for (delta in listOf(-1, 1)) {
-                        val target = i + delta
-                        IconButton(onClick = {
-                            order = order.toMutableList().apply { add(target, removeAt(i)) }
-                        }, enabled = target in order.indices, modifier = Modifier.semantics {
-                            contentDescription = module.label + if (delta < 0) tr(" nach oben") else tr(" nach unten")
-                        }) { Text(if (delta < 0) "↑" else "↓", style = TwType.Title) }
+                    if (i >= 0) MoveButtons(module.label, i, order.size) { target ->
+                        order = order.toMutableList().apply { add(target, removeAt(i)) }
                     }
                 }
             }
@@ -305,4 +366,14 @@ internal fun DashboardEditor(close: () -> Unit) {
     }, confirmButton = {
         Button(onClick = { Display.save(context, Display.style.copy(modules = order)); close() }) { Text(tr("Speichern")) }
     }, dismissButton = { TextButton(onClick = { order = Module.entries }) { Text(tr("Standard")) } })
+}
+
+@Composable
+private fun MoveButtons(label: String, index: Int, size: Int, move: (Int) -> Unit) {
+    for (delta in listOf(-1, 1)) {
+        val target = index + delta
+        IconButton(onClick = { move(target) }, enabled = target in 0 until size, modifier = Modifier.semantics {
+            contentDescription = label + if (delta < 0) tr(" nach oben") else tr(" nach unten")
+        }) { Text(if (delta < 0) "↑" else "↓", style = TwType.Title) }
+    }
 }
