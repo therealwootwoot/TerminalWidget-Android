@@ -2,6 +2,8 @@ package com.terminalwidget.app.ui
 
 import com.terminalwidget.core.tr
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -189,10 +191,10 @@ internal fun Hint(text: String) = Text(text, style = TwType.Label, color = TwCol
 internal fun QuickAccess(state: AppState, open: (String) -> Unit, quick: (String) -> Unit) {
     val style = Display.style
     Column {
-        if (style.shortcuts) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Chip("+ " + tr("Buchung"), false, Modifier.heightIn(min = 48.dp)) { quick("booking") } }
-            item { Chip("+ " + tr("Alarm"), false, Modifier.heightIn(min = 48.dp)) { quick("newAlert") } }
-            item { Chip(tr("Termine"), false, Modifier.heightIn(min = 48.dp)) { quick("events") } }
+        if (style.shortcuts) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("+ " + tr("Buchung"), false, Modifier.heightIn(min = 48.dp)) { quick("booking") }
+            Chip("+ " + tr("Alarm"), false, Modifier.heightIn(min = 48.dp)) { quick("newAlert") }
+            Chip(tr("Termine"), false, Modifier.heightIn(min = 48.dp)) { quick("events") }
         }
         if (style.favorites.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(style.favorites.size) { i ->
